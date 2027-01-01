@@ -1,9 +1,11 @@
 "use client";
 // Frame hooks any system may use. Parameters only: nothing here reads the route.
 import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useRuntime } from "../app/app";
-import { queries, type FeatureChildren } from "./frame-service";
-import { useServiceQuery, type QueryShape } from "./hooks";
+import { keys, mutations, queries, type FeatureChildren } from "./frame-service";
+import { useServiceMutation, useServiceQuery, type QueryShape } from "./hooks";
 
 /** One wolf's threads (every wolf's when `wolf` is omitted), each with its `status`; refreshed on thread events. */
 export function useWolfThreads(wolf?: string): QueryShape<AnyThreadSummary[]> {
@@ -22,4 +24,25 @@ const NONE: FeatureChildren = { ids: [], truncated: false };
 export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
   const api = useRuntime().client.api;
   return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
+}
+
+export function useSaveWolfSettings() {
+  return useServiceMutation(mutations.putWolfSettings(useRuntime().client.api));
+}
+
+export function useRefreshOnWolfSettings(wolf: string | undefined, refresh: () => unknown): void {
+  const client = useQueryClient();
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
+  const etag = useSyncExternalStore(subscribe, () => client.getQueryData<{ etag: string }>(keys.wolfSettings(wolf ?? ""))?.etag);
+  const seen = useRef<{ wolf: string | undefined; etag: string } | null>(null);
+  useEffect(() => {
+    if (etag === undefined) return;
+    if (seen.current && seen.current.wolf === wolf && seen.current.etag !== etag) void refresh();
+    seen.current = { wolf, etag };
+  }, [wolf, etag, refresh]);
+}
+
+/** One wolf's host settings view (GET /v1/wolves/:name/settings); an error while the wolf is out of reach. */
+export function useWolfSettingsView(wolf: string) {
+  return useServiceQuery(queries.wolfSettings(useRuntime().client.api, wolf));
 }

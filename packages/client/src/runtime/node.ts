@@ -4,3 +4,4 @@ export * from "./health-lag.js";
 export * from "./signed-token.js";
 export * from "./runtime-home.js";
 export * from "./key-uses.js";
+export { localRequestRefusal } from "./local-request.js";

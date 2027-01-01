@@ -8,7 +8,7 @@ import { buildSim, createSimState } from "./sim-driver.ts";
 
 type Hit = { item: { kind: string; key: string; nodeId?: string } };
 
-function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: { x: number; y: number } } = {}) {
+function rig(over: { overlay?: Hit | null; group?: { id: string } | null } = {}) {
   const nodes: PinNode[] = [
     { id: "a", label: "A", x: 10, y: 10 },
     { id: "b", label: "B", x: 100, y: 100 },
@@ -23,7 +23,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: 
     zoomedTo: [] as string[],
     captured: 0,
     dirty: 0,
-    den: [] as string[],
   };
   const camera = createCameraState({ markDirty: () => log.dirty++ });
   camera.w = 500;
@@ -37,7 +36,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: 
     hover,
     markDirty: () => log.dirty++,
     nodes: () => nodes,
-    visible: () => null,
     radiusOf: () => 3,
     callbacks: {
       onSelect: (id, pos) => log.select.push([id, pos]),
@@ -48,10 +46,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: 
     },
     overlayHit: () => (over.overlay ?? null) as never,
     setOverlayHover: (hit) => log.overlayHover.push(hit ? (hit as Hit).item.key : null),
-    denHit: (pos) => !!over.den && Math.hypot(pos.x - over.den.x, pos.y - over.den.y) < 10,
-    denDragTo: (x, y) => log.den.push(`drag ${Math.round(x)},${Math.round(y)}`),
-    denDrop: () => log.den.push("drop"),
-    denUnpin: () => (log.den.push("unpin"), true),
     groupAt: () => over.group ?? null,
     zoomToGroup: (id) => log.zoomedTo.push(id),
     rect: () => ({ left: 0, top: 0 }),
@@ -82,31 +76,26 @@ describe("pickNode", () => {
 
   test("picks a pulled node where it is drawn, not at rest", () => {
     const shift = (id: string) => (id === "a" ? { x: 100, y: 0 } : undefined);
-    assert.equal(pickNode(nodes, new Set(["a"]), () => 3, t, 220, 20, shift)?.id, "a"); // drawn at world (110, 10)
+    assert.equal(pickNode([nodes[0]!], () => 3, t, 220, 20, shift)?.id, "a"); // drawn at world (110, 10)
     assert.equal(
-      pickNode(nodes, new Set(["a"]), () => 3, t, 20, 20, shift),
+      pickNode([nodes[0]!], () => 3, t, 20, 20, shift),
       null,
     ); // its rest spot is empty now
   });
 
   test("scores from the disc edge in screen px and picks under the pad", () => {
     // pointer 12 screen px from node a's centre: 6 world − radius 3 = 3 world = 6 px < PICK_PAD
-    assert.equal(pickNode(nodes, null, () => 3, t, 32, 20)?.id, "a");
+    assert.equal(pickNode(nodes, () => 3, t, 32, 20)?.id, "a");
     // 20 px from the centre: (10 − 3) · 2 = 14 px, over the pad
     assert.equal(
-      pickNode(nodes, null, () => 3, t, 40, 20),
+      pickNode(nodes, () => 3, t, 40, 20),
       null,
     );
     assert.equal(PICK_PAD, 10);
   });
 
-  test("a tie goes to the first node, and route-hidden nodes are skipped", () => {
-    assert.equal(pickNode(nodes, null, () => 3, t, 20, 20)?.id, "a");
-    assert.equal(pickNode(nodes, new Set(["b"]), () => 3, t, 20, 20)?.id, "b");
-    assert.equal(
-      pickNode(nodes, new Set(["a", "b"]), () => 3, t, 100, 100),
-      null,
-    );
+  test("a tie goes to the first node", () => {
+    assert.equal(pickNode(nodes, () => 3, t, 20, 20)?.id, "a");
   });
 });
 
@@ -336,36 +325,6 @@ describe("hover", () => {
     r.input.onPointerMove(r.ev(40, 10));
     r.input.onPointerLeave(r.ev(40, 10));
     assert.equal(r.hover.id, "a");
-  });
-});
-
-describe("den drag", () => {
-  test("dragging the den icon follows the pointer, drops on release, pans nothing, and double-click releases it", () => {
-    const r = rig({ den: { x: 250, y: 200 } });
-    const t0 = { ...r.camera.transform };
-    r.input.onPointerDown(r.ev(250, 200));
-    r.input.onPointerMove(r.ev(250 + CLICK_SLOP + 20, 200));
-    r.input.onPointerUp(r.ev(250 + CLICK_SLOP + 20, 200));
-    assert.equal(r.log.den.length, 2);
-    assert.match(r.log.den[0]!, /^drag /);
-    assert.equal(r.log.den[1], "drop");
-    assert.deepEqual(r.camera.transform, t0);
-    r.input.onDoubleClick(r.ev(250, 200));
-    assert.equal(r.log.den[2], "unpin");
-    assert.deepEqual(r.log.dbl, []);
-  });
-});
-
-describe("den cursor", () => {
-  test("hovering the den shows grab, hovering a wolf does not, and leaving the den resets it", () => {
-    const wolf = rig({ overlay: { item: { kind: "wolf", key: "w1" } }, den: { x: 250, y: 200 } });
-    wolf.input.onPointerMove(wolf.ev(250, 200));
-    assert.equal(wolf.log.cursor, "pointer");
-    const r = rig({ den: { x: 250, y: 200 } });
-    r.input.onPointerMove(r.ev(250, 200));
-    assert.equal(r.log.cursor, "grab");
-    r.input.onPointerMove(r.ev(400, 380));
-    assert.equal(r.log.cursor, "default");
   });
 });
 

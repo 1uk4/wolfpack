@@ -1,6 +1,6 @@
 "use client";
 // The tab strip of a nav group: every system whose nav entry sits in the group is a tab (link to its route). The system named like the group
-// (Work) comes first and reads "Items". The sidebar keeps one link per group; this is how the other pages of the group are reached.
+// (Work) comes first and reads "Items"; the Threads group has no system of its name, so its tabs keep their nav labels. The sidebar keeps one link per group; this is how the other pages of the group are reached.
 import type { MouseEvent, ReactNode } from "react";
 import type { NavGroup, SystemManifest } from "../manifest";
 import { useLayoutOptional, usePaneIndex } from "../panes/pane-context";
@@ -24,9 +24,16 @@ export function groupTabs(systems: readonly SystemManifest[], group: NavGroup): 
   return [...tabs.filter((t) => t.own), ...tabs.filter((t) => !t.own)].map((t) => t.tab);
 }
 
-/** The segmented Items · Workspaces pair for `group`, `current` being the route id of the page showing it. Nothing when the group has a single page. It rides in the pane header's status slot. */
+/**
+ * The segmented switch for `group` (Items · Workspaces, Threads · Messages), `current` being the route id of the page showing it. A system switched
+ * off in settings is left out, unless it is the page shown. Nothing when a single page is left. It rides in the pane header's status slot.
+ */
 export function GroupSwitch({ group, current }: { group: NavGroup; current: string }): ReactNode {
-  const items = groupTabs(useSystems().systems, group);
+  const { systems, hidden } = useSystems();
+  const items = groupTabs(
+    systems.filter((s) => s.required || !hidden.includes(s.id) || s.routes.some((r) => r.id === current)),
+    group,
+  );
   const index = usePaneIndex();
   const layout = useLayoutOptional();
   if (items.length < 2) return null;

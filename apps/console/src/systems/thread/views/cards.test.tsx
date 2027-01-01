@@ -56,7 +56,7 @@ describe("CardView", () => {
   it("shows a plain row for a card kind it cannot render yet, instead of crashing", () => {
     const host = show(pending({ tool: "task_graduate", fields: [{ id: "g", kind: "graph", label: "Graph" }] }));
     assert.match(host.textContent ?? "", /This card opens in a later version/);
-    assert.equal(host.querySelector("button"), null);
+    assert.ok(host.querySelector("button") === null);
   });
 
   it("shows a paged ask card as the fallback row (the sheet comes later)", () => {

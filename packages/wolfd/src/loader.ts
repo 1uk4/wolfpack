@@ -7,23 +7,13 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { Extension as PiDurableExtension } from "@earendil-works/pi-durable";
-import type {
-  Extension,
-  ExtensionLifecycle,
-  Runtime,
-  ExtensionContext,
-  ExtensionFactory,
-  HostCapabilities,
-  TelegramSharedState,
-  SweepManager,
-} from "@wolfpack/engine/extension";
+import type { Extension, ExtensionLifecycle, Runtime, ExtensionContext, ExtensionFactory, HostCapabilities, SweepManager } from "@wolfpack/engine/extension";
 import { supportsRuntime } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 
 // Name aliases — wolf.yaml uses short names
 const ALIASES: Record<string, string> = {
   memory: "wolfpack-memory",
-  telegram: "wolfpack-telegram",
   tasks: "wolfpack-tasks",
   browser: "wolfpack-browser",
 };
@@ -49,8 +39,6 @@ export interface LoaderConfig {
   env?: NodeJS.ProcessEnv;
   /** The wolf's resolved model table (see ExtensionContext.modelTable). */
   modelTable?: ExtensionContext["modelTable"];
-  /** Shared telegram state (if telegram is enabled) */
-  telegram?: TelegramSharedState;
   /** Sweep manager (if librarian mode is enabled) */
   sweep?: SweepManager;
   /** The wolf's workspace directory (ExtensionContext.workspace). */
@@ -127,7 +115,6 @@ export async function loadExtensions(names: string[] | undefined, config: Loader
     wolfConfig,
     ...(config.env ? { env: config.env } : {}),
     ...(config.modelTable ? { modelTable: config.modelTable } : {}),
-    telegram: config.telegram,
     sweep: config.sweep,
     ...(config.workspace ? { workspace: config.workspace } : {}),
     ...(config.capabilities ? { capabilities: config.capabilities } : {}),

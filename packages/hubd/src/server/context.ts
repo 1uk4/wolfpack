@@ -18,6 +18,7 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { ConflictCtx } from "../services/work/work-conflict.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
+import type { WolfMessageStore } from "../services/messages/wolf-messages.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createGraduationJobs } from "../services/graduation/graduation-job.js";
 import type { createActivityStats } from "../services/activity/stats.js";
@@ -34,6 +35,7 @@ import type { createGraphPositionsStore } from "../services/graph/graph-position
 import type { KbActivity } from "../services/kb/kb-activity.js";
 import type { RebuildService } from "../services/kb/kb-rebuild.js";
 import type { createActivityIngest } from "../services/activity/ingest.js";
+import type { createLimitsStore } from "../services/usage/limits.js";
 import type { createUsageStore } from "../services/usage/usage.js";
 import type { createActivityHistory } from "../services/activity/history.js";
 import type { createActivityStore } from "../services/activity/store.js";
@@ -61,6 +63,7 @@ export interface HubCtx {
   readonly readBody: (req: IncomingMessage) => Promise<unknown>;
   /** The hub clock (`opts.now`), read per call. */
   readonly now: () => number;
+  readonly connections: import("../services/connections/connection-store.js").ConnectionStore;
   /** The pack/machine/wolf route service (a reference). */
   readonly packRoutes: ReturnType<typeof createPackRoutes>;
   /** Tells revoke listeners a token id is gone (a reference). */
@@ -112,6 +115,10 @@ export interface HubCtx {
   readonly sweepOrphanRequests: () => void;
   readonly itemDomain: (id: string) => string | undefined;
   readonly approvals: ReturnType<typeof createApprovalStore>;
+  readonly wolfMessages: WolfMessageStore;
+  readonly sendKeys: import("../services/send-keys/send-key-store.js").SendKeyStore;
+  readonly sendDelivery: import("../services/send-keys/send-delivery.js").SendDelivery;
+  readonly announceMessageDecided: (out: any) => Promise<void>;
   readonly workObservations: ReturnType<typeof createWorkObservationStore>;
   readonly flushObservations: (itemId: string) => Promise<any>;
   readonly requireKbDomain: (id: AuthIdentity | undefined, domain: string) => void;
@@ -145,12 +152,14 @@ export interface HubCtx {
   readonly rebuild: RebuildService | undefined;
   readonly activityIngestFn: ReturnType<typeof createActivityIngest>["ingest"];
   readonly usage: ReturnType<typeof createUsageStore>;
+  readonly limits: ReturnType<typeof createLimitsStore>;
   readonly activityHistory: ReturnType<typeof createActivityHistory>;
   readonly activityStore: ReturnType<typeof createActivityStore>;
   readonly actorPresence: ReturnType<typeof createActorPresence>;
   readonly activityStats: ReturnType<typeof createActivityStats>;
   readonly host: string;
   readonly needsYou: ReturnType<typeof createNeedsYou>;
+  readonly push: import("./wire-push.js").HubPush;
   readonly prefs: ReturnType<typeof createPrefsStore>;
   readonly stt: ReturnType<typeof createStt>;
   readonly receiptsRoot: string;

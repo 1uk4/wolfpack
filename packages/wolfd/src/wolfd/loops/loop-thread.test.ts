@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ScriptStep } from "@wolfpack/protocol/testing";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { WolfServer } from "../server.js";
+import { saveHeld } from "../threads/queue/held-store.js";
 import { loopNeedsYou, loopSummary } from "./loop-thread.js";
 
 const ID = "work-wolfpack-loop0001";
@@ -17,12 +18,18 @@ let workApi: Server | undefined;
 let den: string | undefined;
 let server: WolfServer | undefined;
 let results: Array<{ path: string; body: { status: string; summary: string } }> = [];
+/** The engine's store: it outlives a wolfd restart within one test. */
+const engines = new Map<string, ScriptedEngine>();
+/** Conversations the wolf opened again (not created). */
+let opened: string[] = [];
 afterEach(async () => {
   await server?.close();
   await new Promise<void>((r) => (workApi ? workApi.close(() => r()) : r()));
   if (den) rmSync(den, { recursive: true, force: true });
   workApi = den = server = undefined;
   results = [];
+  engines.clear();
+  opened = [];
 });
 
 async function boot(o: { script?: ScriptStep[]; delayMs?: number; minutes?: number; keepDen?: boolean } = {}): Promise<string> {
@@ -57,15 +64,16 @@ async function boot(o: { script?: ScriptStep[]; delayMs?: number; minutes?: numb
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));
   const endpoint = `http://127.0.0.1:${(workApi.address() as AddressInfo).port}`;
   den ??= mkdtempSync(join(tmpdir(), "wolfd-loop-"));
-  let n = 0;
-  const engines = new Map<string, ScriptedEngine>();
   const conversations = {
     create: async () => {
-      const e = new ScriptedEngine({ delayMs: o.delayMs ?? 1, id: `${100 + ++n}`, ...(o.script ? { script: o.script } : {}) });
+      const e = new ScriptedEngine({ delayMs: o.delayMs ?? 1, id: `${101 + engines.size}`, ...(o.script ? { script: o.script } : {}) });
       engines.set(e.id, e);
       return e;
     },
-    get: async (id: string) => engines.get(id),
+    get: async (id: string) => {
+      opened.push(id);
+      return engines.get(id);
+    },
   };
   server = new WolfServer({
     name: "w",
@@ -85,6 +93,26 @@ const until = async (f: () => boolean) => {
   expect(f()).toBe(true);
 };
 const text = (t: string): ScriptStep[] => [{ kind: "text", text: t }];
+async function restart(): Promise<string> {
+  await server!.close();
+  await new Promise<void>((r) => workApi!.close(() => r()));
+  server = undefined;
+  results = [];
+  return boot();
+}
+/** What was said (the scripted engine stamps a new time on every read). */
+const said = (t: { messages: Array<{ id: string; role: string; text: string }> }) => t.messages.map(({ id, role, text }) => ({ id, role, text }));
+const submit = (url: string, id: string) =>
+  fetch(`${url}/v1/threads/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify({ input: "again", whenBusy: "steer" }) });
+/** One finished run, then a restart. */
+async function finishedRunThenRestart(before?: (threadId: string) => void) {
+  const url = await boot({ script: text("All done.\nSUMMARY: fine") });
+  const { threadId } = await run(url, "r1");
+  await until(() => results.length === 1);
+  const saw = await detail(url, threadId);
+  before?.(threadId);
+  return { url: await restart(), threadId: threadId as string, saw };
+}
 
 describe("loop run threads", () => {
   it("starts a plain thread bound to the item with the prompt and last run, leaves home alone, and reports the SUMMARY line", async () => {
@@ -147,6 +175,38 @@ describe("loop run threads", () => {
       path: `/v1/work/${ID}/loop/runs/r1/result`,
       body: { status: "failed", summary: "wolfd restarted" },
     });
+  });
+});
+
+describe("a finished run's thread after a restart", () => {
+  it("opens read-only with its conversation, is loaded only when asked for, and runs nothing by itself", async () => {
+    const { url, threadId, saw } = await finishedRunThenRestart();
+    expect(opened).toEqual([]);
+    const [a, b] = await Promise.all([detail(url, threadId), detail(url, threadId)]);
+    expect(a).toMatchObject({ kind: "loop", boundWorkItem: ID, closed: true, closedReason: "loop run finished", busy: false });
+    expect(said(a)).toEqual(said(saw));
+    expect(said(b)).toEqual(said(saw));
+    const stream = await fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/stream`);
+    expect(stream.status).toBe(200);
+    await stream.body?.cancel();
+    expect(said(await detail(url, threadId))).toEqual(said(saw));
+    expect(results).toEqual([]);
+  });
+
+  it("does not deliver a message still waiting on disk when it is opened", async () => {
+    const { url, threadId, saw } = await finishedRunThenRestart((id) =>
+      saveHeld(den!, id, [{ id: "h1", text: "a waiting report", whenBusy: "followUp", refs: [], origin: "agent" }]),
+    );
+    await detail(url, threadId);
+    await new Promise((r) => setTimeout(r, 100));
+    const t = await detail(url, threadId);
+    expect(t.busy).toBe(false);
+    expect(said(t)).toEqual(said(saw));
+  });
+
+  it("answers 404 for a run thread that was never saved", async () => {
+    const url = await boot();
+    expect((await fetch(`${url}/v1/threads/${encodeURIComponent(`w/loop-${ID}-nope`)}`)).status).toBe(404);
   });
 });
 

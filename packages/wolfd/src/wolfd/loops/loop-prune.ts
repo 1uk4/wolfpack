@@ -7,7 +7,7 @@ export const DEFAULT_LOOP_THREADS_KEEP = 50;
 export function pruneLoopThreads(rows: SavedThread[], workId: string, keep: number, isLive: (id: string) => boolean): string[] {
   const mine = rows
     .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.kind === "loop" && r.workItemId === workId && r.closedReason && !isLive(r.id))
+    .filter(({ r }) => r.kind === "loop" && r.workItemId === workId && r.closedReason && !r.ownerRepliedAt && !isLive(r.id))
     .sort((a, b) => (Date.parse(b.r.createdAt ?? "") || 0) - (Date.parse(a.r.createdAt ?? "") || 0) || b.i - a.i);
   return mine.slice(Math.max(0, keep)).map(({ r }) => r.id);
 }

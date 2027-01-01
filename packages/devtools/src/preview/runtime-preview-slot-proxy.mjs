@@ -2,6 +2,7 @@
  * Front for a static-shell slot: one port that serves the console UI from `next dev static-shell` (internal port, HMR websocket included)
  * and sends the hub's API paths (/v1, /healthz) to the hub, adding the slot's token only when the browser sent no Authorization of its own.
  * Node builtins only. The token is read from the argument and goes nowhere but the upstream header.
+ * The port is bound on loopback: a request (upgrades too) under another Host name, or from a page that is not on loopback, gets 403 first.
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -22,6 +23,16 @@ const TYPES = {
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
 };
+
+/**
+ * The rule of localRequestRefusal (packages/client/src/runtime/local-request.ts) for a loopback bind. Repeated here because the
+ * preview also runs this file as a bare copy outside the checkout, where no package can be imported.
+ */
+const LOCAL = "(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?";
+const LOCAL_HOST = new RegExp(`^${LOCAL}$`, "i");
+const LOCAL_ORIGIN = new RegExp(`^https?://${LOCAL}$`, "i");
+const isLocal = ({ headers }) => LOCAL_HOST.test(headers.host ?? "") && (headers.origin === undefined || LOCAL_ORIGIN.test(headers.origin));
+const REFUSAL = JSON.stringify({ error: { code: "forbidden", message: "this server only answers this machine's own names and pages" } });
 
 /** Serve a file of the static export (index.html for a directory or an unknown navigation path). False when it cannot answer. */
 function serveStatic(dir, req, res) {
@@ -46,6 +57,11 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
   const hubUrl = new URL(hub.url);
   const target = (url) => (isApiPath(url) ? { host: hubUrl.hostname, port: Number(hubUrl.port) || (hubUrl.protocol === "https:" ? 443 : 80) } : ui);
   const server = http.createServer((req, res) => {
+    if (!isLocal(req)) {
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(REFUSAL);
+      return;
+    }
     onRequest?.();
     const api = isApiPath(req.url ?? "/");
     if (!api && staticDir) {
@@ -73,6 +89,11 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
     req.pipe(up);
   });
   server.on("upgrade", (req, socket, head) => {
+    if (!isLocal(req)) {
+      socket.on("error", () => {});
+      socket.end(`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: ${REFUSAL.length}\r\n\r\n${REFUSAL}`);
+      return;
+    }
     onRequest?.();
     const t = target(req.url ?? "/");
     const up = http.request({ ...t, path: req.url, method: req.method, headers: req.headers });

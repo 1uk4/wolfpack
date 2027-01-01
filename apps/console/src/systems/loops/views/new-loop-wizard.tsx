@@ -25,6 +25,7 @@ import {
   type WizardStep,
 } from "../model";
 import { LoopEditor } from "./loop-editor";
+import { useModelName } from "./model-row";
 
 const field = "min-h-11 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground";
 const EMPTY: WizardFields = { domain: "", wolf: "", description: "", title: "", prompt: "", settings: DEFAULT_SETTINGS };
@@ -94,6 +95,7 @@ export function NewLoopWizard({
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
   const wolves = useWolfNames().data ?? [];
   const domainOptions = [...domains].sort();
+  const modelName = useModelName(f.wolf || undefined, f.settings.model);
 
   const reset = useCallback(() => {
     token.current++;
@@ -135,7 +137,7 @@ export function NewLoopWizard({
     draftWithWolf({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
       (d: LoopDraft) => {
         if (mine !== token.current) return;
-        setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: d.settings }));
+        setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: { ...d.settings, model: x.settings.model ?? null } }));
         setRound((r) => r + 1);
         setDrafting(false);
       },
@@ -164,7 +166,7 @@ export function NewLoopWizard({
               </select>
             </Label>
             <Label text="Wolf">
-              <select className={field} value={f.wolf} onChange={(e) => set({ wolf: e.target.value })}>
+              <select className={field} value={f.wolf} onChange={(e) => set({ wolf: e.target.value, settings: { ...f.settings, model: null } })}>
                 <option value="">Pick a wolf</option>
                 {wolves.map((w) => (
                   <option key={w} value={w}>
@@ -253,6 +255,8 @@ export function NewLoopWizard({
               <dd>{f.wolf}</dd>
               <dt className="text-muted-foreground">Domain</dt>
               <dd>{f.domain}</dd>
+              <dt className="text-muted-foreground">Model</dt>
+              <dd>{modelName ?? "Wolf default"}</dd>
             </dl>
             <p aria-label="Prompt preview" className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-2 text-sm">
               {f.prompt}

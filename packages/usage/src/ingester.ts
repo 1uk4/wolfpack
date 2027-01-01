@@ -1,7 +1,6 @@
 /**
- * Feeds the usage ledger (~/.wolfpack/usage) from the running wolf. Since wolfd replaced the pi launcher
- * nothing else did, so the ledger stopped growing (work-wolfpack-2lGbN3k). `trigger()` is called after every
- * finished turn; it debounces (trailing) and runs one fire-and-forget ingest of this wolf's den.
+ * Feeds the usage ledger (~/.wolfpack/usage) from the running wolf. `trigger()` is called after every finished turn
+ * and debounces one ingest of this wolf's den; `refresh()` is for a reader, as memory steps are logged after that.
  * The ingest honours the ledger's .ingest.lock, so a concurrent `wolfpack usage` is safe.
  */
 import { existsSync, readdirSync } from "node:fs";
@@ -30,6 +29,7 @@ export interface UsageIngestCall {
   den: string;
   wolf: string;
   ledgerDir: string;
+  engineOnly?: boolean;
 }
 
 /** Where this wolf's legacy sources live: pi session files at <wolvesRoot>/local/<wolf>, mirrored stores at <wolvesRoot>/<host>/<wolf>. */
@@ -96,9 +96,10 @@ export interface UsageIngesterOptions {
 }
 
 export interface UsageIngester {
-  /** Run the backfill now (fire-and-forget). Call once when wolfd starts. */
   start(): void;
   trigger(): void;
+  /** Waits (never rejects, at most timeoutMs) for a den ingest begun after this call; not while the backfill holds the lock. */
+  refresh(timeoutMs?: number): Promise<void>;
   stop(): void;
 }
 
@@ -112,6 +113,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
         wolvesRoot: "",
         hosts: [],
         dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }],
+        engineOnly: c.engineOnly,
         priceOverride: o.priceOverride,
         ...(o.stamp ? { stamp: o.stamp } : {}),
       }));
@@ -133,26 +135,48 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   let running = false;
   let again = false;
   let stopped = false;
+  let backfilling = false;
+  let wantFull = false; // chat rows too: copied mid-turn they would keep no item, or the last turn's
+  let backfillDue = false;
+  let lockLogged = false;
+  let waiting: Array<(locked: boolean) => void> = [];
+  const unreleased = new Set<() => void>();
   let lastError: string | undefined;
 
   const fire = async (): Promise<void> => {
+    if (stopped) return;
     if (running) {
       again = true;
       return;
     }
     running = true;
+    const callers = waiting.splice(0);
+    const full = wantFull;
+    wantFull = false;
     try {
-      const r = await run({ den: o.den, wolf: o.wolf, ledgerDir });
-      if ((r as { locked?: boolean } | undefined)?.locked) appendIngestLog(`wolfd ${o.wolf}: locked, skipped`, o.logDir);
+      let locked = false;
+      try {
+        const r = await run({ den: o.den, wolf: o.wolf, ledgerDir, ...(full ? {} : { engineOnly: true }) });
+        locked = (r as { locked?: boolean } | undefined)?.locked === true;
+      } finally {
+        for (const served of callers) served(locked);
+      }
+      if (locked && (full || !lockLogged)) appendIngestLog(`wolfd ${o.wolf}: locked, skipped`, o.logDir);
+      lockLogged = locked;
       lastError = undefined;
       try {
         await o.onIngested?.();
       } catch {
         /* the totals catch up on the next ingest */
       }
-      if (o.backfill && (lastBackfill === undefined || now() - lastBackfill >= (o.backfillIntervalMs ?? 3_600_000))) {
-        lastBackfill = now();
-        await runBackfill({ ...o.backfill, wolf: o.wolf, ledgerDir });
+      if (full) backfillDue = true;
+      if (o.backfill && backfillDue && (full || !locked) && waiting.length === 0) {
+        backfillDue = false;
+        if (lastBackfill === undefined || now() - lastBackfill >= (o.backfillIntervalMs ?? 3_600_000)) {
+          lastBackfill = now();
+          backfilling = true;
+          await runBackfill({ ...o.backfill, wolf: o.wolf, ledgerDir });
+        }
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -163,6 +187,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       lastError = msg;
     } finally {
       running = false;
+      backfilling = false;
       if (again && !stopped) {
         again = false;
         void fire();
@@ -172,17 +197,49 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
 
   return {
     start() {
-      if (!stopped && o.backfill) void fire(); // without a backfill the first ingest is the first finished turn
+      wantFull = o.backfill !== undefined;
+      void fire();
     },
     trigger() {
       if (stopped) return;
       clearTimeout(timer);
-      timer = setTimeout(() => void fire(), o.debounceMs ?? 5000);
+      timer = setTimeout(() => {
+        wantFull = true;
+        void fire();
+      }, o.debounceMs ?? 5000);
       timer.unref?.();
+    },
+    refresh(timeoutMs = 10_000) {
+      if (stopped || backfilling) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        let retry: NodeJS.Timeout | undefined;
+        const release = (): void => {
+          clearTimeout(limit);
+          clearTimeout(retry);
+          unreleased.delete(release);
+          resolve();
+        };
+        const limit = setTimeout(release, timeoutMs);
+        limit.unref?.();
+        unreleased.add(release);
+        const ask = (): void => {
+          if (backfilling) return release();
+          waiting.push((locked) => {
+            if (!unreleased.has(release)) return;
+            if (!locked || stopped) return release();
+            retry = setTimeout(ask, 250);
+            retry.unref?.();
+          });
+          void fire();
+        };
+        ask();
+      });
     },
     stop() {
       stopped = true;
       clearTimeout(timer);
+      waiting = [];
+      for (const release of unreleased) release();
     },
   };
 }

@@ -2,24 +2,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { ModelTable } from "@wolfpack/engine";
+import type { Engine, ModelTable } from "@wolfpack/engine";
 
 let failWith: Error;
-vi.mock("@wolfpack/engine", async (orig) => {
-  const m = await orig<typeof import("@wolfpack/engine")>();
-  return {
-    ...m,
-    engineSteps: () => ({ produce: {} }),
-    createEngine: () => ({
-      call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-        if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-        throw failWith;
-      },
-      usage: { summarize: () => ({}) },
-    }),
-  };
-});
+const engine = {
+  call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+    if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
+    throw failWith;
+  },
+  usage: { summarize: () => ({}) },
+} as unknown as Engine;
 
+import { runSweepTick } from "../librarian/index.js";
 import { SweepManager } from "./sweep-worker.js";
 
 describe("SweepManager alerts", () => {
@@ -54,7 +48,7 @@ describe("SweepManager alerts", () => {
         kbOps: join(base, "ops"),
         denLocal: join(base, "den"),
         models: { tiers: { smart: { provider: "anthropic", model: "x" } } } as unknown as ModelTable,
-        apiKey: "k",
+        sweepTick: (opts) => runSweepTick({ ...opts, createEngine: () => engine }),
       },
       (m) => msgs.push(m),
     );
@@ -63,6 +57,7 @@ describe("SweepManager alerts", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     rmSync(base, { recursive: true, force: true });
   });
 
@@ -80,5 +75,22 @@ describe("SweepManager alerts", () => {
     for (let i = 0; i < 4; i++) await tick();
     expect(msgs).toEqual(["sweep paused: Overloaded, retrying with backoff"]);
     expect(readdirSync(inbox()).filter((f) => f.endsWith(".md"))).toEqual(["bad.md"]);
+  });
+
+  it("runs the shared sweep tick when no sweepTick is given", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const plain = new SweepManager(
+      {
+        kbBase: join(base, "kb"),
+        kbOps: join(base, "ops"),
+        denLocal: join(base, "den"),
+        models: { tiers: { smart: { provider: "anthropic", model: "x" } } } as unknown as ModelTable,
+      },
+      (m) => msgs.push(m),
+    );
+    await plain.start();
+    while (plain.isRunning()) await new Promise((r) => setTimeout(r, 5));
+    expect(msgs).toEqual([expect.stringMatching(/^❌ Sweep failed: ANTHROPIC_API_KEY is required/)]);
   });
 });

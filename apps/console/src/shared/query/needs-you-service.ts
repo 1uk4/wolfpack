@@ -5,6 +5,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { Answer, Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
 import type { MutationDef, QueryDef } from "./hooks";
+import { toolAskKeys } from "./tool-asks-service";
 
 export type NeedsYouList = Answer<Api["needsYou"]["list"]>;
 
@@ -15,11 +16,30 @@ export const keys = {
   list: (): QueryKey => ["needs-you", "list"],
 };
 
+// One page is read, oldest first: a smaller one would never reach a new item behind the ones already waiting. 200 is the schema's maximum.
+const LIMIT = 200;
+
+/** Tool calls and message requests are sent only to a client that asks. An older hub refuses a value it does not know, and has none to send. */
+async function list(api: Api, signal: AbortSignal): Promise<NeedsYouList> {
+  for (const include of ["tool_call", "message"] as const) {
+    try {
+      return await api.needsYou.list({ query: { limit: LIMIT, include } }, { signal });
+    } catch (e) {
+      if ((e as { code?: string } | null)?.code !== "invalid_request") throw e;
+    }
+  }
+  return api.needsYou.list({ query: { limit: LIMIT } }, { signal });
+}
+
 export const queries = {
-  list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
+  list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => list(api, signal), meta: { persist: true } }),
 };
 
 export const mutations = {
+  /** The owner's Send or ✕ on a wolf message row. No reread here: the row says how it went at once, and the `needs-you` topic updates the list. */
+  decideMessage: (api: Api): MutationDef<{ id: string; action: "send" | "decline" }, { message: { status: string } }> => ({
+    mutationFn: ({ id, action }) => (action === "send" ? api.messages.send({ path: { id } }) : api.messages.decline({ path: { id }, body: {} })),
+  }),
   /** Dismisses a loop's needs-you item (POST /v1/work/:id/loop/attention/clear). */
   clearLoop: (api: Api): MutationDef<{ workId: string }, unknown> => ({
     mutationFn: (v) => api.work.clearLoopAttention({ path: { id: v.workId } }),
@@ -39,7 +59,7 @@ export const mutations = {
 
 export const events: ServiceEvents = {
   topics: {
-    [NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] },
+    [NEEDS_YOU_TOPIC]: { keys: () => [keys.list(), toolAskKeys.all] },
     // An approval or graduation settles a pending request, so the count drops with it (the hub's own needs-you frame may lag or be missed).
     "work.items": { keys: (ev) => (ev.type === "work.graduated" || ev.type === "request.decided" || ev.type === "stream.resync" ? [keys.list()] : []) },
   },

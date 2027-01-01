@@ -38,6 +38,10 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json",
+    "./crash-guard": {
+      "types": "./dist/guards/crash-guard.d.ts",
+      "default": "./dist/guards/crash-guard.js"
+    },
     "./turn": {
       "types": "./dist/turn/index.d.ts",
       "default": "./dist/turn/index.js"

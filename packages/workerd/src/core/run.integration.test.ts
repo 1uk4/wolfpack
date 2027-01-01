@@ -2,10 +2,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sandboxPaths, takeSnapshot } from "@wolfpack/engine";
 import { runWorkerd, type RunningWorkerd } from "./run.js";
-import { FAKE_COMMAND } from "../testing/helpers.js";
+import { FAKE_COMMAND, until } from "../testing/helpers.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -46,5 +46,26 @@ describe("runWorkerd shared sandbox", () => {
 
     await w.close();
     expect(existsSync(sandboxPaths(f.sandbox).workServerLock)).toBe(false);
+  });
+});
+
+describe("runWorkerd stopping", { timeout: 30_000 }, () => {
+  it("stops the wolves without waiting for its other closing steps", async () => {
+    const f = fixture();
+    const w = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, log: () => {} });
+    await w.supervisor.whenSettled();
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const close = w.server.close.bind(w.server);
+    vi.spyOn(w.server, "close").mockImplementation(async () => {
+      await held;
+      await close();
+    });
+    const closing = w.close();
+    cleanup.push(async () => {
+      release();
+      await closing;
+    });
+    await until(() => w.supervisor.status().every((s) => s.state === "stopped"));
   });
 });

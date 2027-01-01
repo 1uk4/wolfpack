@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // File and folder size check (docs: packages/agents/standards/code-layout.md).
 //   node scripts/check-sizes.mjs [repo-path]    exits 1 on errors or big folders
-// Covers packages/, apps/ and scripts/. scripts/size-baseline.json lists today's oversize files and folders (with a reason); they may not grow.
+// Covers packages/, apps/ and scripts/, without what git ignores (build output). scripts/size-baseline.json lists today's oversize files and folders (with a reason); they may not grow.
 // Non-test source files: over 1000 lines is an error, over 500 a warning. A folder with more than 25 source files is listed.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,8 +18,20 @@ const lines = (p) => {
   return t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0);
 };
 
+/** Tracked files plus new ones git does not ignore; undefined, so every file counts, when git fails or lists none (no checkout, or an ignored folder of another repo). */
+function gitFiles(root) {
+  try {
+    const args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+    const out = execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+    return out ? new Set(out.split("\0")) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function checkSizes(root, baseline = {}) {
-  const files = sourceFiles(root, { dirs: ["packages", "apps", "scripts"] });
+  const known = gitFiles(root);
+  const files = sourceFiles(root, { dirs: ["packages", "apps", "scripts"] }).filter((f) => !known || known.has(f));
   const errors = [],
     warnings = [],
     count = new Map();

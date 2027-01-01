@@ -53,7 +53,7 @@ describe("work-id chip", () => {
       document.dispatchEvent(esc);
       await tick();
     });
-    assert.equal(document.body.querySelector('[role="dialog"]'), null);
+    assert.ok(document.body.querySelector('[role="dialog"]') === null);
   });
 
   it("a tap outside the chip closes the open card (touch has no mouse-leave)", async () => {
@@ -88,12 +88,12 @@ describe("work-id chip", () => {
       { hash: "#/", api: {} },
     );
     assert.equal(text(m.host), "Feat001");
-    assert.equal(m.host.querySelector("a"), null);
+    assert.ok(m.host.querySelector("a") === null);
     await act(async () => {
       (m.host.querySelector("[data-work-id]") as HTMLElement).click();
       await tick();
     });
-    assert.equal(m.host.querySelector('[role="dialog"]'), null);
+    assert.ok(m.host.querySelector('[role="dialog"]') === null);
     assert.equal(asked, 0);
   });
 
@@ -113,7 +113,7 @@ describe("work-id chip", () => {
     unmountView();
     const bare = await mountView(<WorkIdChip id={ID} />, { hash: "#/", api: {} });
     assert.equal(text(bare.host), "Feat001");
-    assert.equal(bare.host.querySelector("a"), null);
+    assert.ok(bare.host.querySelector("a") === null);
   });
 
   it("className lands on the chip itself", async () => {
@@ -146,7 +146,7 @@ describe("work-id chip", () => {
       await tick();
     });
     assert.match(text(document.body), /Ship the console/);
-    assert.equal(m.host.querySelector('[role="dialog"]'), null);
+    assert.ok(m.host.querySelector('[role="dialog"]') === null);
   });
 
   it("says so when the lookup fails, and renders a non-id as plain text", async () => {
@@ -167,6 +167,6 @@ describe("work-id chip", () => {
     assert.match(text(document.body), /Could not look this up: hub down/);
     unmountView();
     const plain = await mountView(<WorkIdChip id="work-section" href={href} load={async () => null} />, { hash: "#/", api: {} });
-    assert.equal(plain.host.querySelector("a"), null);
+    assert.ok(plain.host.querySelector("a") === null);
   });
 });

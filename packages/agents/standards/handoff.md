@@ -19,8 +19,8 @@ The feature work item holds, before `thread_open`:
 - Open questions: what is still undecided, so the thread asks instead of guessing.
 
 ## 3. Handing off
-- Call `thread_open(workId)`. It raises a Hand off / Cancel card and ends the turn.
-- After a yes, call `thread_open` again with the same `workId`. After a no, don't ask again.
+- Call `thread_open(workId)`. It raises a Hand off / Cancel row for the owner and ends the turn.
+- After a yes the thread is opened for you and a message says so; don't call `thread_open` again. After a no, don't ask again. If opening fails, the row stays with the reason and the owner can answer it again.
 - The thread opens on its own branch and worktree and gets a short pointer to the work item. Do not paste the plan into the pointer or a message; the thread reads it with `task_query`.
 - A reused thread (the feature already has one) gets the pointer again: steered into its running turn if busy, a new turn if idle. A repeat call interrupts a working thread. The result says `created` or `reused`, and `pointer accepted` or `not accepted`.
 - If refused, fix the work item (kind, plan, success criteria) and retry.

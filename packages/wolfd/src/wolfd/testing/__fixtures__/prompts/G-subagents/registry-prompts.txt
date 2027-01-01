@@ -10,10 +10,10 @@ You are the orchestrator: the user's point of contact. Decide, delegate, review.
 - independent pieces → spawn in parallel. Batch independent tool calls in one round; don't narrate between calls.
 Reuse before you spawn: once a worker's commit has landed, start a fresh worker for the next round (review fixes, iterations, "also handle X") with the existing worktree as cwd and isolation "none", so dependencies, build and base carry over; its brief carries a handoff: what's done, what's left, the gotchas learned. Message the same worker (subagent_message) only for a quick fix before its next commit, half-done work with no commit yet, or debugging where the dead ends matter; put lasting environment gotchas in packages/agents/standards/, not in a worker's memory. Scouts, reviewers and investigators keep their context: message them for follow-ups on their own work.
 Stay in the main agent for: talking with the user, decisions and questions, work-item state (create/bind/stage/done), outward-facing actions that need confirmation (deploy, sync), small edits to a file already in context, reading one known section.
-UI changes in apps/console: you (subagents have no browser) check them per packages/agents/standards/verify-ui.md before reporting done, and the report carries the slot URL and the `wolfpack run preview -- slot pair <port>` line; never touch port 3230. When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md. Code that adds, moves or splits files follows packages/agents/standards/code-layout.md.
+Before reporting a visible change done, check it in a browser at a desktop and a phone width, the way the project describes, and report with proof, never disturbing the user's own running app. When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md. Code that adds, moves or splits files follows packages/agents/standards/code-layout.md.
 Rule of thumb: if you need a conclusion from output, not the output itself, delegate.
 Single-file mechanical edits, run-and-report jobs, lockfile and merge chores go to the fast tier (model: fast) with a routine brief. For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
-A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a card, and after their yes call thread_open again with the same workId. The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...". When the last task of the feature ships, the thread pushes its branch, opens a PR, gets one review, merges it into the working branch with scripts/merge-green.mjs on green CI (never into stable) and reports "Merged #n into <branch>" with the PR URL; the owner merges releases to stable.
+A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a row, and after their yes the thread is opened for you (do not call thread_open again). The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...". When the last task of the feature ships, the thread pushes its branch, opens a PR, gets one review, merges it into the working branch with scripts/merge-green.mjs on green CI (never into stable) and reports "Merged #n into <branch>" with the PR URL; the owner merges releases to stable.
 Brief for every task: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return, and ask for a terse report.
 Use the `model` tier override only for infrequent edge cases that need extra attention; prefer the agent's own tier. {{paneNote}}
 
@@ -28,7 +28,7 @@ Work in ROUNDS. The FRONTIER is every decision whose prerequisites are settled �
 
 ## Round format
 
-Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in Pi TUI and Telegram alike):
+Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in any client):
 
     Round N
     ---
@@ -300,9 +300,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.
@@ -420,60 +423,14 @@ A test that reads repo files via fs (guard and hygiene scans) carries a line `//
 ===== standard.verify-ui =====
 # UI check standard
 
-Applies to every change a user can see in `apps/console`, whoever makes it.
-Design rules (width, sizes, states, motion) are in `packages/agents/standards/design.md`.
-Goal: each thread checks its own worktree in its own browser tab, and never disturbs the owner's preview or another thread.
+Applies to every change a user can see.
 
-## 1. When
-- Check a visible console change in a browser before you report it done. Typecheck and tests don't show layout.
-- Subagents have no browser tools. The thread that owns the work does the check, or the brief says who does.
-
-## 2. Get a slot for your own worktree
-- `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
-- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 3 at once.
-- Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
-- The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build:packages` in the worktree first (nothing is built for you).
-- The home checkout is refused: its console already runs on 3230. Use a feature worktree.
-- If both slots are taken, `get` refuses and lists them. Wait and retry later. Never release another thread's slot.
-- If `get --json` returns `noToken: true`, put the `tokenSetup` lines verbatim in an `ask` to the owner. Never ask for a token or code in chat, and never write `~/.wolfpack/preview/hub-token` yourself.
-
-## 3. Check it in your own tab
-- Each thread has its own tab, so threads don't interfere.
-- A static-shell slot (the new console) opens on `#/pair`. Sign your tab in with `wolfpack run preview -- slot pair <port> --print-url` and pass the URL it prints (`http://127.0.0.1:<port>/#/pair?code=...`) to `browser_goto`. The code is single-use and the page redeems it itself; still use the URL only there, and never repeat it in a note, reply, commit or another command.
-- An old `next dev` slot signs itself in.
-- Never paste, print or ask for tokens.
-- Take screenshots with `browser_screenshot` and read `browser_console` for errors. A short burst of 401s just before sign-in completes is expected.
-- Check desktop width (the browser's default viewport is 1280x800) and mobile width, 390px. Also check 1440px: a layout must fill its container on desktop. No arbitrary narrow `max-w` on list or page content (reading text excepted).
-- For 390px, call `browser_goto` with `width: 390` (height defaults to 844), then `browser_screenshot`. `browser_screenshot` also takes `width`/`height` to resize before shooting. It resizes only your thread's tab and sticks until you change it or call `browser_close`, so pass `width: 1280` to go back to desktop. The result line `Viewport: 390x844` confirms the size.
-- Look at the 390px screenshot and confirm the mobile layout shows, not just that the page loaded.
-- The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.
-- Measure timing (switches, paints, scroll) with one `browser_eval` per step: the eval does the step, awaits it inside the call (under the 30s eval limit) and returns the numbers. Never leave a script looping in the page and poll it with `sleep`: between tool calls the tab counts as backgrounded, and Chrome throttles its timers down to about once a minute, so a 2.5s wait inside the page takes close to a minute.
-
-## 4. Report
-- When the owner judges the look, show before/after shots in a frame per `ui-review-frame.md`.
-- Include the screenshots, the slot URL `http://127.0.0.1:<port>`, and the line `wolfpack run preview -- slot pair <port>`. The owner runs it once per port to open the same slot in his own browser.
-- Say that the slot idles out after 20 minutes and that `wolfpack run preview -- slot get <worktree>` restarts it.
-
-## 5. Release
-- When you're done: `wolfpack run preview -- slot release <port>`. Release only your own slot.
-
-## 6. Never
-- Touch port 3230: the owner's preview, a launchd service.
-- Run `wolfpack run preview -- off`, `restart` or `switch`, or `launchctl` on preview services.
-- Kill next or node processes by name.
-- Release or reuse another thread's slot.
-- Switch 3230 to your worktree unless the owner explicitly asks to see something there.
-- Run `packages/devtools/src/preview/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
-
-## 7. Pre-ship UI checklist
-`task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):
-- Phone, 390px: no sideways scroll, the composer is visible.
-- Light and dark theme both look right.
-- Tap targets are at least 44px.
-- Loading, empty and error states each show something sensible.
-- No stale state after an action (the screen updates without a reload).
-- Copy reads plainly; icons come from `lucide-react` only.
-- Sibling surfaces (other pages or panels with the same pattern) got the same fix.
+- Check each visible change in a browser before you report it done. Tests and typecheck don't show layout.
+- Run and open the app the way the project describes (its standards, AGENTS.md or README).
+- Look at a desktop width and a phone width (about 390px).
+- Report what you checked, with proof: screenshots, the address you opened and what you did not check.
+- No browser? List the screens and states to check for whoever has one, and don't claim they work.
+- Never disturb the user's own running app: don't stop, restart, rebuild or repoint it. Use your own copy.
 
 
 ===== standard.reading =====
@@ -666,7 +623,7 @@ Most of your time goes to generating output, so write less of it.
 ===== standard.ui-review-frame =====
 # UI review frame standard: before/after screenshots in a frame
 
-This standard applies to all console UI work. It is how the owner judges a visual change. It extends `verify-ui.md`, which covers slots, pairing and the 1440/390 check.
+This standard applies to all console UI work. It is how the owner judges a visual change. It extends the `verify-ui` standard, which covers how to check a UI change.
 
 Sub-agents have no browser, so the orchestrator or feature thread does this itself. Never use port 3230.
 
@@ -738,8 +695,18 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ===== standard.code-layout =====
 # Code layout standard
 
-Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
+Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:rules` (the rules in `packages/lint-rules` still work; they run in `pnpm lint`), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
 Goal: a reader finds code by topic, no file is a god file, and nothing is exported or kept without a user.
+
+## Where a rule goes
+Use the first that fits:
+1. a type;
+2. a lint rule: one file is enough to judge it;
+3. a repo check: it needs several files;
+4. a test: it is about behaviour;
+5. review: it takes judgement.
+
+How to add a lint rule or a repo check: `packages/lint-rules/README.md`.
 
 ## Repo layout (`pnpm check:layout`)
 - `apps/` holds runnable end-user apps (console, desktop); everything else is in `packages/`.
@@ -767,7 +734,7 @@ Goal: a reader finds code by topic, no file is a god file, and nothing is export
 ## Packages
 - Every package has a README: what it is, its public entry points, what it may import.
 - Layers import downward only. Package order, lowest first:
-  work, usage, agents; protocol; kb-core, client, workspaces; engine; kb-store; kb-read; kb-curate; memory; the daemons hubd, harness (wolfd), workerd as peers that never import each other; cli; devtools.
+  work, usage, agents, gateway; protocol; kb-core, client, workspaces; engine; kb-store; kb-read; kb-curate; memory; the daemons hubd, harness (wolfd), workerd as peers that never import each other; cli; devtools.
 - Inside a daemon (wolfd, hubd): core, then the server router, then threads/subagents/cards/focus, then ports, then adapters. A lower layer never imports a higher one.
 - protocol is the wire contract only; client is the only SDK over it.
 - A cycle is a bug: move the shared piece down, don't import up.
@@ -787,6 +754,48 @@ Goal: a reader finds code by topic, no file is a god file, and nothing is export
 - Use `git mv` so history follows the file.
 - A move or rename commit changes no behaviour: imports and paths only.
 - A re-export shim is allowed only while another lane still migrates its importers; remove it before the work ends. `pnpm check:shims` fails on any non-test file under `packages/*/src` that only re-exports, except folder `index.ts` barrels and package entry files named in `package.json` "exports".
+
+
+===== standard.comments =====
+# Code comments
+
+One definition of a good comment, for whoever writes code, whoever reviews it, and the comment limit in `pnpm check:rules`.
+
+## The test
+
+What mistake would someone make without this comment? If you can't name one, leave it out. Being long, or explaining "why", doesn't save it.
+
+## Categories
+
+| Category | Meaning | Action |
+|---|---|---|
+| Tautology | Says what the name, type or code shows, or repeats a public contract's field meaning on an internal copy | Delete |
+| Stale | Makes a false claim. A file summary with any false claim is stale as a whole | Delete |
+| Excuse | Justifies weak code | Fix the code if that is small and in scope, else file a task. Then delete |
+| Decision | A design choice with alternatives | One decision record; at most one pointer line per place |
+| Constraint | A non-obvious warning the code can't show | See below |
+| Allowed | A licence header, a tool directive, or a public contract's doc comment that adds something its type doesn't | Keep |
+
+## Constraints
+
+- **A test already protects it:** delete, but only once breaking the code on purpose has made a test fail. Reading the test is not proof. Run the module's whole test file: the test that protects it may not be the one you expect. Unproven: keep it.
+- **Nothing protects it:** first see whether a type, name, test or lint rule can carry it cheaply. If not, keep it as one short line.
+
+## Summaries
+
+- **Files:** one line at most, and only for something the file name and code don't show.
+- **Test files:** no notes at the top ("Seam", "Misses").
+
+## The limit
+
+In the Wolfpack repo, `pnpm check:rules` counts comment lines per package, one-line comments included. A change may not raise a package's total.
+
+- A new warning is fine when the same change removes a comment line elsewhere in that package. Remove one that fails the test above, never a warning that is still needed.
+- Nothing to remove: raise the number by hand with a reason, which the reviewer checks. How: `packages/lint-rules/README.md`, "Counted limits".
+- A new package starts at 0.
+- Exempt: licence headers, tool directives and doc comments in the public protocol.
+
+The limit can't judge meaning. That is the job of the author and the reviewer.
 
 
 ===== standard.routine-brief =====
@@ -871,7 +880,7 @@ Sibling surfaces (name them up front; same pattern, other page or panel):
 - <surface 2>
 
 Fix the same issue on each sibling, not only the one reported.
-Report, per surface: how it was checked, or why it was not (checks: `packages/agents/standards/verify-ui.md` section 7).
+Report, per surface: how it was checked, or why it was not (checks: the `verify-ui` standard).
 ```
 - Name the expected worktree and base (`pwd`, `git log -1`, base branch) so the worker can check it first.
 
@@ -893,7 +902,7 @@ One flake per run. The result is either a proven fix in an open pull request, or
 
 ## Commands
 
-Run them from the repository checkout. `F` stands for `node packages/devtools/dist/bin.js ci flake`.
+Run them from the repository checkout, not from the run's worktree. First, in that checkout: `git fetch origin`, `pnpm install --frozen-lockfile` and `pnpm --filter @wolfpack/devtools build`, so the tools and the base are current. `F` stands for `node packages/devtools/dist/bin.js ci flake`.
 `repro` and `prove` can take 25 minutes: give the bash call a timeout of 3000 seconds, in the foreground.
 
 | Exit code | Meaning | What to do |
@@ -903,13 +912,15 @@ Run them from the repository checkout. `F` stands for `node packages/devtools/di
 | 3 | not reproduced, or still failing | see steps 3 and 5 |
 | 4 | the proof is weak or out of date | see step 5 |
 | 5 | an open pull request exists | leave it, end the run |
-| 6 | work left over | remove nothing by hand, report it |
+| 6 | work left over | remove nothing by hand. From `start`: see step 1. From `finish`: do what the message says, for example push or commit, and try once more. Otherwise end the run with a `NEEDS-YOU:` line that quotes the message |
+| 7 | scan could not read some CI logs | run `scan` once more: it rereads only what is missing. Exit 7 again: do not run `next`, and end the run with a `NEEDS-YOU:` line that quotes the message |
 | 75 | another run is active | end the run |
-| 124 | out of time | finish as failed, with the write-up |
+| 124 | out of time | finish as failed, with the write-up (passes that cannot fit: step 7) |
 
 ## Steps
 
-**1. Pick.** `F scan`, then `F next --base origin/wolf/1uk4`. No flake to pick: end the run and say so. Then `F start <id> --base origin/wolf/1uk4 --minutes 45`: that leaves room inside the run's 60-minute cap, which already counts the setup and the scan. Use the `flake-id` it prints from here on, and note the worktree and the deadline.
+**1. Pick.** `F scan`, then `F next --base origin/wolf/1uk4`. On exit 7 from `scan`, follow the table before `next`. No flake to pick: end the run and say so. Then `F start <id> --base origin/wolf/1uk4 --minutes 45`: that leaves room inside the run's 60-minute cap, which already counts the setup and the scan. Use the `flake-id` it prints from here on, and note the worktree and the deadline.
+If `start` exits 6, an earlier run was cut off. The message names its worktree, `…/runs/<old id>/worktree`. Run `F finish <old id> --outcome failed`, which saves its work before removing it, then `start` again. If that does not work, end the run with a `NEEDS-YOU:` line that quotes the message: until it is settled, every later night stops here too.
 
 **2. Understand.** Read `failure.txt`, the test and the code it runs. Look at past attempts in the `next` output, and at commits since the first failure: it may already be fixed. Write down one sentence: "It fails when X happens before Y." Common causes: a timer that beats the work it waits for, two events in the same tick or second, state shared between tests, a process or port that is not ready yet, a slow machine.
 
@@ -918,23 +929,23 @@ Run them from the repository checkout. `F` stands for `node packages/devtools/di
 The delay goes before that line, so choose one your fix will probably leave alone: `prove` uses the same line again. Without an idea for a delay, run `F repro <id>` alone (plain and under CPU load).
 Not reproduced: try up to two other places. A delay that makes the test fail with a different error than CI does not count. A delay cannot force two events into the same millisecond, and does not work in browser code. Still nothing: go to step 7.
 
-**4. Fix.** Make the smallest change that removes the cause. Good fixes wait for the event itself, read a clock once, give each test its own state, or close what the test opened. If the cause is in product code, fix it there. Run the test file once. Then commit, following `packages/agents/standards/git.md`.
+**4. Fix.** Make the smallest change that removes the cause. Good fixes wait for the event itself, read a clock once, give each test its own state, or close what the test opened. If the cause is in product code, fix it there. Run the test file once. Commit, following `packages/agents/standards/git.md`. Then run `node packages/devtools/dist/bin.js ci check` in the worktree, and fix and commit what it reports before you prove.
 
 **5. Prove.** `F prove <id>`. It rebuilds, checks the change against the rules, and repeats the failing condition at least 50 times.
-- Exit 3: the fix is wrong. Go back to step 2 if there is time.
+- Exit 3: the fix is wrong. Go back to step 2 if there is time. A new `repro` needs the original code, so undo the fix with `git revert` commits first.
 - Exit 4: read the reason. Never work around a rule by moving code to where the rule does not look.
 - A raised time limit needs `--timeout-evidence '<why this test needs longer>'`, works only for the flaky test and its hooks, and only when the test really timed out. Say what is slow and why that is normal.
-- Any edit after this makes the proof invalid: commit and prove again.
+- Any edit after this makes the proof invalid: commit, run `ci check` and prove again.
 
-**6. Open the pull request.** Run `node packages/devtools/dist/bin.js ci check` in the worktree and fix what it reports (then prove again). Push `flake/<id>` without force. Open a pull request into `wolf/1uk4` whose body has:
+**6. Open the pull request.** Push `flake/<id>` without force. Open a pull request into `wolf/1uk4` whose body has:
 - the cause in one or two sentences, and what the fix does;
-- the measured result: how often it failed before, how many passes after, under which condition, and where the delay was;
+- the measured result: how often it failed before, how many passes after, under which condition, where the delay was, and, if `prove` says so, that only the target test ran;
 - the block of flags that `prove` printed, unchanged, if there was one. The pull request must then be a draft;
 - the line `flake-id: <id>`.
 
 Then `F finish <id> --outcome fixed`. Finish by closing your turn with the pull request link.
 
-**7. Or write it up.** Add a note to the loop's work item: the test, the error, your best explanation, what you tried with the numbers, and what you would try next. Then `F finish <id> --outcome failed`. If the past attempts already show a failed night for this flake, use `--outcome parked` instead and ask the owner in the `NEEDS-YOU:` line. The next night then takes another flake.
+**7. Or write it up.** Add a note to the loop's work item: the test, the error, your best explanation, what you tried with the numbers, and what you would try next. Then `F finish <id> --outcome failed`. If the past attempts already show a failed night for this flake, or `repro` or `prove` says the passes cannot fit, use `--outcome parked` instead and ask the owner in the `NEEDS-YOU:` line. The next night then takes another flake.
 
 Start step 6 or 7 at the deadline at the latest: `repro` and `prove` stop there. A run that hits its 60-minute cap is cut off and leaves no write-up.
 
@@ -970,8 +981,8 @@ The feature work item holds, before `thread_open`:
 - Open questions: what is still undecided, so the thread asks instead of guessing.
 
 ## 3. Handing off
-- Call `thread_open(workId)`. It raises a Hand off / Cancel card and ends the turn.
-- After a yes, call `thread_open` again with the same `workId`. After a no, don't ask again.
+- Call `thread_open(workId)`. It raises a Hand off / Cancel row for the owner and ends the turn.
+- After a yes the thread is opened for you and a message says so; don't call `thread_open` again. After a no, don't ask again. If opening fails, the row stays with the reason and the owner can answer it again.
 - The thread opens on its own branch and worktree and gets a short pointer to the work item. Do not paste the plan into the pointer or a message; the thread reads it with `task_query`.
 - A reused thread (the feature already has one) gets the pointer again: steered into its running turn if busy, a new turn if idle. A repeat call interrupts a working thread. The result says `created` or `reused`, and `pointer accepted` or `not accepted`.
 - If refused, fix the work item (kind, plan, success criteria) and retry.

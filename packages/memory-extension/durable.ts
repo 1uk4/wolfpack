@@ -46,8 +46,15 @@ export default function createWolfpackMemoryExtension(config: WolfpackMemoryConf
 
     hooks: memoryExt.hooks, // Only memory has hooks (afterResponse)
 
-    // Only the crawl runs' teardown is forwarded (aborts in-flight crawl runs); the memory extension's own stop is not
-    // wired through this combiner today and is left as it was.
-    lifecycle: crawlExt.lifecycle,
+    // The task extension's boot-time catch-up; the memory extension's own ready and stop hooks are not wired through here.
+    onEngineReady: tasksExt.onEngineReady,
+
+    lifecycle: {
+      ...crawlExt.lifecycle,
+      stop: async () => {
+        await tasksExt.lifecycle?.stop?.();
+        await crawlExt.lifecycle?.stop?.();
+      },
+    },
   });
 }

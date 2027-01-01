@@ -22,6 +22,7 @@ interface AfterResponseCall {
 
 export interface TestWolfOptions {
   script: FauxResponseStep[];
+  extraModels?: string[];
   hooks?: {
     afterResponse?: (call: AfterResponseCall) => void | Promise<void>;
     /** Runs before a handoff records the opener on a feature thread; throw to fail just that save. */
@@ -48,6 +49,8 @@ export interface TestWolfOptions {
   usageIngestDebounceMs?: number;
   usageLedgerDir?: string;
   log?: (line: string) => void;
+  serviceNetwork?: StartWolfOptions["serviceNetwork"];
+  services?: StartWolfOptions["services"];
 }
 
 export interface TestWolf {
@@ -69,7 +72,7 @@ export interface TestWolf {
 export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
   const name = opts.name ?? "testwolf";
   const root = opts.root ?? mkdtempSync(join(tmpdir(), "test-wolf-"));
-  const scripted = createScriptedModel(opts.script);
+  const scripted = createScriptedModel(opts.script, opts.extraModels);
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
   writeFileSync(
     join(root, "models.json"),
@@ -112,6 +115,8 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       ...(opts.usageIngestDebounceMs !== undefined ? { usageIngestDebounceMs: opts.usageIngestDebounceMs } : {}),
       ...(opts.usageLedgerDir ? { usageLedgerDir: opts.usageLedgerDir } : {}),
       ...(opts.log ? { log: opts.log } : {}),
+      ...(opts.serviceNetwork ? { serviceNetwork: opts.serviceNetwork } : {}),
+      ...(opts.services ? { services: opts.services } : {}),
       ...(opts.hooks?.beforeOpenerSave ? { beforeOpenerSave: opts.hooks.beforeOpenerSave } : {}),
       extraExtensions: (rt) => {
         const extra = opts.hooks?.extensions;

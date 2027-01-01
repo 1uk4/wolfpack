@@ -64,6 +64,20 @@ describe("GroupSwitch", () => {
     });
   }
 
+  it("leaves out a system switched off in settings, except on its own page", () => {
+    const labels = (current: string) => {
+      const host = dom.window.document.createElement("div");
+      host.innerHTML = renderToStaticMarkup(
+        <SystemsProvider systems={systems} hidden={["workspaces"]}>
+          <GroupSwitch group="work" current={current} />
+        </SystemsProvider>,
+      );
+      return [...host.querySelectorAll("a")].map((a) => a.textContent);
+    };
+    assert.deepEqual(labels("work"), []);
+    assert.deepEqual(labels("workspaces"), ["Items", "Workspaces"]);
+  });
+
   it("adds no sidebar link for Workspaces and lights Work on /workspaces", () => {
     assert.deepEqual(
       sidebarNav(systems).map((i) => i.label),

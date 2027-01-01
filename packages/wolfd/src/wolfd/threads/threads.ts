@@ -17,7 +17,7 @@ import {
 } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
-import { removeHeld } from "./queue/held-store.js";
+import { removeHeld, removeQueued } from "./queue/held-store.js";
 import { removeSuperseded } from "../cards/superseded-store.js";
 import { HttpError } from "../http-error.js";
 
@@ -37,6 +37,7 @@ export interface SavedThread {
   openerThreadId?: string;
   /** Set once the feature graduated: the thread is read-only history. */
   closedReason?: string;
+  ownerRepliedAt?: string;
   /** Set once the owner archived the thread: hidden from the default list, transcript kept. */
   archived?: boolean;
   /** The feature branch's worktree, set on the first worktree spawn; the thread's cwd lives there from then on. */
@@ -57,6 +58,7 @@ export interface SavedThread {
   color?: string;
   /** The model the thread runs on; absent = the wolf default. Stored only (turns pick it up separately). */
   model?: ThreadModelRef;
+  ran?: { model?: ThreadModelRef; fallbackFrom?: ThreadModelRef };
 }
 
 /** A saved thread's settings, defaults filled in (an invalid stored tier reads as main). */
@@ -153,6 +155,36 @@ export function saveThreadModel(den: string, id: string, home: boolean, model: T
     }),
   );
   return true;
+}
+
+export function recordOwnerReply(
+  den: string,
+  id: string,
+  conversationId: number,
+  at: string | undefined,
+  settings: ThreadSettings,
+  onError?: (e: unknown) => void,
+): void {
+  writeThreads(
+    den,
+    loadThreads(den, onError).map((t) => {
+      if (t.id !== id) return t;
+      const { ownerRepliedAt: _old, ...rest } = t;
+      return { ...rest, autonomy: settings.autonomy, autoShip: shipsWithoutCard(settings.autonomy), ...(at ? { ownerRepliedAt: at } : {}) };
+    }),
+  );
+  if (at) {
+    removeHeld(den, id);
+    removeQueued(den, id);
+  }
+  if (Number.isInteger(conversationId)) memory().writeThreadAutonomy(den, conversationId, settings.autonomy);
+}
+
+export function touchOwnerReply(den: string, id: string, at: string, onError?: (e: unknown) => void): void {
+  writeThreads(
+    den,
+    loadThreads(den, onError).map((t) => (t.id === id ? { ...t, ownerRepliedAt: at } : t)),
+  );
 }
 
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */
@@ -287,10 +319,12 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
     loadThreads(den, onError).filter((t) => t.id !== id),
   );
   // The thread never loads again (deleted or discarded), so its held messages have nowhere to go. close() keeps them.
-  try {
-    removeHeld(den, id);
-  } catch (e) {
-    onError?.(e);
+  for (const remove of [removeHeld, removeQueued]) {
+    try {
+      remove(den, id);
+    } catch (e) {
+      onError?.(e);
+    }
   }
   try {
     removeSuperseded(den, id);

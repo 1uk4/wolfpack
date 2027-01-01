@@ -192,7 +192,7 @@ describe("Pack page on a fake SDK client", () => {
 
   it("keys: lists providers by machine as a grid without key values", async () => {
     const k = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: fakeApi().api });
-    assert.equal(k.host.querySelector("select"), null);
+    assert.ok(k.host.querySelector("select") === null);
     assert.match(text(k.host), /Anthropic/);
     assert.match(text(k.host), /can.t take keys \(update its workerd\)/);
   });

@@ -35,6 +35,8 @@ const SERVED = [
   "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/archive",
   "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/usage",
+  "GET /v1/wolves/:name/limits",
   "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/model",
   "PUT /v1/threads/:id/model",
@@ -97,6 +99,9 @@ const SERVED = [
   "POST /v1/wolves/:name/memory/promote",
   "POST /v1/wolves/:name/loops/run",
   "POST /v1/wolves/:name/loops/draft",
+  "POST /v1/wolves/:name/messages/inbound",
+  "POST /v1/wolves/:name/messages/decided",
+  "POST /v1/wolves/:name/send",
 ];
 
 describe("wolfd route coverage", () => {

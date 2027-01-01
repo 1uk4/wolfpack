@@ -23,7 +23,7 @@ export interface UsageRow {
   apiUsd: number;
   /** API-equivalent of subscription calls. */
   notionalUsd: number;
-  /** Spend on any other billing (openrouter, openai, …). */
+  /** Spend of providers whose billing is unknown. */
   otherUsd: number;
   /** Calls with no cost (model not in the catalog). */
   unpriced: number;

@@ -21,6 +21,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
     failSubmits: 0,
     attempts: 0,
     gate: undefined as Promise<void> | undefined,
+    abortGate: undefined as Promise<void> | undefined,
     stopped: false,
   };
   const push = (b: unknown[]) => {
@@ -58,6 +59,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
       };
     },
     async abort() {
+      await state.abortGate;
       const id = state.runId;
       state.runId = null;
       const out: unknown[] = [
@@ -117,7 +119,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
   return { conv, push, submitted, state };
 }
 
-async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string) {
+async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string, kind?: "home", beforeTurn?: () => Promise<void>) {
   const eng = fakeEngine(snapshotExtra);
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
@@ -135,6 +137,7 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
     den,
     focus: createFocusStore(den),
     settleMs: 200,
+    beforeTurn,
     closing: () => false,
     emitWolf: (e: { type: string }) => {
       wolfEvents.push(e as never);
@@ -142,7 +145,7 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
     onError: (e: unknown) => errors.push(e),
     ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}),
   } as never;
-  const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
+  const rt = new ThreadRuntime({ id: "w/home", kind } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
   return { eng, rt, events, errors, wolfEvents };
@@ -232,6 +235,18 @@ describe("owner messages survive an abort", () => {
     expect(eng.state.attempts - base).toBe(2);
   });
 
+  it("shows the owner an error when another wolf's message could not be sent again", async () => {
+    const { eng, rt, events } = await rig(0);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("peer note", "followUp", [], { origin: "agent" });
+    eng.state.failSubmits = 2;
+    await rt.abort();
+    await tick(100);
+    expect(events.flatMap((e) => (e.type === "error" ? [e.message] : []))).toEqual([
+      "Could not re-send a queued message after the abort: it stays on file and is tried again after a restart.",
+    ]);
+  });
+
   it("carries attachments through a resubmit (same-named files from two messages)", async () => {
     const den = mkdtempSync(join(tmpdir(), "stall-att-"));
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3, 4]);
@@ -266,6 +281,86 @@ describe("stall watchdog", () => {
     await tick(10);
     expect(eng.submitted.at(-1)?.input).toBe("while hung");
     expect(events.some((e) => e.type === "turn-end")).toBe(true);
+  });
+
+  it("resumes a silent home turn once, then stops with a message", async () => {
+    const { eng, rt, events } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await tick(150);
+    expect(eng.submitted.at(-1)).toEqual({
+      input: expect.stringContaining("cut off after a silent stretch"),
+      whenBusy: "reject",
+    });
+    await tick(1000);
+    expect(eng.submitted).toHaveLength(2);
+    expect(rt.isRunning).toBe(false);
+    expect((stalled(events).at(-1) as { message: string }).message).toContain("Send a message to carry on");
+  });
+
+  it("queues the owner's waiting messages, together and in order, behind the resume", async () => {
+    const { eng, rt } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("first", "steer", [], { origin: "owner" });
+    await rt.submit("second", "steer", [], { origin: "owner" });
+    await tick(150);
+    expect(eng.submitted.slice(3)).toEqual([
+      {
+        input: expect.stringContaining("cut off after a silent stretch"),
+        whenBusy: "reject",
+      },
+      { input: "first\n\nsecond", whenBusy: "followUp" },
+    ]);
+  });
+
+  it("never resumes a turn the owner stopped, even when the watchdog fires before the abort ends", async () => {
+    const { eng, rt, events } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    let release!: () => void;
+    eng.state.abortGate = new Promise<void>((r) => (release = r));
+    await tick(60);
+    const stop = rt.abort({ fromOwner: true });
+    await tick(100);
+    expect(stalled(events)).toHaveLength(1);
+    release();
+    await tick(10);
+    await stop;
+    expect(eng.submitted).toHaveLength(1);
+    expect((stalled(events)[0] as { message: string }).message).not.toContain("resumed");
+  });
+
+  it("does not resume when the owner presses Stop after the abort, before the resumed turn starts", async () => {
+    let gate: Promise<void> | undefined;
+    const { eng, rt } = await rig(100, {}, undefined, "home", async () => gate);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    await tick(150);
+    expect(rt.isRunning).toBe(false);
+    await rt.abort({ fromOwner: true });
+    release();
+    await tick(10);
+    expect(eng.submitted).toHaveLength(1);
+  });
+
+  it("releases the owner's held messages, once and in order, when the resume fails", async () => {
+    const { eng, rt } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("first", "steer", [], { origin: "owner" });
+    await rt.submit("second", "steer", [], { origin: "owner" });
+    eng.state.failSubmits = 1;
+    await tick(150);
+    expect(eng.submitted.slice(3).map((s) => s.input)).toEqual(["first\n\nsecond"]);
+  });
+
+  it("restores the normal limit once a compaction has ended without a summary", async () => {
+    const { eng, rt, events } = await rig(100);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    eng.push([{ type: "compaction_start", taskId: 1 }]);
+    await tick(1000);
+    expect(stalled(events)).toEqual([]);
+    eng.push([{ type: "compaction_end", taskId: 1 }]);
+    await tick(250);
+    expect(stalled(events)).toHaveLength(1);
   });
 
   it("does not promise queued messages when there are none", async () => {
@@ -415,6 +510,37 @@ describe("stalled parent turn and a finished subagent", () => {
       },
       { timeout: 8000 },
     );
+  });
+});
+
+describe("a compaction is not a stall", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+  it("a blocking automatic compaction that outlasts the stall limit ends in a normal turn", async () => {
+    let summaries = 0;
+    let written = 0;
+    const step: FauxResponseStep = async (ctx) => {
+      if (!JSON.stringify(ctx.messages).includes("context summarization assistant")) return fauxAssistantMessage("ok");
+      summaries++;
+      await new Promise((r) => setTimeout(r, 1500));
+      written++;
+      return fauxAssistantMessage("the summary");
+    };
+    tw = await startTestWolf({
+      script: Array.from({ length: 20 }, () => step),
+      yaml: "compaction:\n  keepRecentTokens: 200\n  reserveTokens: 126000\n",
+      env: { WOLFPACK_STALL_TIMEOUT_MS: "600" },
+    });
+    const events: Awaited<ReturnType<TestWolf["submit"]>> = [];
+    for (let i = 0; i < 3 && summaries === 0; i++) events.push(...(await tw.submit("lamp ".repeat(1200))));
+    expect(summaries).toBeGreaterThan(0);
+    expect(written).toBe(summaries);
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(events.at(-1)).toMatchObject({
+      type: "turn-end",
+      reason: "complete",
+    });
   });
 });
 

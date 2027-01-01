@@ -6,9 +6,9 @@ import { resetWatchState, watchState } from "./watch-state";
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import { markPendingUpdate } from "./pending-update";
-import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
+import type { ActivityHistoryQuery, ActivityHistoryRowWire, SendKey } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
-import { keys as frameKeys, type WorkspaceRow } from "../../shared/query/frame-service";
+import { keys as frameKeys, type WorkspaceRow, queries as frameQueries, mutations as frameMutations } from "../../shared/query/frame-service";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand, ranUpdate } from "../../shared/app/command-result";
@@ -408,10 +408,7 @@ const wolfKey = (name: string) => ["pack", "wolf", name] as const;
 const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
 
 export const wolfQueries = {
-  settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({
-    queryKey: [...wolfKey(name), "settings"],
-    queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }),
-  }),
+  settings: frameQueries.wolfSettings,
   wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
     queryKey: [...wolfKey(name)],
     queryFn: async ({ signal }) => {
@@ -441,11 +438,7 @@ export const wolfMutations = {
     invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
     invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
   }),
-  putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
-    mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
-    invalidate: (v) => [[...wolfKey(v.name)], ["settings"]],
-    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [["settings"]] : []),
-  }),
+  putWolfSettings: frameMutations.putWolfSettings,
   retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
     mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
     invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],
@@ -541,5 +534,28 @@ export const updateMutations = {
       return r;
     },
     invalidate: refreshAfterUpdate,
+  }),
+};
+
+export type SendKeysApi = Pick<Api, "sendKeys">;
+/** `scope`: the demo scenario, so sample rows never share a cache entry with real ones. */
+const sendKeysKey = (scope: string): QueryKey => ["pack", "send-keys", scope];
+
+export const sendKeyQueries = {
+  sendKeys: (api: SendKeysApi, scope: string): QueryDef<SendKey[]> => ({
+    queryKey: sendKeysKey(scope),
+    queryFn: async () => (await api.sendKeys.list()).items,
+  }),
+};
+
+export const sendKeyMutations = {
+  /** The secret goes only to `onKey`: a mutation's result stays in the query cache, so this one has none. */
+  create: (api: SendKeysApi, scope: string): MutationDef<{ wolf: string; label: string; onKey: (key: string) => void }, void> => ({
+    mutationFn: async ({ onKey, ...body }) => onKey((await api.sendKeys.create({ body })).key),
+    invalidate: () => [sendKeysKey(scope)],
+  }),
+  revoke: (api: SendKeysApi, scope: string): MutationDef<{ id: string }, unknown> => ({
+    mutationFn: (v) => api.sendKeys.revoke({ path: { id: v.id } }),
+    invalidate: () => [sendKeysKey(scope)],
   }),
 };

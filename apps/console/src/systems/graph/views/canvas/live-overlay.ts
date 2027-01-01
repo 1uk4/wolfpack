@@ -43,12 +43,14 @@ import {
   emptyKbLife,
   isKbVerb,
   kbLifeRate,
+  kbQueuedReady,
   reduceKbLife,
   stepKbLife,
   syncPendingKb,
   type KbPendingItem,
 } from "../../model/live/kb-life";
 import { isMotionReduced } from "../../model/live/motion-mode";
+import { subscribeWindowActive, windowActive } from "../../../../shared/ui/window-active.ts";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
 import { floatOffset, nameHash } from "../../model/live/live-float";
@@ -65,13 +67,13 @@ import {
   subRadiusPx,
 } from "../../model/live/live-badge";
 
-import { balancePoint, keepApart, layoutCentre, restPoint, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
-import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
+import { balancePoint, keepApart, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
+import { newMotion, restSlot, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
 import type { WorkingThread } from "../../model/live/workspace-pull";
 import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
-import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
+import { drawKbLife, ITEM_TRAVEL_MS, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
 
 export interface Pt {
   x: number;
@@ -134,10 +136,15 @@ const FLOAT_OFFLINE_AMP = 0.4;
 const FLOAT_OFFLINE_SLOW = 1.6;
 /** Fully zoomed out the wolves are tiny: the float shrinks to a quiet shimmer. */
 const FLOAT_COMPACT_AMP = 0.3;
+/** Held: the loop stops once nothing strayed more than HELD_EPS (world units) for this long; resting badges jitter a little for ever. */
+const HELD_STILL_SEC = 0.3;
+const HELD_EPS = 0.5;
 /** Frame floors (ms) by kind of need. */
 const FAST_MS = 16;
 const FAST_MOBILE_MS = 30;
 const SLOW_MS = 100;
+/** A spring still short of its target. Slow ones move too little per frame for the still check; repulsion jitter is in `rep`, not here. */
+const shortOf = (p: Pt, gx: number, gy: number): boolean => Math.abs(p.x - gx) > HELD_EPS || Math.abs(p.y - gy) > HELD_EPS;
 /** `p` limited to length `max`. */
 function keepWithin(p: Pt, max: number): Pt {
   const d = Math.hypot(p.x, p.y);
@@ -152,6 +159,9 @@ interface Body {
   rep: Repeller;
   gid: number;
   placed: boolean;
+  /** Where the wolf rests when nothing pulls it: its ring slot. `restAt` is the layout centre it was latched at; null while the map has no nodes (the centre is a placeholder). */
+  rest: Pt;
+  restAt: Pt | null;
   /** The node the wolf is working at (world): the faint tether is drawn to it while it lingers; its radius (screen px) keeps the badge clear of the dot. */
   target?: Pt;
   targetRPx?: number;
@@ -167,10 +177,11 @@ interface Group extends Elastic {
 /** Floating positions are saved when they moved more than this (world) and at most this often (ms). */
 const SAVE_MIN_MOVE = 2;
 const SAVE_EVERY_MS = 15000;
+/** A resting spot is latched again once the layout centre is this far from where it was latched: a fraction of the extent radius, and never less than the floor (world). */
+const REST_RELATCH_FRACTION = 0.5;
+const REST_RELATCH_MIN = 100;
 /** World coordinates beyond this are a runaway, never a place (matches the positions store). */
 const SANE_COORD = 1e5;
-const DEN_POS_ID = "homeden:den";
-const DEN_PIN_ID = "homedenpin:den";
 /** A trail's actor: followed live, with its last position as the fallback. */
 interface TrailRef {
   actor: "wolf" | "chat" | "sub" | "pt";
@@ -209,7 +220,6 @@ function scaleFor(k: number): OverlayScale {
   const wolfPx = WOLF_WORLD_SIZE * OVERLAY_UNIT * k;
   return { wolfPx, m: OVERLAY_UNIT, compact: wolfPx <= WOLF_COMPACT_PX };
 }
-let homePath: Path2D | null = null;
 const EMPTY_SUBS: LiveSubagent[] = [];
 /** Empty a bucket map for the next frame, keeping its arrays in `pool` for reuse. */
 function recycleBuckets<T>(map: Map<string, T[]>, pool: unknown[][]): void {
@@ -229,11 +239,6 @@ function bucketOf<T>(map: Map<string, T[]>, key: string, pool: unknown[][]): T[]
   return l;
 }
 
-/** lucide house, in its 24 x 24 box: the den's placeholder icon. */
-const homeGlyph = (): Path2D =>
-  (homePath ??= new Path2D(
-    "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-  ));
 const DIM_FILL = "#8b9099";
 let botPath: Path2D | null = null;
 /** lucide bot, in its 24 x 24 box: the sub-agent glyph. */
@@ -297,7 +302,7 @@ export interface OverlayHighlight {
 /** What the overlay is animating right now: fast (pulses, wolf motion, tugs, you-node, highlight), float (the idle drift) or slow (fades). */
 export type FrameNeed = "none" | "slow" | "float" | "fast";
 
-/** Per wolf, recomputed only when its state object changes: home domain and the home angle from the name hash. */
+/** Per wolf, recomputed only when its state object changes: home domain and an angle from the name hash. */
 interface WolfMeta {
   w: LiveWolf;
   dom: string | undefined;
@@ -317,17 +322,8 @@ export class LiveOverlay {
   private ringIdx = new Map<string, number>();
   private ringCount = 1;
   private ringKey = "";
-  private restTmp = new Map<string, Pt>();
-  /** Each wolf's last home-ring slot: where a pull-less wolf stays once Home is off (never drifts away). */
-  private ringAnchor = new Map<string, Pt>();
-  /** The last Home centre that was finite and sane (see centreOf). */
+  /** The last layout centre that was finite and sane (see centreOf). */
   private goodCentre: Pt = { x: 0, y: 0 };
-  /** Where the owner dropped the den (pinned there until released, saved as `homeden:den` + `homedenpin:den`); null = its computed centre. `denKnown`: a pin flag was saved, so a release is saved too. */
-  private denPin: Pt | null = null;
-  private denKnown = false;
-  /** Called when the pinned den point changes (dragged, released, restored), so the host can move what repels from it. */
-  onDenMove: (() => void) | null = null;
-  private denR = LIVE_TUNING.denRadiusPx;
   private groups = new Map<string, Group>();
   private nextGid = 0;
   private repelList: Repeller[] = [];
@@ -382,6 +378,11 @@ export class LiveOverlay {
   /** The wall clock of the current frame (set in step, read by classifyNeed in the same frame). */
   private wall = Date.now();
   private kbFocus: KbFocus | null = null;
+  /** Held state: seconds without movement, the last seen positions, and the motion clock's stop and total delay. */
+  private still = Infinity;
+  private lastAt = new WeakMap<object, Pt>();
+  private heldAt: number | null = null;
+  private lag = 0;
   /** What the last frame's KB life drew that the pointer can hover (world coordinates). */
   private kbTargets: KbHoverTarget[] = [];
   private settings: OverlaySettings = LIVE_DEFAULTS;
@@ -396,7 +397,13 @@ export class LiveOverlay {
     return isMotionReduced(this.settings.motion);
   }
 
-  constructor(private readonly requestFrame: () => void) {
+  private readonly requestFrame: () => void;
+  constructor(requestFrame: () => void) {
+    // Every change that wants a frame also restarts the held settle.
+    this.requestFrame = () => {
+      this.still = 0;
+      requestFrame();
+    };
     this.onResize();
   }
 
@@ -584,7 +591,7 @@ export class LiveOverlay {
     this.requestFrame();
   }
 
-  /** The hub's pending queue: items not seen live join the Home orbit at once (a fresh page shows the real queue). */
+  /** The hub's pending queue: items not seen live join their wolf's orbit at once (a fresh page shows the real queue). */
   syncPending(items: readonly KbPendingItem[]): void {
     if (!this.settings.enabled || !this.settings.memory) return;
     const next = syncPendingKb({ ...this.kb, reduced: this.reduced }, items, Date.now());
@@ -593,7 +600,7 @@ export class LiveOverlay {
     this.requestFrame();
   }
 
-  /** Domains of the flights still waiting at Home for the curator. */
+  /** Domains of the flights still waiting for the curator. */
   waitingDomains(): string[] {
     return kbWaitingDomains(this.kb);
   }
@@ -613,7 +620,7 @@ export class LiveOverlay {
     this.requestFrame();
   }
 
-  /** The log's hover / selection: a flying topic and / or the curator mark get a ring. */
+  /** The log's hover / selection: a flying topic and / or the filing glow get a ring. */
   setKbFocus(f: KbFocus | null): void {
     this.kbFocus = f;
     this.requestFrame();
@@ -624,7 +631,11 @@ export class LiveOverlay {
     if (a.type === "event" && this.settings.memory && isKbVerb(a.event.verb)) {
       this.kb = stepKbLife(reduceKbLife({ ...this.kb, reduced: this.reduced }, a.event, a.now), a.now);
       this.requestFrame();
-    } else if (a.type === "tick" && this.settings.memory) this.kb = stepKbLife(this.kb, a.now);
+    } else if (a.type === "tick" && this.settings.memory) {
+      const was = this.kb;
+      this.kb = stepKbLife(was, a.now);
+      if (this.kb !== was) this.requestFrame(); // held, nothing else would draw an expiry or a queued start
+    }
     const sigBefore = liveSignature(this.state);
     const next = reduceLive(this.raw, a, this.liveOpts());
     if (next === this.raw) return; // nothing changed: no frame
@@ -638,14 +649,13 @@ export class LiveOverlay {
   start(): void {
     this.started = true;
     this.arm();
-    if (!this.onVisible && typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      this.onVisible = () => {
-        if (!document.hidden) this.requestFrame();
-      }; // motion paused while hidden: wake the loop on return
-      document.addEventListener("visibilitychange", this.onVisible);
-    }
+    // motion paused while hidden or unfocused: wake the loop on return
+    this.unwatch ??= subscribeWindowActive(() => {
+      this.motionNow(Date.now()); // stop or restart the motion clock at the moment of the change
+      if (windowActive()) this.requestFrame();
+    });
   }
-  private onVisible: (() => void) | null = null;
+  private unwatch: (() => void) | null = null;
   private started = false;
   /** The clock runs only while something can expire; with no live data there is no timer at all. */
   private arm(): void {
@@ -661,8 +671,8 @@ export class LiveOverlay {
   }
   stop(): void {
     this.started = false;
-    if (this.onVisible && typeof document !== "undefined") document.removeEventListener?.("visibilitychange", this.onVisible);
-    this.onVisible = null;
+    this.unwatch?.();
+    this.unwatch = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
@@ -689,6 +699,7 @@ export class LiveOverlay {
   private classifyNeed(now: number): FrameNeed {
     const s = this.state;
     const kbRate = this.settings.memory ? kbLifeRate(this.kb, this.wall) : "none";
+    if (!windowActive()) return this.heldNeed(kbRate);
     if (this.highlight || s.pulses.length > 0 || kbRate === "fast") return "fast";
     const wall = this.wall;
     // Subagents darting to a target, launching from a hub or reeling back are fast motion; the wolves' slow roam is not.
@@ -699,6 +710,11 @@ export class LiveOverlay {
     for (const r of this.repelList) if (Math.abs(r.rvx) + Math.abs(r.rvy) > 0.4) return "fast"; // badges bouncing off each other
     if (kbRate === "float") return "float"; // KB flights waiting or the curator shimmering: the low rate
     for (const w in s.wolves) return "float"; // any wolf at all
+    return this.fadeNeed(wall);
+  }
+
+  private fadeNeed(wall: number): FrameNeed {
+    const s = this.state;
     const fade = this.settings.subagentFadeSec;
     // Trails and fades keep frames coming only while they are still visibly fading.
     for (const t of s.trails) if (this.trailRef.has(t.id) && trailAlpha(t, wall, this.settings.trailSec) > 0) return "slow";
@@ -713,6 +729,49 @@ export class LiveOverlay {
       if (al > 0.02 && al < 1) return "slow"; // an idle thread is fading out
     }
     return "none";
+  }
+
+  /**
+   * Window visible but unused: endless motion holds still. Only finite motion (trips, launches, pulses, fades, springs still settling)
+   * asks for frames. Springs are judged by what moved, not by velocity: badges resting against each other keep a velocity for ever.
+   */
+  private heldNeed(kbRate: "none" | "float" | "fast"): FrameNeed {
+    if (this.state.pulses.length > 0 || kbRate === "fast" || this.still < HELD_STILL_SEC) return "fast";
+    const wall = this.wall;
+    for (const b of this.subList) if (wall - b.born < LAUNCH_MS) return "fast";
+    for (const b of this.bodies.values()) if (b.mot.phase === "working" || b.mot.phase === "returning") return "fast";
+    // A topic dot on its way out to its orbit, also as a queued flight.
+    const travels = (x: { born?: number }) => x.born !== undefined && wall - x.born < ITEM_TRAVEL_MS;
+    if (this.settings.memory && (this.kb.topics.some(travels) || this.kb.flights.some(travels))) return "fast";
+    // A pull still held, or a spring still on its way back after one.
+    for (const b of this.subList) if (wall <= b.until || shortOf(b.off, b.gx, b.gy)) return "slow";
+    for (const g of this.groups.values()) if (wall <= g.until || shortOf(g, g.gx, g.gy)) return "slow";
+    if (kbRate !== "none" && kbQueuedReady(this.kb)) return "slow";
+    return this.fadeNeed(wall);
+  }
+
+  /** The clock of endless motion (float, orbits, rings): it stops while the window is unused, so focus resumes it without a jump. */
+  private motionNow(wall: number): number {
+    if (this.reduced || windowActive()) {
+      if (this.heldAt !== null) this.lag += wall - this.heldAt;
+      this.heldAt = null;
+    } else this.heldAt ??= wall;
+    return (this.heldAt ?? wall) - this.lag;
+  }
+
+  /** How long the springs have not moved; new state starts it again. */
+  private watchStill(dt: number): void {
+    let moved = false;
+    const at = (o: object, x: number, y: number) => {
+      const p = this.lastAt.get(o);
+      if (p && Math.abs(p.x - x) < HELD_EPS && Math.abs(p.y - y) < HELD_EPS) return;
+      this.lastAt.set(o, { x, y });
+      moved = true;
+    };
+    for (const b of this.bodies.values()) at(b, b.mot.x + b.rep.rx, b.mot.y + b.rep.ry);
+    for (const g of this.groups.values()) at(g, g.x + g.rep.rx, g.y + g.rep.ry);
+    for (const b of this.subList) at(b, b.off.x + b.rep.rx + b.ang * 20, b.off.y + b.rep.ry);
+    this.still = moved ? 0 : this.still + dt;
   }
 
   /** Spread the wolves evenly on the anchor ring in name order; a no-op while the set of wolves is unchanged. */
@@ -766,7 +825,7 @@ export class LiveOverlay {
     bodies.length = 0;
     this.markWorking();
     const wall = Date.now();
-    const den = this.centreOf(host);
+    const centre = this.centreOf(host);
     const dt = Math.min(Math.max(dtSec, 0), 0.25);
     this.layoutRing(s.wolves);
     const T = LIVE_TUNING;
@@ -779,33 +838,43 @@ export class LiveOverlay {
         this.wolfMeta.set(w.name, meta);
       }
       let b = this.bodies.get(w.name);
-      // The Den's slot for this wolf: evenly round the den, still (the wolf floats off it by its other pulls; no timed orbit).
-      const slot = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, 0, w.online, den, m, T, true);
+      // This wolf's ring slot: evenly round the layout centre, still (the wolf floats off it by its pulls; no timed orbit).
+      const slot = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, 0, w.online, centre, m, T, true);
       if (!b) {
         const at = this.saved.get(wolfSaveId(w.name)) ?? slot;
-        b = { x: at.x, y: at.y, name: w.name, mot: newMotion(at.x, at.y), rep: newRepeller(), gid: this.nextGid++, placed: false };
+        b = {
+          x: at.x,
+          y: at.y,
+          name: w.name,
+          mot: newMotion(at.x, at.y),
+          rep: newRepeller(),
+          gid: this.nextGid++,
+          placed: false,
+          rest: slot,
+          restAt: null,
+        };
         this.bodies.set(w.name, b);
       }
       bodies.push(b);
-      if (this.settings.home || !this.ringAnchor.has(w.name)) this.ringAnchor.set(w.name, { x: slot.x, y: slot.y });
-      this.restTmp.set(w.name, restPoint(this.settings.home, slot, this.ringAnchor.get(w.name)!));
+      const r = host.extentRadius?.();
+      const moved = b.restAt && r != null && Math.hypot(centre.x - b.restAt.x, centre.y - b.restAt.y) > Math.max(REST_RELATCH_MIN, r * REST_RELATCH_FRACTION);
+      if (!b.restAt || moved) {
+        b.rest = slot;
+        b.restAt = r === null ? null : { x: centre.x, y: centre.y };
+      }
     }
     // Groups and sub-agents first (they exist before this frame's events pull them), then the events of new trails.
     this.stepGroups(host, m, dt, reduced, wall);
     this.ensureSubs(wall, m);
-    this.consumeTrails(host, m, den, wall);
-    // Each wolf's balance point: the weighted middle of its pulls, kept clear of the den and (evenly) of the other wolves.
+    this.consumeTrails(host, m, centre, wall);
+    // Each wolf's balance point: the weighted middle of its pulls, kept (evenly) clear of the other wolves.
     const goals = this.goalsScratch;
     goals.length = 0;
-    for (const b of bodies) {
-      const t = this.forceTarget(host, wall, b.name, this.restTmp.get(b.name)!, den, m);
-      const g = this.settings.home ? keepClear(t, den, T.keepDenPx * m) : t;
-      goals.push(g);
-    }
+    for (const b of bodies) goals.push(this.forceTarget(host, wall, b.name, b.rest));
     keepApart(goals, T.keepApartPx * m);
     bodies.forEach((b, i) => {
       const w = s.wolves[b.name]!;
-      wolfStep(b.mot, wall, dt, { den, rest: goals[i]!, needsYou: w.needsYou, working: this.workingSet.has(b.name), reduced, tuning: T });
+      wolfStep(b.mot, wall, dt, { rest: goals[i]!, needsYou: w.needsYou, working: this.workingSet.has(b.name), reduced, tuning: T });
     });
     // A body that went non-finite or flew off the map snaps back to its goal, at rest (the wolf is never lost for good).
     bodies.forEach((b, i) => {
@@ -813,8 +882,8 @@ export class LiveOverlay {
       if (Number.isFinite(m0.x) && Number.isFinite(m0.y) && Math.abs(m0.x) <= SANE_COORD && Math.abs(m0.y) <= SANE_COORD) return;
       const g = goals[i]!;
       const ok = Number.isFinite(g.x) && Number.isFinite(g.y) && Math.abs(g.x) <= SANE_COORD && Math.abs(g.y) <= SANE_COORD;
-      m0.x = ok ? g.x : den.x;
-      m0.y = ok ? g.y : den.y;
+      m0.x = ok ? g.x : centre.x;
+      m0.y = ok ? g.y : centre.y;
       m0.vx = 0;
       m0.vy = 0;
       b.rep.rx = 0;
@@ -837,6 +906,7 @@ export class LiveOverlay {
     this.stepSubs(now, dt, host, m, reduced, wall);
     this.persist(false, wall);
     this.repelPass(dt, k, reduced);
+    this.watchStill(dt);
     // Trails keep a reference to their actor (wolf, feature group or sub-agent), so the line follows it; `last` is the fallback once it is gone.
     for (const t of s.trails) {
       if (this.trailRef.has(t.id)) continue;
@@ -875,11 +945,11 @@ export class LiveOverlay {
   }
 
   /**
-   * New trails are the events: the wolf's own go to its state machine (a trip along den -> domains -> target), a feature chat pulls its
+   * New trails are the events: the wolf's own go to its state machine (a trip to the target), a feature chat pulls its
    * whole group, a sub-agent mostly stretches itself and the group only drifts. A feature's or sub-agent's work also keeps its wolf's
    * return clock fresh. Old trails (a page load replaying history) are ignored.
    */
-  private consumeTrails(host: OverlayHost, m: number, den: Pt, wall: number): void {
+  private consumeTrails(host: OverlayHost, m: number, centre: Pt, wall: number): void {
     const s = this.state;
     const T = LIVE_TUNING;
     for (const t of s.trails) {
@@ -897,7 +967,7 @@ export class LiveOverlay {
       const featureKey = t.featureKey ?? (subParent?.feature !== undefined ? sub!.parentKey : undefined);
       const g = featureKey ? this.groups.get(featureKey) : undefined;
       if (g && featureKey) {
-        const home = this.groupHome.get(featureKey) ?? den;
+        const home = this.groupHome.get(featureKey) ?? centre;
         const actor = sub ? "sub" : "chat";
         const pull = pullFor(actor, home, sub ?? home, tp, T);
         g.gx = pull.group.x;
@@ -1107,14 +1177,13 @@ export class LiveOverlay {
    * snaps back to its slot when the hold ends. The position is parent + slot + offset each frame: it cannot be left behind.
    */
   /**
-   * The wolf's balance point under the float model (live-wolf-float.ts): the weighted middle of the Den (its even slot round the den), its
-   * feature wolves, its running sub-agents and the graph nodes its home thread touched within trailSec (their weight fades with the trail).
+   * The wolf's balance point under the float model (live-wolf-float.ts): the weighted middle of its
+   * feature wolves, its running sub-agents and the graph nodes its home thread touched within trailSec (their weight fades with the trail). No pull: it rests at `rest`.
    */
-  private forceTarget(host: OverlayHost, wall: number, name: string, rest: Pt, _den: Pt, _m: number): Pt {
+  private forceTarget(host: OverlayHost, wall: number, name: string, rest: Pt): Pt {
     const T = LIVE_TUNING;
     const pulls = this.pullsScratch;
     pulls.length = 0;
-    if (this.settings.home) pulls.push({ x: rest.x, y: rest.y, w: T.homeSpring * T.pullDen });
     for (const f of this.featureItems.values()) if (f.wolf === name) pulls.push({ x: f.x, y: f.y, w: T.pullFeature });
     for (const b of this.subBodies.values())
       if (b.a.wolf === name && b.a.finishedAt === undefined) pulls.push({ x: b.x, y: b.y, w: this.settings.subPull * T.pullSub });
@@ -1136,14 +1205,14 @@ export class LiveOverlay {
     return balancePoint(pulls, rest);
   }
 
-  /** Home's centre, never a runaway: the host's bbox centre can be NaN or far away while the sim rebuilds, and the wolves chase it (and get saved there). A bad one is ignored. */
+  /** The layout centre, never a runaway: the host's bbox centre can be NaN or far away while the sim rebuilds, and the wolves chase it (and get saved there). A bad one is ignored. */
   private centreOf(host: OverlayHost): Pt {
     const c = host.center();
     if (Number.isFinite(c.x) && Number.isFinite(c.y) && Math.abs(c.x) <= SANE_COORD && Math.abs(c.y) <= SANE_COORD) {
       this.goodCentre.x = c.x;
       this.goodCentre.y = c.y;
     }
-    return layoutCentre(this.settings.home, this.denPin, this.goodCentre);
+    return this.goodCentre;
   }
 
   // ── dragging and saved positions ──
@@ -1152,20 +1221,7 @@ export class LiveOverlay {
   setSavedPositions(p: ReadonlyMap<string, Pt>): void {
     this.saved.clear();
     this.lastSaved.clear();
-    this.denPin = null;
-    this.denKnown = false;
     for (const [id, pt] of p) {
-      if (id === DEN_PIN_ID && Number.isFinite(pt.x)) {
-        this.denKnown = true;
-        this.lastSaved.set(id, { x: pt.x === 1 ? 1 : 0, y: 0 });
-        const at = p.get(DEN_POS_ID);
-        if (pt.x === 1 && at && Number.isFinite(at.x) && Number.isFinite(at.y) && Math.abs(at.x) <= SANE_COORD && Math.abs(at.y) <= SANE_COORD) {
-          this.denPin = { x: at.x, y: at.y };
-          this.lastSaved.set(DEN_POS_ID, { x: at.x, y: at.y });
-        }
-        this.onDenMove?.();
-        continue;
-      }
       if (id.startsWith("home:") && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Math.abs(pt.x) <= SANE_COORD && Math.abs(pt.y) <= SANE_COORD) {
         this.saved.set(id, { x: pt.x, y: pt.y });
         this.lastSaved.set(id, { x: pt.x, y: pt.y });
@@ -1210,44 +1266,6 @@ export class LiveOverlay {
     this.requestFrame();
   }
 
-  /** True when a screen point is on the den icon. */
-  denHitTest(sx: number, sy: number, tr: { x: number; y: number; k: number }, slop: number): boolean {
-    if (!this.settings.enabled || !this.settings.home) return false;
-    const c = layoutCentre(true, this.denPin, this.goodCentre);
-    return Math.hypot(c.x * tr.k + tr.x - sx, c.y * tr.k + tr.y - sy) <= this.denR * tr.k + slop;
-  }
-
-  /** The pinned den point, or null when it sits at its computed centre. */
-  denPinned(): Pt | null {
-    return this.settings.home && this.denPin ? { ...this.denPin } : null;
-  }
-
-  /** Drag the den: it follows this world point. */
-  dragDenTo(x: number, y: number): void {
-    if (!this.settings.home) return;
-    this.denPin = { x, y };
-    this.onDenMove?.();
-    this.requestFrame();
-  }
-
-  /** Let go of the den: it stays pinned where it is and the pin is saved. */
-  dropDen(): void {
-    if (!this.denPin) return;
-    this.denKnown = true;
-    this.persist(true);
-    this.requestFrame();
-  }
-
-  /** Release a pinned den (true when it was pinned): it returns to its computed centre and the release is saved. */
-  unpinDen(): boolean {
-    if (!this.denPin) return false;
-    this.denPin = null;
-    this.onDenMove?.();
-    this.persist(true);
-    this.requestFrame();
-    return true;
-  }
-
   /** Let go: forces resume from the drop point, and the position is saved. */
   drop(): void {
     const d = this.drag;
@@ -1266,8 +1284,6 @@ export class LiveOverlay {
   /** The wolves' and feature wolves' positions by saved id (world). */
   private floatPositions(out: Map<string, Pt>): Map<string, Pt> {
     for (const b of this.bodies.values()) out.set(wolfSaveId(b.name), { x: b.mot.x, y: b.mot.y });
-    if (this.settings.home && this.denPin) out.set(DEN_POS_ID, { x: this.denPin.x, y: this.denPin.y });
-    if (this.denKnown) out.set(DEN_PIN_ID, { x: this.denPin ? 1 : 0, y: 0 });
     return out;
   }
 
@@ -1281,7 +1297,7 @@ export class LiveOverlay {
     let n = 0;
     for (const [id, p] of now) {
       const was = this.lastSaved.get(id);
-      if (was && (id === DEN_PIN_ID ? was.x === p.x : Math.hypot(p.x - was.x, p.y - was.y) <= SAVE_MIN_MOVE)) continue;
+      if (was && Math.hypot(p.x - was.x, p.y - was.y) <= SAVE_MIN_MOVE) continue;
       batch[id] = p;
       this.lastSaved.set(id, { x: p.x, y: p.y });
       n++;
@@ -1318,14 +1334,14 @@ export class LiveOverlay {
       });
     }
     // The whole ring turns together (one revolution per orbitSec), from the wall clock: even spacing is kept, nothing to allocate.
-    const phase = orbitPhase(wall, T.orbitSec, reduced);
+    const phase = orbitPhase(this.motionNow(wall), T.orbitSec, reduced);
     for (const b of list) {
       if (Number.isNaN(b.ang)) b.ang = (this.hashOf(b.a.key) % 360) * (Math.PI / 180);
       const taskNode = subagentTaskNodeId(b.a, s.threads[b.pk], (n) => host.hasNode(n), this.wolfMeta.get(b.a.wolf)?.dom);
       const tp = taskNode ? host.nodePos(taskNode) : null;
       const fc = tp ?? (b.parentKey ? this.groupCentre.get(b.parentKey) : undefined);
       const wb = this.bodies.get(b.a.wolf);
-      const c = fc ?? wb ?? this.centreOf(host); // Home off: centreOf is the plain layout centre, never the pin
+      const c = fc ?? wb ?? this.centreOf(host);
       const radius = subOrbitRadiusPx(this.mobileNow, T, fc ? "feature" : "home") * OVERLAY_UNIT;
       if (b.a.finishedAt !== undefined || wall > b.until) {
         b.gx = 0;
@@ -1394,10 +1410,15 @@ export class LiveOverlay {
         isLightHex(host.colors.hoverText) ? "dark" : "light"
       ].accent;
       // The idle float: a pure function of the clock, so every frame rate shows the same path.
-      const fo = floatOffset(this.hashOf(w.name), now, FLOAT_WOLF_PX * m * (sc.compact ? FLOAT_COMPACT_AMP : 1) * (w.online ? 1 : FLOAT_OFFLINE_AMP), {
-        reduced,
-        slow: w.online ? 1 : FLOAT_OFFLINE_SLOW,
-      });
+      const fo = floatOffset(
+        this.hashOf(w.name),
+        this.motionNow(now),
+        FLOAT_WOLF_PX * m * (sc.compact ? FLOAT_COMPACT_AMP : 1) * (w.online ? 1 : FLOAT_OFFLINE_AMP),
+        {
+          reduced,
+          slow: w.online ? 1 : FLOAT_OFFLINE_SLOW,
+        },
+      );
       const wx = b.x + fo.dx;
       const wy = b.y + fo.dy;
       const wolfItem: OverlayItem = {
@@ -1524,7 +1545,7 @@ export class LiveOverlay {
     }
   }
 
-  /** Replay with Live off: only the wolf badges, dimmed to `alpha` (no den, trails, threads, KB life or live effects). */
+  /** Replay with Live off: only the wolf badges, dimmed to `alpha` (no trails, threads, KB life or live effects). */
   drawWolvesOnly(ctx: CanvasRenderingContext2D, host: OverlayHost, kIn: number, now: number, alpha: number): void {
     if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return;
     const k = safeZoom(kIn);
@@ -1545,9 +1566,9 @@ export class LiveOverlay {
     const I = this.settings.intensity;
     const reduced = this.reduced;
     const m = scaleFor(k).m;
+    const anim = reduced ? now : this.motionNow(wall);
     const items = this.items(host, k, wall);
     ctx.lineCap = "round";
-    this.drawDen(ctx, host, k, now, wall, m, reduced);
 
     // Trails: the path the wolf took to the thing it touched, fading over trailSec.
     for (const t of s.trails) {
@@ -1694,13 +1715,13 @@ export class LiveOverlay {
     for (const it of items) {
       ctx.globalAlpha = it.alpha;
       if (it.kind === "wolf" || it.kind === "feature") {
-        this.drawBadge(ctx, it, k, now, reduced);
+        this.drawBadge(ctx, it, k, anim, reduced);
       } else if (it.kind === "thread" && !it.anchor) {
         ctx.beginPath();
         safeArc(ctx, it.x, it.y, it.r, 0, Math.PI * 2);
         ctx.fillStyle = rgba(it.color, it.working ? 1 : 0.7);
         ctx.fill();
-        if (it.working) this.drawWorkingRing(ctx, it, k, now, reduced);
+        if (it.working) this.drawWorkingRing(ctx, it, k, anim, reduced);
       } else if (it.kind === "subagent") {
         ctx.beginPath();
         safeArc(ctx, it.x, it.y, it.r, 0, Math.PI * 2);
@@ -1723,24 +1744,12 @@ export class LiveOverlay {
       }
       ctx.globalAlpha = 1;
       if (it.needsYou && it.kind === "thread" && !it.anchor) {
-        EFFECTS.ring!({ ctx, x: it.x, y: it.y, r: it.r, k, t: 0, color: AMBER, intensity: I, reduced, time: now, alpha: it.alpha });
+        EFFECTS.ring!({ ctx, x: it.x, y: it.y, r: it.r, k, t: 0, color: AMBER, intensity: I, reduced, time: anim, alpha: it.alpha });
       }
     }
     if (this.settings.enabled && this.settings.memory) {
       this.kbTargets = [];
-      drawKbLife(
-        ctx,
-        this.kb,
-        host,
-        (n) => this.wolfItems.get(n),
-        k,
-        wall,
-        reduced,
-        this.kbFocus,
-        m,
-        this.kbTargets,
-        this.settings.home ? this.centreOf(host) : undefined,
-      );
+      drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets, wall - this.motionNow(wall));
     }
     this.drawPills(ctx, host, items, k);
     const hl = this.highlight;
@@ -1769,7 +1778,7 @@ export class LiveOverlay {
         ctx.stroke();
       }
       if (at) {
-        const pulse = reduced ? 0 : 0.5 + 0.5 * Math.sin(now / 260);
+        const pulse = reduced ? 0 : 0.5 + 0.5 * Math.sin(anim / 260);
         ctx.beginPath();
         safeArc(ctx, at.x, at.y, r + (pulse * 1.5) / k, 0, Math.PI * 2);
         ctx.fillStyle = rgba(color, 0.12);
@@ -1779,53 +1788,6 @@ export class LiveOverlay {
         ctx.stroke();
       }
     }
-  }
-
-  /**
-   * The den (a placeholder home icon, swappable for the owner's art) and each wolf's tether to the den: faint at rest, a dashed
-   * line while it works, strengthening to a solid one as it lingers.
-   */
-  private drawDen(ctx: CanvasRenderingContext2D, host: OverlayHost, k: number, now: number, wall: number, m: number, reduced: boolean): void {
-    if (!this.settings.home) {
-      this.denR = 0;
-      return;
-    }
-    const T = LIVE_TUNING;
-    const den = this.centreOf(host);
-    const col = host.colors.label;
-    ctx.save();
-    ctx.lineWidth = 1.2 / k;
-    for (const name in this.state.wolves) {
-      const it = this.wolfItems.get(name);
-      const b = this.bodies.get(name);
-      if (!it || !b) continue;
-      const act = b.mot.phase === "working" || b.mot.phase === "lingering";
-      const s0 = tetherStrength(b.mot, wall, T);
-      ctx.setLineDash(s0 < 0.5 && act ? [4 / k, 5 / k] : []);
-      ctx.lineWidth = (1 + 3 * s0) / k;
-      ctx.globalAlpha = it.online ? (act ? 0.2 + 0.7 * s0 : 0.2) : 0.08;
-      this.line(ctx, den, it, rgba(it.color, 1));
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    const r = T.denRadiusPx * m;
-    this.denR = r;
-    ctx.beginPath();
-    safeArc(ctx, den.x, den.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = rgba(host.colors.node, 0.25);
-    ctx.fill();
-    ctx.lineWidth = 1.5 / k;
-    ctx.strokeStyle = rgba(col, 0.5);
-    ctx.stroke();
-    const gs = (r * 1.1) / 24;
-    ctx.save();
-    ctx.translate(den.x - 12 * gs, den.y - 12 * gs);
-    ctx.scale(gs, gs);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = rgba(col, 0.85);
-    ctx.stroke(homeGlyph());
-    ctx.restore();
-    ctx.restore();
   }
 
   /** Where a trail, pulse or bound link lands: the target's node; a wolf's own link to a feature lands on that feature's hub instead. */

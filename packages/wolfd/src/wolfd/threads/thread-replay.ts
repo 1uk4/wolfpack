@@ -5,16 +5,19 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { SSE_DONE, type Actor, type InFlightPartial, type ThreadDetail, type ThreadEvent } from "@wolfpack/protocol";
 import type { ResyncDraft } from "@wolfpack/engine/turn";
+import { eventJson } from "./fit-event.js";
 
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
 export type Sub = (ev: ThreadEvent) => void;
 
+export type SnapshotPage = { since?: string; limit?: number; strip?: boolean };
+
 /** What the replay needs to read from the thread around it. */
 export interface ReplayView {
   readonly threadId: string;
   running(): { turnId: string } | null;
-  detail(): ThreadDetail;
+  detail(page?: SnapshotPage): ThreadDetail;
   /** The thread is closed: a resumed stream is answered and ended, never held. */
   closed?(): boolean;
 }
@@ -106,7 +109,7 @@ export class ThreadReplay {
     return { turnId: running.turnId, text, ...(thinking ? { thinking } : {}) };
   }
 
-  snapshot(): ThreadEvent {
+  snapshot(page?: SnapshotPage): ThreadEvent {
     const inFlight = this.inFlight();
     return {
       type: "snapshot",
@@ -115,7 +118,7 @@ export class ThreadReplay {
       at: new Date().toISOString(),
       actor: SYSTEM,
       upToId: this.seq,
-      thread: this.view.detail(),
+      thread: this.view.detail(page),
       ...(inFlight ? { inFlight } : {}),
     };
   }
@@ -127,13 +130,19 @@ export class ThreadReplay {
    */
   serve(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
     const from = resumeCursor(req, url, boot);
+    const since = url.searchParams.get("since");
+    const limit = Number(url.searchParams.get("limit"));
+    const page: SnapshotPage = { ...(since ? { since } : {}), ...(limit > 0 ? { limit } : {}), strip: true };
 
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
+    const frame = (ev: ThreadEvent) => {
+      const data = eventJson(ev);
+      if (data !== undefined) res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${data}\n\n`);
+    };
     let ka: ReturnType<typeof setInterval> | undefined;
     const stopKa = () => {
       if (ka) clearInterval(ka);
@@ -151,13 +160,13 @@ export class ThreadReplay {
     if (from === undefined) {
       replay = [...this.buffer];
       // An idle thread has nothing buffered: send the snapshot so the client goes live instead of seeing a bare [DONE].
-      if (replay.length === 0) snapshot = this.snapshot();
+      if (replay.length === 0) snapshot = this.snapshot(page);
     } else {
       // The buffer covers ids [firstId, seq]. Resuming at firstId-1 or later is gap-free.
       const stale = from === "stale" || from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
       if (stale) {
         replay = [];
-        snapshot = this.snapshot();
+        snapshot = this.snapshot(page);
       } else {
         replay = this.buffer.filter((e) => e.id > from);
       }

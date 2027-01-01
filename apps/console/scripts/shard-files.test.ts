@@ -23,8 +23,8 @@ describe("shardFiles", () => {
 describe("parseShard", () => {
   it("reads N/M and rejects anything else", () => {
     assert.deepEqual(parseShard("2/3"), { index: 2, total: 3 });
-    assert.throws(() => parseShard("4/3"));
-    assert.throws(() => parseShard("0/3"));
-    assert.throws(() => parseShard("two"));
+    assert.throws(() => parseShard("4/3"), /bad shard spec "4\/3".*need 1 <= N <= M/);
+    assert.throws(() => parseShard("0/3"), /bad shard spec "0\/3".*need 1 <= N <= M/);
+    assert.throws(() => parseShard("two"), /bad shard spec "two".*want N\/M/);
   });
 });

@@ -9,10 +9,10 @@
  * rewritten file are not kept (the backup has them). The result is deterministic: an identical second generation rewrites nothing.
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import type { PackModels } from "@wolfpack/engine";
+import { basename, dirname, join } from "node:path";
+import { TIERS, type PackModels } from "@wolfpack/engine";
 import type { PackFile } from "@wolfpack/protocol";
-import { provisionModelTable } from "./pack-models.js";
+import { provisionModelTable, repickModelTiers, writeAtomic } from "./pack-models.js";
 import { classifyPackChange } from "./pack-changes.js";
 import { parse, stringify } from "yaml";
 import { generateWolfYaml, localFile, mergeWolfYaml } from "./pack-generate.js";
@@ -69,6 +69,31 @@ export interface ApplyReport {
   live: string[];
 }
 
+function applyTierPick(o: ApplyOptions, w: { name: string; file: string }): boolean {
+  const was = o.prev?.wolves[w.name];
+  const now = o.pack.wolves[w.name]?.tiers;
+  const changed = TIERS.filter((t) => JSON.stringify(was?.tiers?.[t]) !== JSON.stringify(now?.[t]));
+  const text = was && changed.length && existsSync(w.file) ? readFileSync(w.file, "utf8") : "";
+  if (!text.startsWith(GENERATED_HEADER)) return false;
+  const doc = parse(text) as Record<string, unknown>;
+  if (doc.models !== undefined) {
+    o.log?.(`[workerd] ${w.name}: model choice not applied: wolf.yaml has its own models: block`);
+    return false;
+  }
+  const tiers: Record<string, unknown> = { ...(doc.tiers as Record<string, unknown> | undefined) };
+  for (const t of changed) {
+    if (now?.[t]) tiers[t] = now[t];
+    else delete tiers[t];
+  }
+  const next = Object.keys(tiers).length ? tiers : undefined;
+  if (JSON.stringify(doc.tiers) === JSON.stringify(next)) return false;
+  repickModelTiers(join(dirname(w.file), "models.json"), o.pack, was!.tiers, w.name, o.provision?.machineModels?.());
+  if (next) doc.tiers = next;
+  else delete doc.tiers;
+  writeAtomic(w.file, GENERATED_HEADER + stringify(doc));
+  return true;
+}
+
 export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
   const report: ApplyReport = { written: [], restarted: [], live: [] };
   const log = o.log ?? (() => {});
@@ -80,7 +105,7 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
     log(`[workerd] ${e instanceof Error ? e.message : String(e)}; no wolf config applied`);
     return report;
   }
-  // A machine without local.yaml only provisions new wolves (below): it never generates or restarts existing wolves.
+  // A machine without local.yaml only provisions new wolves (below) and carries tier picks into wolf.yaml files workerd wrote.
   let provisionOnly = false;
   if (!state && o.provision?.defaultMachine) {
     provisionOnly = true;
@@ -112,7 +137,7 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
         const gen = generateWolfYaml(o.pack, { ...state.local, cwd: { ...state.local.cwd, [name]: workspace } }, name);
         // A full resolved table (API-key transport): wolfd loads models.json beside wolf.yaml as is, and wolfTransport() reads its
         // `transport`, so only api wolves receive the Pack's Anthropic key. Resolved first: a bad models config creates nothing.
-        const table = provisionModelTable(o.pack, o.provision.machineModels?.());
+        const table = provisionModelTable(o.pack, o.provision.machineModels?.(), w.tiers);
         mkdirSync(workspace, { recursive: true, mode: 0o700 });
         writeFileSync(join(dir, "models.json"), JSON.stringify(table, null, 2) + "\n", { mode: 0o600 });
         const extensions: string[] = [];
@@ -154,8 +179,32 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
       }
     }
   }
-  if (provisionOnly) return report;
-  const mine = o.host.wolves().filter((w) => o.pack.wolves[w.name]?.machine === state!.local.machine);
+  const mine = o.host.wolves().filter((w) => {
+    const p = o.pack.wolves[w.name];
+    return p?.machine === state!.local.machine && p.status !== "retired";
+  });
+  const repicked = new Set<string>();
+  for (const w of mine) {
+    try {
+      if (!applyTierPick(o, w)) continue;
+      report.written.push(w.name);
+      repicked.add(w.name);
+    } catch (e) {
+      log(`[workerd] ${w.name}: model choice not applied: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  const restart = async (name: string, why: string) => {
+    try {
+      await o.host.restart(name);
+      report.restarted.push(name);
+    } catch (e) {
+      log(`[workerd] ${name}: restart after ${why} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  if (provisionOnly) {
+    for (const name of repicked) await restart(name, "models");
+    return report;
+  }
   const changes = o.prev
     ? classifyPackChange(
         o.prev,
@@ -186,7 +235,7 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
           const tmp = `${w.file}.tmp`;
           writeFileSync(tmp, next);
           renameSync(tmp, w.file);
-          report.written.push(w.name);
+          if (!report.written.includes(w.name)) report.written.push(w.name);
         }
       } catch (e) {
         log(`[workerd] ${w.name}: wolf.yaml not generated: ${e instanceof Error ? e.message : String(e)}`);
@@ -194,15 +243,9 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
       }
     }
     const c = changes.get(w.name);
-    if (!c) continue;
-    if (c.restart.length && o.generate) {
-      try {
-        await o.host.restart(w.name);
-        report.restarted.push(w.name);
-      } catch (e) {
-        log(`[workerd] ${w.name}: restart after ${c.restart.join(", ")} failed: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    } else if (c.live.length) report.live.push(w.name);
+    if (repicked.has(w.name)) await restart(w.name, "models");
+    else if (c?.restart.length && o.generate) await restart(w.name, c.restart.join(", "));
+    else if (!c?.restart.length && c?.live.length) report.live.push(w.name);
   }
   return report;
 }

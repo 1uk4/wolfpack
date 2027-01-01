@@ -3,8 +3,8 @@
  * 127.0.0.1. Real hubd, workerd and wolfd children run from the bundles in apps/desktop/runtime.
  * Needs `node apps/desktop/scripts/build-runtime.mjs` first. The children run under Electron's own Node (the electron
  * binary in node_modules) unless WOLFPACK_DESKTOP_TEST_NODE=1 selects this process's Node (CI has no Electron binary).
- * The three tests share one run: start, chat, stop, start again (test 1); inspect it while up (test 2); stop it (test 3).
- * That shared stack is kept apart and stopped in afterAll; every other supervisor a test builds is stopped in afterEach.
+ * Five adjacent tests share one stack (restart, three inspections, stop): keep them together, or it stays up beside later
+ * tests' stacks and takes the file over the runner's memory limit. afterAll stops it if that last one never ran.
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -80,7 +80,7 @@ beforeAll(async () => {
 type Supervisor = ReturnType<typeof createSupervisorRaw>;
 /** Supervisors the running test built; afterEach stops them all (stop() is idempotent, so a test's own stop() is fine). */
 const perTest: Supervisor[] = [];
-/** The stack the tests share (see the header): stopped once, after the last test. */
+/** The stack the tests share (see the header): its last test stops it, afterAll if that one never ran. */
 const shared: Supervisor[] = [];
 const createSupervisor = (opts: Parameters<typeof createSupervisorRaw>[0]): Supervisor => {
   const s = createSupervisorRaw(opts);
@@ -145,13 +145,18 @@ async function say(url: string, text: string): Promise<string> {
   return reply;
 }
 
-/** Socket names (local, or local->remote) of the pids' TCP sockets in one state. lsof exits 1 when there are none. */
+/**
+ * Socket names (local, or local->remote) of the pids' TCP sockets in one state. lsof exits 1 when there are none, and also when
+ * one of the pids is gone (allPids() can list a short-lived `ps` of workerd's): it still prints the others' sockets then.
+ */
 function sockets(pids: number[], state: "LISTEN" | "ESTABLISHED"): string[] {
   let out = "";
   try {
     out = execFileSync("lsof", ["-nP", "-a", "-p", pids.join(","), "-iTCP", `-sTCP:${state}`, "-Fn"], { encoding: "utf8" });
   } catch (e) {
-    if ((e as { status?: number }).status !== 1) throw e;
+    const { status, stdout } = e as { status?: number; stdout?: string };
+    if (status !== 1) throw e;
+    out = stdout ?? "";
   }
   return out
     .split("\n")
@@ -285,6 +290,17 @@ describe("app runtime on one Mac", () => {
     expect(readdirSync(join(root, "state")).filter((f) => f.startsWith("hub-token.json.bad-"))).toHaveLength(1);
   });
 
+  it.sequential("curate() without an embedding model skips with a reason (no model dir was given: curation is off, nothing is called)", async () => {
+    if (!second) throw new Error("the restart test did not produce a running supervisor");
+    expect(await second.curate()).toEqual({ skipped: "no embedding model" });
+  });
+
+  it.sequential("leaves no child process after stop", async () => {
+    await second?.stop();
+    for (const pid of secondPids) expect(alive(pid)).toBe(false);
+    expect(await second?.curate()).toEqual({ skipped: "hubd is not running" });
+  }, 60_000);
+
   it("a curate() still waiting when stop() runs resolves as skipped, not hung", async () => {
     const dir = mkdtempSync(join(tmpdir(), "app-model-"));
     writeFileSync(join(dir, "model.onnx"), ""); // curation only needs the file to exist to be on
@@ -303,11 +319,6 @@ describe("app runtime on one Mac", () => {
     expect(await p).toEqual({ skipped: "hubd stopped" });
     rmSync(dir, { recursive: true, force: true });
   }, 120_000);
-
-  it.sequential("curate() without an embedding model skips with a reason (no model dir was given: curation is off, nothing is called)", async () => {
-    if (!second) throw new Error("the restart test did not produce a running supervisor");
-    expect(await second.curate()).toEqual({ skipped: "no embedding model" });
-  });
 
   it.sequential('restart("wolfd") keeps the ports and hubd, hands the new key to the wolf, and stays running after the old workerd\'s late exit', async () => {
     const s = createSupervisor({
@@ -819,10 +830,4 @@ describe("app runtime on one Mac", () => {
     expect(JSON.parse(readFileSync(wolfModels, "utf8")).tiers.main.provider).toBe("example-provider");
     expect(JSON.parse(readFileSync(curatorFile, "utf8")).tiers.main.provider).toBe("anthropic");
   }, 180_000);
-
-  it.sequential("leaves no child process after stop", async () => {
-    await second?.stop();
-    for (const pid of secondPids) expect(alive(pid)).toBe(false);
-    expect(await second?.curate()).toEqual({ skipped: "hubd is not running" });
-  }, 60_000);
 });

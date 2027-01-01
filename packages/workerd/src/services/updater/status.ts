@@ -2,7 +2,7 @@
  * The updater's state on disk (docs/design/one-update-path.md, Contract): `<root>/update/status.json` and `<root>/update/lock`.
  * workerd presence carries the status through `toUpdateState`.
  */
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
@@ -23,6 +23,8 @@ const UPDATE_STATES = [
 type UpdaterState = (typeof UPDATE_STATES)[number];
 export type UpdateTrigger = "button" | "auto" | "channel" | "rollback";
 
+export type WaitingOn = NonNullable<UpdateState["waitingOn"]>[number];
+
 export interface UpdateStatus {
   schema: 1;
   state: UpdaterState;
@@ -38,6 +40,9 @@ export interface UpdateStatus {
   /** The watchdog launch that owns this restart (see WatchdogConfig.job). */
   job?: string | null;
   pendingIdle: boolean;
+  waitingOn?: WaitingOn[];
+  waitingMore?: number;
+  blocked?: UpdateState["blocked"] | null;
   startedAt: string | null;
   updatedAt: string;
 }
@@ -79,7 +84,9 @@ export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: num
   const next: UpdateStatus = { ...(readStatus(root) ?? idleStatus(now)), ...patch, updatedAt: new Date(now).toISOString() };
   mkdirSync(updateDir(root), { recursive: true, mode: 0o755 });
   const tmp = `${statusFile(root)}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o644 });
+  const mode = next.waitingOn?.some((w) => w.what) ? 0o600 : 0o644;
+  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode });
+  chmodSync(tmp, mode);
   renameSync(tmp, statusFile(root));
   return next;
 }
@@ -157,8 +164,11 @@ export function toUpdateState(
   ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean; previous?: string | null },
 ): UpdateState | undefined {
   if (!s) return undefined;
-  const stage =
-    s.state === "idle"
+  const waits = s.state === "waiting-idle";
+  const blocked = waits ? s.blocked : null;
+  const stage = blocked
+    ? "available"
+    : s.state === "idle"
       ? "idle"
       : s.state === "checking"
         ? "checking"
@@ -169,7 +179,7 @@ export function toUpdateState(
             : s.state === "failed" || s.state === "rolled-back"
               ? "failed"
               : "installing";
-  const phase = s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health" ? s.state : undefined;
+  const phase = !blocked && (s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health") ? s.state : undefined;
   const code = s.errorCode ?? s.state;
   return {
     target: "pack",
@@ -182,7 +192,9 @@ export function toUpdateState(
     channel: ctx.channel,
     auto: ctx.auto ? "on" : "off",
     ...(phase ? { phase } : {}),
-    ...(s.pendingIdle ? { pendingIdle: true } : {}),
+    ...(s.pendingIdle && !blocked ? { pendingIdle: true } : {}),
+    ...(blocked ? { blocked } : {}),
+    ...(waits && s.waitingOn?.length ? { waitingOn: s.waitingOn, ...(s.waitingMore ? { waitingMore: s.waitingMore } : {}) } : {}),
     previous: ctx.previous ?? null,
     ...(stage === "failed"
       ? {

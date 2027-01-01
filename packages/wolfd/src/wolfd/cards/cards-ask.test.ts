@@ -136,6 +136,18 @@ describe("paged ask card draft in the tracker", () => {
 });
 
 describe("ask_revise against the draft", () => {
+  it("refuses to replace the pages of a card another tool raised", () => {
+    const t = new CardTracker("w/home");
+    const card = {
+      tool: "task_graduate",
+      paged: true,
+      fields: [{ id: "picked", kind: "free-text", label: "Pick" }],
+      steps: [{ title: "x", fields: ["picked"] }],
+    };
+    t.reset([{ id: 1, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: "g", timestamp: 1, details: { wolfpackCard: card } }] } as never]);
+    expect(t.reviseTarget("g")).toEqual({ problem: 'ask_revise: call "g" is not an ask questionnaire.' });
+  });
+
   it("replaces only the pages the owner has not moved past, and drops saved answers of questions that are gone", () => {
     const t = open();
     t.savePage("c", 0, { q1: { value: "x" } }, 1);

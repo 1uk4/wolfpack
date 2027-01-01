@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, CheckCircle2, XCircle, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, type LucideIcon } from "lucide-react";
+import { Archive, CheckCircle2, XCircle, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, MessageSquare, type LucideIcon } from "lucide-react";
 import { APPROVAL_KINDS, type ApprovalKind } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
@@ -13,18 +13,33 @@ import { explainWorkError, useApprovals, useDecideRequest, useDecideRequests, ty
 import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
+import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
+import { MessageText } from "./message-text";
+import { toolAskIdOf } from "../../../shared/tool-ask/card-meta";
+import { ToolCalls, useToolCalls } from "./tool-calls";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { ageText } from "../../../shared/shell/needs-you-model";
 
-const KIND_TEXT: Record<ApprovalKind, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
+const KIND_TEXT: Record<ApprovalKind, string> = {
+  graduate: "Graduate into the KB",
+  archive: "Archive",
+  reassign: "Reassign",
+  conflict: "Resolve a conflict",
+  message: "Send a message",
+  tool_call: "Run a tool call",
+};
 const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   graduate: { Icon: GraduationCap, tone: "border-status-online/40 bg-status-online/10 text-status-online" },
   archive: { Icon: Archive, tone: "border-status-error/40 bg-status-error/10 text-status-error" },
   reassign: { Icon: ArrowRightLeft, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
+  message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
+  tool_call: { Icon: CircleHelp, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
 };
+/** A dev-only sample: shown, never decided (the hub knows no such request). */
+const isDemo = (r: ApprovalRow): boolean => r.kind === "message" && isDemoMessage(r.messageId);
 const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
 
 /** The request kind as an icon-only coloured pill; the label is its aria-label and hover text. */
@@ -68,7 +83,7 @@ export function ApprovalsView(): ReactNode {
   const writes = useWritesEnabled();
   const batch = useDecideRequests();
   const [results, setResults] = useState<DecideManyResult["results"]>([]);
-  /** Request id to work item id, remembered across refetches so a result row can still name its item after the request left the list. */
+  /** Request id to work item id (a message request: who it is between), remembered across refetches so a result row can still name its item after the request left the list. */
   const seen = useRef(new Map<string, string>()).current;
   const [batchError, setBatchError] = useState<string | null>(null);
   /** Resolves true when the hub answered; a failed call keeps the caller's selection. */
@@ -92,15 +107,26 @@ export function ApprovalsView(): ReactNode {
       setInflight(null);
     }
   };
+  const calls = useToolCalls();
+  const rowsLoad = loadOf(q);
+  const bothFailed = calls.load.status === "error" && rowsLoad.status === "error";
+  const reload = () => Promise.all([bothFailed ? calls.retry() : null, q.refresh()]).then(() => {});
   return (
     <>
       {/* Outside the list: the note stays when the settled request was the last one. */}
       <Notice notice={notice} />
-      <WaitingCards />
-      <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <StateBlock kind="empty" text="Nothing is waiting for approval." />
+      {bothFailed ? null : (
+        <QueryView load={calls.load} loadingText="Loading tool calls…" onRetry={calls.retry}>
+          {() => null}
+        </QueryView>
+      )}
+      <ToolCalls ids={calls.ids} />
+      <WaitingCards listed={calls.ids} />
+      <QueryView load={rowsLoad} loadingText="Loading requests…" onRetry={reload}>
+        {(hubRows) => {
+          const rows = [...hubRows, ...messageDemoRequests()];
+          return rows.length === 0 ? (
+            calls.ids.length === 0 && calls.load.status === "ready" && <StateBlock kind="empty" text="Nothing is waiting for approval." />
           ) : (
             <Requests
               rows={rows}
@@ -111,8 +137,8 @@ export function ApprovalsView(): ReactNode {
               approve={(r) => void decide(r, "approve")}
               reject={(r) => void decide(r, "reject")}
             />
-          )
-        }
+          );
+        }}
       </QueryView>
       {batchError ? (
         <p role="alert" className="mt-3 text-sm text-status-error">
@@ -147,7 +173,11 @@ function BatchResults({ seen, results, onClear }: { seen: Map<string, string>; r
             )}
             <span className="min-w-0 flex-1 break-words">
               <span className="flex min-w-0">
-                {byId.get(r.id) ? <RequestTitle id={byId.get(r.id)!} load={facts} /> : <span className="truncate font-medium">{r.id}</span>}
+                {byId.get(r.id)?.startsWith("work-") ? (
+                  <RequestTitle id={byId.get(r.id)!} load={facts} />
+                ) : (
+                  <span className="truncate font-medium">{byId.get(r.id) ?? r.id}</span>
+                )}
               </span>
               <span className="block text-xs text-muted-foreground">{r.ok ? "Done" : r.error.message}</span>
             </span>
@@ -175,10 +205,11 @@ function Requests({
   reject: (r: ApprovalRow) => void;
   onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean>;
 }): ReactNode {
-  for (const r of rows) seen.set(r.id, r.workId);
+  for (const r of rows) seen.set(r.id, r.kind === "message" ? `Message from ${r.from} to ${r.to}` : r.workId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
-  const all = rows.length > 0 && chosen.length === rows.length;
+  const selectable = rows.filter((r) => !isDemo(r));
+  const chosen = selectable.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
+  const all = selectable.length > 0 && chosen.length === selectable.length;
   const toggle = (id: string): void =>
     setPicked((p) => {
       const n = new Set(p);
@@ -196,7 +227,13 @@ function Requests({
       <div className="mb-2 flex flex-wrap items-center gap-2 px-4">
         <label className="inline-flex min-h-11 items-center gap-2 pr-2 text-sm">
           <span className="inline-flex size-11 items-center justify-center">
-            <input type="checkbox" className={box} checked={all} disabled={off} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+            <input
+              type="checkbox"
+              className={box}
+              checked={all}
+              disabled={off || selectable.length === 0}
+              onChange={() => setPicked(all ? new Set() : new Set(selectable.map((r) => r.id)))}
+            />
           </span>
           Select all
         </label>
@@ -233,10 +270,10 @@ function Requests({
               <label className="inline-flex size-11 items-center justify-center">
                 <input
                   type="checkbox"
-                  aria-label={`Select request ${shortWorkId(r.workId)}`}
+                  aria-label={r.kind === "message" ? `Select message from ${r.from} to ${r.to}` : `Select request ${shortWorkId(r.workId)}`}
                   className={box}
                   checked={picked.has(r.id)}
-                  disabled={off}
+                  disabled={off || isDemo(r)}
                   onChange={() => toggle(r.id)}
                 />
               </label>
@@ -244,24 +281,38 @@ function Requests({
             title={
               <span className="flex min-w-0 items-center gap-2">
                 <KindBadge kind={r.kind} />
-                <RequestTitle id={r.workId} load={facts} />
+                {r.kind === "message" ? (
+                  <span className="min-w-0 truncate font-medium">
+                    {r.from} → {r.to}
+                  </span>
+                ) : (
+                  <RequestTitle id={r.workId} load={facts} />
+                )}
               </span>
             }
             detail={
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span data-testid="request-by" className="flex items-center gap-1">
-                  <OrchestratorMark hex={color(r.requestedBy.wolf)} />
-                  {r.requestedBy.wolf}
+              <>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span data-testid="request-by" className="flex items-center gap-1">
+                    <OrchestratorMark hex={color(r.requestedBy.wolf)} />
+                    {r.requestedBy.wolf}
+                  </span>
+                  {r.target ? <span>· to {r.target}</span> : null}
+                  <span title={r.requestedAt.slice(0, 16).replace("T", " ")}>· {ageText(r.requestedAt, now)}</span>
                 </span>
-                {r.target ? <span>· to {r.target}</span> : null}
-                <span title={r.requestedAt.slice(0, 16).replace("T", " ")}>· {ageText(r.requestedAt, now)}</span>
-              </span>
+                {r.kind === "message" ? <MessageText text={r.text} /> : null}
+              </>
             }
           >
-            <Button disabled={off} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
+            <Button disabled={off || isDemo(r)} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
               Approve
             </Button>
-            <ConfirmButton label="Reject" disabled={off} busy={inflight?.rid === r.id && inflight.decision === "reject"} onConfirm={() => reject(r)} />
+            <ConfirmButton
+              label="Reject"
+              disabled={off || isDemo(r)}
+              busy={inflight?.rid === r.id && inflight.decision === "reject"}
+              onConfirm={() => reject(r)}
+            />
           </Row>
         ))}
       </List>
@@ -270,10 +321,11 @@ function Requests({
 }
 
 /** Cards wolves are waiting on (each row links to its thread; a card has no approve or reject) and loop runs that need the owner (Clear dismisses them). */
-function WaitingCards(): ReactNode {
+function WaitingCards({ listed }: { listed: string[] }): ReactNode {
   const writes = useWritesEnabled();
   const { load } = useFrameNeedsYou();
-  const cards = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const waiting = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const cards = waiting.filter((i) => !listed.includes(toolAskIdOf(i.card) ?? ""));
   if (cards.length === 0) return null;
   return (
     <ul aria-label="Waiting cards" className="mb-3 flex flex-col divide-y divide-border/40 rounded-xl border border-border/60">

@@ -17,7 +17,7 @@ Top group of daemons, with `hubd` and `workerd` as peers that never import each 
 - `memory/` memory actions, events and plan cost, exported as `./memory`.
 - `extensions/` wolf-side extensions (`ask`, wolf identity).
 - `bin/` the `wolfd` executable.
-- Top-level files: config, loader, plugins, crash guard, sweep host.
+- Top-level files: config, loader, plugins, sweep host.
 
 ## Testing
 

@@ -1,6 +1,8 @@
 "use client";
 // Shared leaves of the Loops page: leaf countdown/time text on the shared clock, and the recent-runs list (the table's expanded row and the detail panel).
 import type { ReactNode } from "react";
+import { tierLabel } from "../../../shared/chat-bar/model-picker-rules";
+import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { StateBlock } from "../../../shared/ui/page";
 import { OpenThreadLink } from "./thread-link";
 import { RunDot, useMinute, useNow } from "./live";
@@ -23,7 +25,15 @@ function FinishedElapsed({ run }: { run: Run }): ReactNode {
 function Elapsed({ run }: { run: Run }): ReactNode {
   return run.status === "running" ? <LiveElapsed run={run} /> : <FinishedElapsed run={run} />;
 }
-function CompactRunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
+type ModelName = (model: NonNullable<Run["model"]>) => string;
+
+function modelText({ model, fallbackFrom }: Run, name: ModelName): string {
+  if (!fallbackFrom) return model ? name(model) : "";
+  return `${name(fallbackFrom)} failed, used the default${model ? ` ${name(model)}` : ""}`;
+}
+
+function CompactRunLine({ run, tz, name }: { run: Run; tz: string; name: ModelName }): ReactNode {
+  const used = modelText(run, name);
   return (
     <li className="flex flex-col gap-0.5 border-b border-border/40 py-2 text-xs">
       <span className="flex items-center gap-1.5">
@@ -31,6 +41,7 @@ function CompactRunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
         <span>{run.status}</span>
         <span className="text-muted-foreground">· {run.startedAt ? <When iso={run.startedAt} tz={tz} /> : "—"}</span>
       </span>
+      {used ? <span className="break-words text-muted-foreground">{used}</span> : null}
       <span className="flex items-center gap-2 text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">
           <Elapsed run={run} />
@@ -41,7 +52,8 @@ function CompactRunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
     </li>
   );
 }
-function RunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
+function RunLine({ run, tz, name }: { run: Run; tz: string; name: ModelName }): ReactNode {
+  const used = modelText(run, name);
   return (
     <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs @2xl:grid-cols-[9rem_6rem_5rem_1fr_auto]">
       <span className="text-muted-foreground">{run.startedAt ? <When iso={run.startedAt} tz={tz} /> : "—"}</span>
@@ -53,8 +65,21 @@ function RunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
         <Elapsed run={run} />
       </span>
       <span className="col-span-2 min-w-0 truncate @2xl:col-span-1">{run.summary ?? ""}</span>
+      {/* order-last keeps columns aligned with or without this line. */}
+      {used ? <span className="col-span-2 min-w-0 break-words text-muted-foreground @2xl:order-last @2xl:col-span-2 @2xl:col-start-4">{used}</span> : null}
       {run.threadId ? <OpenThreadLink threadId={run.threadId} className="min-h-(--hit) @2xl:min-h-0" /> : <span />}
     </li>
+  );
+}
+
+function RunList({ runs, tz, compact }: { runs: Run[]; tz: string; compact?: boolean }): ReactNode {
+  // One catalog for the whole list, the wolf's own as in the chat's model menu: it also names that machine's plug-in models.
+  const catalog = useModelCatalog(runs[0]!.wolf).data ?? [];
+  const name: ModelName = (m) => tierLabel(catalog, m.id, m.provider);
+  return (
+    <ul aria-label="Recent runs" className={compact ? "" : "px-4 @2xl:pl-14"}>
+      {runs.map((r) => (compact ? <CompactRunLine key={r.runId} run={r} tz={tz} name={name} /> : <RunLine key={r.runId} run={r} tz={tz} name={name} />))}
+    </ul>
   );
 }
 
@@ -64,9 +89,5 @@ export function History({ id, current, tz, compact }: { id: string; current?: Ru
   if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
   const runs = historyRuns(current, q.data);
   if (runs.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
-  return (
-    <ul aria-label="Recent runs" className={compact ? "" : "px-4 @2xl:pl-14"}>
-      {runs.map((r) => (compact ? <CompactRunLine key={r.runId} run={r} tz={tz} /> : <RunLine key={r.runId} run={r} tz={tz} />))}
-    </ul>
-  );
+  return <RunList runs={runs} tz={tz} {...(compact ? { compact } : {})} />;
 }

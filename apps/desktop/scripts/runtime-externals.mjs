@@ -4,6 +4,6 @@
  * from inside the app's Resources/runtime. `optional` ones are loaded in try/catch or only by features the app does not ship.
  */
 export const REQUIRED_EXTERNALS = ["onnxruntime-node", "@huggingface/tokenizers"];
-// ws native addons (ws falls back to JS) and the Telegram bot (not part of the friend app).
+// ws native addons (ws falls back to JS).
 export const OPTIONAL_EXTERNALS = ["bufferutil", "utf-8-validate"];
 export const EXTERNALS = [...OPTIONAL_EXTERNALS, ...REQUIRED_EXTERNALS];

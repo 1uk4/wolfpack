@@ -1,0 +1,21 @@
+{
+  "totals": {
+    "apps/desktop": 2,
+    "packages/browser-extension": 3,
+    "packages/cli": 6,
+    "packages/client": 4,
+    "packages/devtools": 5,
+    "packages/engine": 6,
+    "packages/hubd": 50,
+    "packages/kb-core": 11,
+    "packages/kb-curate": 14,
+    "packages/kb-store": 8,
+    "packages/memory": 15,
+    "packages/memory-extension": 16,
+    "packages/protocol": 9,
+    "packages/wolfd": 26,
+    "packages/workerd": 11,
+    "scripts": 1
+  },
+  "raises": []
+}

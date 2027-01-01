@@ -1,6 +1,6 @@
 import { constants, realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { workspace } from "../adapters/workspace.js";
@@ -14,6 +14,8 @@ export interface WorkspaceApiDeps {
   branches: BranchIndex | undefined;
   /** Registered roots: the wolf workspace and every thread / sub-agent worktree the server knows. */
   roots: () => string[];
+  /** The wolf's den: `<den>/connections` holds service keys and is never served. */
+  den?: string;
   /** The workspace context whose dir is exactly this root, if any. */
   contextOf?: (root: string) => WsContext | undefined;
   /** True when this wolf hosts the thread (a change set of another wolf's thread must not be readable here). */
@@ -129,11 +131,14 @@ export function threadChangeSet(deps: WorkspaceApiDeps, threadId: string, setId:
   return { set };
 }
 
-/** The set, only when its thread belongs to this wolf. */
 function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
   const set = setId ? (deps.changes ?? unavailable()).getSet(setId) : undefined;
   if (!set || !deps.ownsThread(set.threadId)) throw new HttpError("not_found", "no such change set");
   return set;
+}
+
+export async function holdsServiceKeys(deps: WorkspaceApiDeps, path: string): Promise<boolean> {
+  return deps.den ? workspace().isWithin(join(deps.den, "connections"), path) : false;
 }
 
 function checkRel(rel: string | null): string {
@@ -146,6 +151,7 @@ function checkRel(rel: string | null): string {
 export async function workspaceDiff(deps: WorkspaceApiDeps, setId: string | null, path: string | null): Promise<{ diff: string }> {
   const set = boundSet(deps, setId);
   const rel = checkRel(path);
+  if (await holdsServiceKeys(deps, join(set.root, rel))) denied();
   return { diff: await deps.changes!.getDiff(set.id, rel) };
 }
 
@@ -156,7 +162,11 @@ export function workspaceBaseDiff(deps: WorkspaceApiDeps, setId: string | null):
   const c = deps.state.baseDiffs.get(set.id);
   if (c && now - c.at < BASE_DIFF_TTL_MS) return c.value;
   for (const [k, v] of deps.state.baseDiffs) if (now - v.at >= BASE_DIFF_TTL_MS) deps.state.baseDiffs.delete(k);
-  const value = deps.changes!.baseDiff(set.id);
+  const value = deps.changes!.baseDiff(set.id).then(async (diff) => {
+    const files: BaseDiff["files"] = [];
+    for (const file of diff.files) if (!(await holdsServiceKeys(deps, join(set.root, file.path)))) files.push(file);
+    return { ...diff, files };
+  });
   deps.state.baseDiffs.set(set.id, { at: now, value });
   value.catch(() => {
     if (deps.state.baseDiffs.get(set.id)?.value === value) deps.state.baseDiffs.delete(set.id);
@@ -205,6 +215,7 @@ export async function workspaceFile(deps: WorkspaceApiDeps, root: string | null,
   }
   if (!inside(target)) throw new HttpError("forbidden", "path resolves outside the root");
   if (isDeniedWorkspacePath(relative(realRoot, target))) denied(); // a symlink to a secret is still a secret
+  if (await holdsServiceKeys(deps, target)) denied();
   let fh;
   try {
     fh = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);

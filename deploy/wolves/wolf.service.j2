@@ -2,8 +2,8 @@
    Wolf systemd unit — runtime-aware.
 
    A wolf's *interaction layer* is selected by `wolf_runtime`:
-     - claude  : Claude Code CLI + the telegram plugin channel  (default)
-     - pi       : the pi coding agent + the @llblab/pi-telegram bridge
+     - claude  : Claude Code CLI  (default)
+     - pi       : the pi coding agent
 
    The den (WorkingDirectory) is runtime-agnostic — both runtimes load
    AGENTS.md and memory/ from it — so switching runtime keeps a wolf's
@@ -48,24 +48,22 @@ EnvironmentFile=-/etc/wolfpack/{{ wolf_name }}.env
 {% set pi_dir = wolf_config_dir | default('/home/' ~ wolf_user ~ '/.pi/agent') %}
 Environment=PATH=/home/{{ wolf_user }}/.bun/bin:/home/{{ wolf_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PI_CODING_AGENT_DIR={{ pi_dir }}
-{# Launcher starts pi detached in tmux, waits for the TUI, then sends
-   /telegram-connect. It sources pi.env (ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN)
-   itself so the token reaches the pane regardless of tmux server env. #}
+{# Launcher starts pi detached in tmux. It sources pi.env (ANTHROPIC_API_KEY)
+   itself so the key reaches the pane regardless of tmux server env. #}
 EnvironmentFile=-{{ pi_dir }}/pi.env
 ExecStart=/home/{{ wolf_user }}/.local/bin/pi-wolf-run-{{ wolf_name }}.sh
 ExecStop={{ tmux }} kill-session -t {{ wolf_name }}
 {% else %}
 {# ---- claude runtime ---------------------------------------------------- #}
 {% set launch      = '/usr/bin/env CLAUDE_CONFIG_DIR=' ~ wolf_config_dir ~ ' /usr/bin/claude' if own_server else '/usr/bin/claude' %}
-{% set claude_args = wolf_claude_args | default('--channels plugin:telegram@claude-plugins-official') %}
 Environment=PATH=/home/{{ wolf_user }}/.bun/bin:/usr/local/bin:/usr/bin:/bin
 {% if own_server %}
 {# CLAUDE_CONFIG_DIR is set on the tmux command, not just the unit: a pane
    inherits the tmux SERVER's env, so a unit-level Environment= alone would be
-   dropped and the wolf would read a packmate's token. #}
+   dropped and the wolf would read a packmate's config. #}
 Environment=CLAUDE_CONFIG_DIR={{ wolf_config_dir }}
 {% endif %}
-ExecStart={{ tmux }} new-session -d -s {{ wolf_name }} '{{ launch }}{{ (' ' ~ claude_args) if claude_args else '' }}'
+ExecStart={{ tmux }} new-session -d -s {{ wolf_name }} '{{ launch }}'
 ExecStop={{ tmux }} kill-session -t {{ wolf_name }}
 {% endif %}
 Restart=always

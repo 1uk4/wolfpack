@@ -356,4 +356,39 @@ describe("loop scheduler", () => {
     expect(h.notes).toHaveLength(1);
     expect(h.finished).toHaveLength(2);
   });
+
+  const large = { provider: "acme", id: "large-1" };
+  const small = { provider: "acme", id: "small-1" };
+  const due = { start: "2027-07-01T01:00:10Z", scheduledFor: "2027-07-01T01:00:00.000Z" };
+  const started = (extra: object) => async (): Promise<DispatchOutcome> => ({ kind: "started", threadId: "t-1", ...extra });
+  const runIdOf = (h: ReturnType<typeof setup>) => h.dispatched[0]!;
+
+  it("stores the model the run started on, and keeps it when the result carries none", async () => {
+    const h = setup({ ...due, dispatch: started({ model: small, fallbackFrom: large }) });
+    await h.s.tick();
+    expect(h.store.current(h.item.id)).toMatchObject({ model: small, fallbackFrom: large });
+    await h.s.onResult(h.item.id, runIdOf(h), { status: "failed", summary: "wolf restarted" });
+    expect(h.store.list(h.item.id)[0]).toMatchObject({ status: "failed", model: small, fallbackFrom: large });
+  });
+
+  it("replaces the started model and fallback as a pair with the result's", async () => {
+    const h = setup({ ...due, dispatch: started({ model: small, fallbackFrom: large }) });
+    await h.s.tick();
+    await h.s.onResult(h.item.id, runIdOf(h), { status: "ok", summary: "done", model: large });
+    const run = h.store.list(h.item.id)[0]!;
+    expect(run.model).toEqual(large);
+    expect(run.fallbackFrom).toBeUndefined();
+  });
+
+  it("records the model of a result that arrives before the started reply", async () => {
+    let reply!: (o: DispatchOutcome) => void;
+    const h = setup({ ...due, dispatch: () => new Promise<DispatchOutcome>((r) => (reply = r)) });
+    const ticking = h.s.tick();
+    await new Promise((r) => setImmediate(r));
+    while (!reply) await new Promise((r) => setTimeout(r, 5));
+    await h.s.onResult(h.item.id, runIdOf(h), { status: "ok", summary: "done", model: small, fallbackFrom: large });
+    reply({ kind: "started", threadId: "t-1", model: large });
+    await ticking;
+    expect(h.store.list(h.item.id)[0]).toMatchObject({ status: "ok", model: small, fallbackFrom: large });
+  });
 });

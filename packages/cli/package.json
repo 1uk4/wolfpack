@@ -19,7 +19,8 @@
   "ci": {
     "affectedBy": [
       "@wolfpack/hubd",
-      "@wolfpack/workerd"
+      "@wolfpack/workerd",
+      "@wolfpack/wolfd"
     ]
   },
   "scripts": {

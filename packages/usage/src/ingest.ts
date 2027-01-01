@@ -10,7 +10,8 @@ import path from "node:path";
 import type { UsageEvent, UsageSource } from "./usage-log.js";
 import { listSources, readSource, reportSources, type CollectOptions, type SourceReport } from "./collect.js";
 import { readLiveDurableStore, type DurableMark } from "./read-durable.js";
-import { appendLedger, readLedger } from "./ledger.js";
+import { appendLedger } from "./ledger.js";
+import { ledgerIndex, twinKey, type LedgerIndex } from "./ledger-index.js";
 
 interface FileStamp {
   size: number;
@@ -94,14 +95,19 @@ function stamp(file: string): FileStamp | undefined {
  * (before wolfd) and by the store (rows from a retired provider overlap the old pi/main rows around 2026-10-28).
  * Same wolf, same four token counts, timestamps within 5 s. The two ids differ, so ids alone can't dedupe.
  */
-function withoutPiTwins(fresh: UsageEvent[], pi: UsageEvent[]): UsageEvent[] {
-  const key = (e: UsageEvent): string => `${e.wolf}|${e.input}|${e.output}|${e.cacheRead}|${e.cacheWrite}`;
+function withoutPiTwins(fresh: UsageEvent[], ledger: LedgerIndex): UsageEvent[] {
   const seen = new Map<string, number[]>();
-  for (const e of [...pi, ...fresh.filter((f) => f.source === "pi")]) {
-    const k = key(e);
+  for (const e of fresh) {
+    if (e.source !== "pi") continue;
+    const k = twinKey(e);
     seen.set(k, [...(seen.get(k) ?? []), Date.parse(e.ts)]);
   }
-  return fresh.filter((e) => e.source !== "durable" || !seen.get(key(e))?.some((t) => Math.abs(t - Date.parse(e.ts)) <= 5000));
+  const near = (times: number[] | undefined, ts: number): boolean => !!times?.some((t) => Math.abs(t - ts) <= 5000);
+  return fresh.filter((e) => {
+    if (e.source !== "durable") return true;
+    const ts = Date.parse(e.ts);
+    return !near(seen.get(twinKey(e)), ts) && !near(ledger.piTimes(twinKey(e)), ts);
+  });
 }
 
 /** Take the ingest lock; false if a live ingest holds it. */
@@ -129,10 +135,10 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
     return { added, scanned: 0, unchanged: 0, ms: Date.now() - started, sources: reportSources(sources, skipped), locked: true };
   }
   try {
-    const existing = readLedger(opts.ledgerDir);
-    const ids = new Set(existing.flatMap((e) => (e.id ? [e.id] : [])));
+    const ledger = await ledgerIndex(opts.ledgerDir);
+    const taken = new Set<string>();
     // A wiped ledger with a surviving state file would otherwise never refill.
-    const prev: IngestState = ids.size > 0 ? readState(opts.ledgerDir) : { version: 1, files: {}, marks: {} };
+    const prev: IngestState = !ledger.empty() ? readState(opts.ledgerDir) : { version: 1, files: {}, marks: {} };
     const next: IngestState = { version: 1, files: { ...prev.files }, marks: { ...prev.marks } };
     const fresh: UsageEvent[] = [];
     const failed: string[] = [];
@@ -166,8 +172,8 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
         continue;
       }
       for (const e of events) {
-        if (!e.id || ids.has(e.id)) continue;
-        ids.add(e.id);
+        if (!e.id || taken.has(e.id) || ledger.has(e.id)) continue;
+        taken.add(e.id);
         fresh.push(opts.stamp ? opts.stamp(e) : e);
         added[e.source]++;
       }
@@ -179,12 +185,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
       }
     }
 
-    const kept = fresh.some((e) => e.source === "durable")
-      ? withoutPiTwins(
-          fresh,
-          existing.filter((e) => e.source === "pi"),
-        )
-      : fresh;
+    const kept = fresh.some((e) => e.source === "durable") ? withoutPiTwins(fresh, ledger) : fresh;
     for (const e of fresh) if (!kept.includes(e)) added[e.source]--;
     appendLedger(opts.ledgerDir, kept);
     if (!opts.wolf && !opts.dens) {

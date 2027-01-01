@@ -21,7 +21,7 @@ import { WolfpackMark } from "../ui/wolfpack-mark";
 import { ProgressRing } from "../ui/progress-ring";
 import { WorkingShimmer } from "../ui/working-shimmer";
 import { useBoundProgress } from "../../systems/work/hooks";
-import { isVisibleThread } from "../thread/thread-lists";
+import { isVisibleThread, wolfCounts, type WolfCounts } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
@@ -128,6 +128,7 @@ interface RowProps {
   dot: string | undefined;
   progress?: { done: number; total: number } | undefined;
   wolf: FrameWolf | undefined;
+  counts?: WolfCounts | undefined;
   menu: WolfMenuProps | undefined;
   fold?: WolfFold | undefined;
   go: (route: string, e: MouseEvent) => void;
@@ -154,6 +155,7 @@ function Row({
   dot,
   progress,
   wolf,
+  counts,
   menu,
   fold,
   go,
@@ -191,7 +193,7 @@ function Row({
           className={cn(
             "relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3 text-left transition-colors hover:bg-accent",
             fold ? "pl-8 max-md:pl-11" : "pl-3",
-            menu && "max-md:pr-12",
+            menu && "pr-9 max-md:pr-12",
             active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
             selected && !active && "bg-accent/60 ring-1 ring-border",
           )}
@@ -199,7 +201,7 @@ function Row({
           {t.status === "needs-you" && !active ? (
             <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" />
           ) : null}
-          <WolfRowBody wolf={wolf} working={working} subtitle={meta === HOME_ROLE || !meta ? undefined : meta} />
+          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta === HOME_ROLE || !meta ? undefined : meta} />
         </a>
         {menu ? <WolfPrefsMenu {...menu} /> : null}
       </div>
@@ -415,6 +417,7 @@ export function Sidebar({
     () => (isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs)),
     [groups, prefs, isFiltering, onlyWolf],
   );
+  const counts = useMemo(() => wolfCounts(all ?? []), [all]);
   const grouped = new Set(groups.map((g) => g.wolf));
   const headers = isFiltering || onlyWolf ? [] : wolves.filter((w) => !grouped.has(w.name));
   const pinnedHeaders = headers.filter((w) => prefs.pinned.includes(w.name));
@@ -490,7 +493,10 @@ export function Sidebar({
       writeCollapsedWolves(storage(), next);
     };
     const fold: WolfFold | undefined = isFiltering || onlyWolf ? undefined : { expanded: !folded, onToggle: toggle };
-    const head = w && !hasHome ? <WolfHeaderRow key={`wolf-header-${g.wolf}`} wolf={w} menu={isFiltering ? undefined : menuFor(g.wolf)} fold={fold} /> : null;
+    const head =
+      w && !hasHome ? (
+        <WolfHeaderRow key={`wolf-header-${g.wolf}`} wolf={w} counts={counts.get(w.name)} menu={isFiltering ? undefined : menuFor(g.wolf)} fold={fold} />
+      ) : null;
     const lead = head ? [head] : [];
     const homeId = g.rows.find((r) => r.t.kind === "home")?.t.id;
     const visible = folded ? g.rows.filter((r) => r.t.id === homeId) : g.rows;
@@ -510,6 +516,7 @@ export function Sidebar({
             dot={nested ? own : threadAccent(x.id, x.settings?.color).hex}
             progress={x.boundWorkItem ? boundProgress.get(x.boundWorkItem) : undefined}
             wolf={w}
+            counts={counts.get(g.wolf)}
             menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
             fold={x.kind === "home" ? fold : undefined}
             go={go}
@@ -526,7 +533,7 @@ export function Sidebar({
       }),
     ];
   };
-  const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} menu={menuFor(w.name)} />;
+  const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} />;
 
   // A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
   const shown = phone || page || (open && !narrow);
@@ -798,20 +805,13 @@ export function Sidebar({
       {page ? null : (
         <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
           <AppUpdateRow />
-          <NotifyToggle />
+          <NotifyToggle onOpen={phone ? onClose : undefined} />
           <PackPanel state={packState} fill />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
-              <a
-                href={`#${settings.path}`}
-                onClick={(e) => go(settings.path, e)}
-                aria-current={isActive(activeGroup, "settings")}
-                className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
-              >
-                <Settings className="size-3" aria-hidden="true" />
-                {settings.label}
+              <SectionLink path={settings.path} label={settings.label} icon={Settings} current={isActive(activeGroup, "settings")} go={go}>
                 <PackHealthBadge />
-              </a>
+              </SectionLink>
             </Hint>
           ) : null}
         </div>

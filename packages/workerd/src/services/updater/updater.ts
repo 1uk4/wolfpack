@@ -24,7 +24,7 @@ import {
   versionDir,
   versionsDir,
 } from "./layout.js";
-import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger } from "./status.js";
+import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger, type WaitingOn } from "./status.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 
 export type Channel = "stable" | "main";
@@ -32,6 +32,15 @@ export interface Subscription {
   channel: Channel;
   mode: "off" | "button" | "auto";
   runtime: "source" | "bundle";
+}
+
+export interface RunningWork {
+  title?: string;
+  subagent?: boolean;
+}
+export interface Wolves {
+  names(): string[];
+  busy(name: string): Promise<boolean | RunningWork[]>;
 }
 
 export interface UpdaterDeps {
@@ -46,7 +55,7 @@ export interface UpdaterDeps {
   /** Name used for the converted first-run version when the plain dir carries no stamp. */
   fallbackVersion?: string;
   /** Supervised wolves, for the restart policy. Absent (link-only workerd) = nothing to wait for. */
-  wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
+  wolves?: Wolves;
   fetch?: Fetch;
   digest?: (url: string) => Promise<string | undefined>;
   /** Starts the restart+watchdog outside this process. Default: the adapter's launchOutside (transient systemd unit / one-shot launchd job). */
@@ -82,6 +91,7 @@ export interface Updater {
   /** Starts an update job and answers at once; await `done()` for the end of it. */
   run(a?: RunArgs): RunResult;
   rollback(): RunResult;
+  subscribed(channel: Channel): void;
   /** Resolves when the job in flight (if any) has ended. */
   done(): Promise<void>;
   /** Start-up: repairs a broken `wolfpack` link and converts a plain install dir (once). Returns the current version. */
@@ -139,6 +149,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
   const healthPollMs = d.healthPollMs ?? 2_000;
   let job: Promise<void> = Promise.resolve();
   let busy = false;
+  let waiter: { channel: Channel; force: () => void } | undefined;
   let laidOut = false;
 
   const isSource = (): boolean => d.subscription().runtime === "source" || installKind(d.root, d.ownDir) === "source";
@@ -175,11 +186,28 @@ export function createUpdater(d: UpdaterDeps): Updater {
     return currentVersion(d.root);
   }
 
-  async function allIdle(): Promise<boolean> {
-    if (!d.wolves) return true;
-    const names = d.wolves.names();
-    return !(await Promise.all(names.map((n) => d.wolves!.busy(n).catch(() => false)))).some(Boolean);
+  const cut = (title: string): string => {
+    const c = Array.from(title);
+    return c.length > 60 ? `${c.slice(0, 59).join("")}…` : title;
+  };
+
+  async function busyNow(): Promise<WaitingOn[]> {
+    if (!d.wolves) return [];
+    const each = await Promise.all(
+      d.wolves.names().map(async (wolf) => {
+        const r = await d.wolves!.busy(wolf).catch(() => false as const);
+        if (r === false) return [];
+        if (r === true || r.length === 0) return [{ wolf }];
+        return r.map((w) => ({ wolf, ...(w.title ? { what: cut(w.title) } : {}), ...(w.subagent ? { subagent: true } : {}) }));
+      }),
+    );
+    return each.flat();
   }
+
+  const listed = (on: WaitingOn[]) => ({ waitingOn: on.slice(0, 3), waitingMore: Math.max(0, on.length - 3) });
+  const waiting = (on: WaitingOn[], blocked: UpdateStatus["blocked"] = null) =>
+    set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle", blocked, ...listed(on) });
+  const giveUp = (on: WaitingOn[]) => waiting(on, d.subscription().mode === "off" ? "stays" : "retries");
 
   /** The restart commands, resolved BEFORE anything is switched. A stub or unknown adapter throws here. */
   function restartCmds(): Cmd[] {
@@ -261,6 +289,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
       rolledBack: false,
       pendingIdle: false,
       startedAt,
+      waitingOn: undefined,
+      waitingMore: undefined,
     });
     const r = await launchWatchdog(to, from, restart);
     if (!r.ok) {
@@ -270,15 +300,19 @@ export function createUpdater(d: UpdaterDeps): Updater {
     }
   }
 
-  async function waitIdle(force: boolean): Promise<{ ready: boolean; waited: boolean }> {
-    if (force || (await allIdle())) return { ready: true, waited: false };
-    set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
-    const until = now() + idleTimeout;
-    while (now() < until) {
-      await sleep(idlePoll);
-      if (await allIdle()) return { ready: true, waited: true };
+  async function waitIdle(on: WaitingOn[], until: number, woken: Promise<void>, forced: () => boolean): Promise<boolean> {
+    waiting(on);
+    while (!forced() && now() < until) {
+      await Promise.race([sleep(idlePoll), woken]);
+      if (forced()) break;
+      const next = await busyNow();
+      if (next.length === 0) return true;
+      if (JSON.stringify(next) !== JSON.stringify(on)) waiting(next);
+      on = next;
     }
-    return { ready: false, waited: true };
+    if (forced()) return true;
+    giveUp(on);
+    return false;
   }
 
   const install = (entry: ManifestBundle): Promise<void> =>
@@ -289,6 +323,13 @@ export function createUpdater(d: UpdaterDeps): Updater {
     const stored = d.subscription().channel; // read before anything saves a new channel (runJob starts synchronously from run)
     const channel = a.channel ?? stored;
     const switching = a.channel !== undefined && a.channel !== stored; // only a real channel switch may go to a lower version
+    let forced = a.force === true;
+    let wake = () => {};
+    const woken = new Promise<void>((r) => (wake = r));
+    const force = () => {
+      forced = true;
+      wake();
+    };
     try {
       const from = init();
       const startedAt = new Date(now()).toISOString();
@@ -304,6 +345,9 @@ export function createUpdater(d: UpdaterDeps): Updater {
         rolledBack: false,
         pendingIdle: false,
         startedAt,
+        blocked: null,
+        waitingOn: undefined,
+        waitingMore: undefined,
       });
       const first = await fetchBundleEntry(d.manifestUrl(channel), f);
       if (!first) {
@@ -312,7 +356,9 @@ export function createUpdater(d: UpdaterDeps): Updater {
         return;
       }
       let entry: ManifestBundle = first;
-      for (let round = 0; round < 3; round++) {
+      let until: number | undefined;
+      let late: WaitingOn[] = [];
+      for (let changes = 0; changes < 3;) {
         if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
         const cmp = from ? compareVersions(from, entry.version) : -1;
         if (from === entry.version || cmp === 0) {
@@ -341,25 +387,27 @@ export function createUpdater(d: UpdaterDeps): Updater {
           log(`updater: dry run: ${entry.version} is unpacked and verified; the switch and the restarts were skipped`);
           return;
         }
-        const idle = await waitIdle(a.force === true);
-        if (!idle.ready) {
+        const on = forced ? [] : late.length > 0 ? late : await busyNow();
+        if (on.length > 0) waiter = { channel, force };
+        if (on.length > 0 && !(await waitIdle(on, (until ??= now() + idleTimeout), woken, () => forced))) {
           log("updater: wolves stayed busy; the update stays pending");
           return; // waiting-idle with pendingIdle: the next run finishes it
         }
-        if (idle.waited) {
+        if (until !== undefined) {
           const fresh = await fetchBundleEntry(d.manifestUrl(channel), f);
           // A manifest without a bundle offers nothing newer: keep the verified one.
           if (fresh && fresh.version !== entry.version) {
             log(`updater: a newer release (${fresh.version}) appeared while waiting; using it`);
             entry = fresh;
+            late = [];
+            waiter = undefined;
+            changes++;
             continue;
           }
         }
-        if (a.force !== true && !(await allIdle())) {
-          // Busy again at the last moment: keep waiting rather than restart under a running wolf.
-          set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
-          return;
-        }
+        late = forced ? [] : await busyNow();
+        if (!forced && late.length > 0) continue; // never restart under a running wolf
+        waiter = undefined;
         await switchAndRestart(entry.version, from, restart, trigger, startedAt);
         return;
       }
@@ -367,8 +415,17 @@ export function createUpdater(d: UpdaterDeps): Updater {
     } catch (e) {
       const err = e as Error;
       log(`updater: failed: ${err.message}`);
-      set({ state: "failed", step: null, error: err.message.slice(0, 500), errorCode: e instanceof UpdateError ? e.code : "install", pendingIdle: false });
+      set({
+        state: "failed",
+        step: null,
+        error: err.message.slice(0, 500),
+        errorCode: e instanceof UpdateError ? e.code : "install",
+        pendingIdle: false,
+        waitingOn: undefined,
+        waitingMore: undefined,
+      });
     } finally {
+      waiter = undefined;
       release();
       busy = false;
     }
@@ -385,6 +442,10 @@ export function createUpdater(d: UpdaterDeps): Updater {
   }
 
   function start(a: RunArgs): RunResult {
+    if (a.force && waiter && (!a.channel || a.channel === waiter.channel)) {
+      waiter.force();
+      return { ok: true, started: true };
+    }
     const no = refuse();
     if (no) return no;
     let restart: Cmd[];
@@ -399,7 +460,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
     const release = acquireLock(d.root, now());
     if (!release) return { ok: false, code: "update_busy", message: "an update is already running" };
     busy = true;
-    job = runJob(a, restart, release);
+    const pending = !a.channel && st?.state === "waiting-idle" && st.trigger === "channel" ? st.channel : null;
+    job = runJob(pending ? { ...a, channel: pending, trigger: "channel" } : a, restart, release);
     return { ok: true, started: true };
   }
 
@@ -429,11 +491,19 @@ export function createUpdater(d: UpdaterDeps): Updater {
         });
       return { ok: true, started: true };
     },
+    subscribed(channel) {
+      const st = readStatus(d.root);
+      if (busy || st?.state !== "waiting-idle" || st.trigger !== "channel" || st.channel === channel) return;
+      set({ state: "idle", trigger: null, to: null, step: null, pendingIdle: false, blocked: null, waitingOn: undefined, waitingMore: undefined });
+    },
     done: () => job,
     init,
     status: () => {
       applyChannelSwitch();
-      return readStatus(d.root);
+      const st = readStatus(d.root);
+      const off = d.subscription().mode === "off";
+      if (st?.state !== "waiting-idle" || !(st.blocked || (off && !busy))) return st;
+      return { ...st, blocked: off ? "stays" : "retries" };
     },
     runningVersion,
     previous: () => {

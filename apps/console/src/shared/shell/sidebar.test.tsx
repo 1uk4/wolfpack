@@ -37,7 +37,6 @@ const { Sidebar, groupOfPath } = await import("./sidebar.tsx");
 const { defineSystem } = await import("../manifest.ts");
 const { redirectRoute } = await import("./hash-redirects.ts");
 const { PaneProvider, useLayout } = await import("../panes/pane-context.tsx");
-const { ReplyNotifier } = await import("./reply-notifier.tsx");
 const { OpenerContext } = await import("../app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("./frame-data.ts");
 const { useSidebarShare } = await import("./sidebar-state.ts");
@@ -103,14 +102,6 @@ const deleted: string[] = [];
 const api = {
   threads: {
     list: async () => ({ items: rows }),
-    // The thread read the reply notifier uses: a prompt, then the wolf's answer (first line is the notification body).
-    get: async (a: { path: { id: string } }) => ({
-      ...(rows.find((r) => r.id === a.path.id) ?? {}),
-      messages: [
-        { id: "m1", role: "user", text: "do it" },
-        { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" },
-      ],
-    }),
     delete: async (a: { path: { id: string } }) => {
       deleted.push(a.path.id);
       rows = rows.filter((r) => r.id !== a.path.id);
@@ -191,7 +182,7 @@ describe("sidebar", () => {
     assert.equal(focusRoute(m.host), "/threads?id=t2");
     const again = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))!;
     assert.equal(again.getAttribute("aria-current"), "page");
-    assert.match(text(m.host.querySelector("[data-testid=wolf-badge]")!), /online/);
+    assert.match(m.host.querySelector("[data-testid=wolf-badge]")!.getAttribute("aria-label")!, /, online/);
     assert.ok(m.host.querySelector("[data-testid=needs-you-dot]") === null, "the open thread needs no mark");
   });
 
@@ -378,7 +369,7 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     const shown = (id: string) =>
       m.host.querySelector(`[data-testid=${id}]`) !== null && m.host.querySelector("#session-list")?.className.includes("hidden") === false;
     assert.equal(shown("session-search"), true, "closed by default: sessions show");
-    assert.equal(m.host.querySelector("[data-testid=pack-panel-body]"), null);
+    assert.ok(m.host.querySelector("[data-testid=pack-panel-body]") === null);
     const toggle = () => m.host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
     await act(async () => {
       toggle().click();
@@ -528,10 +519,44 @@ describe("sidebar: wolf groups", () => {
 
 describe("sidebar: the wolf row is its home thread", () => {
   const wolfRows = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].filter((a) => a.querySelector("[data-testid=orchestrator-icon]"));
-  it("one row per wolf with its name, role and online word, and no separate Home row", async () => {
+  const badge = (host: Element, wolf: string) =>
+    [...host.querySelectorAll("[data-testid=wolf-badge]")].find((b) => b.getAttribute("aria-label")!.startsWith(wolf))!;
+  it("an online wolf row counts its open feature threads and running sub-agents, without the word online", async () => {
+    rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t1", title: "From home", status: "busy", state: "running" });
+    rows.push({ id: "s2", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "From feature", status: "busy", state: "running" });
+    rows.push({ id: "s3", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Settled", status: "idle", state: "done" });
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const luna = badge(m.host, "luna");
+    assert.equal(luna.querySelector("[data-testid=wolf-threads]")!.textContent, "1", "the closed thread and the home thread are not counted");
+    assert.equal(luna.querySelector("[data-testid=wolf-subagents]")!.textContent, "2");
+    assert.equal(luna.getAttribute("aria-label"), "luna, online, 1 thread, 2 sub-agents");
+    assert.doesNotMatch(text(luna), /online/);
+    await act(async () => {
+      luna.querySelector("[data-testid=wolf-subagents]")!.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true }));
+      await tick();
+    });
+    assert.equal(document.querySelector("[role=tooltip]")?.textContent, "2 sub-agents running");
+    assert.equal(badge(m.host, "rex").getAttribute("aria-label"), "rex, online, 0 threads, 0 sub-agents");
+  });
+  it("an offline wolf says offline and shows no counts; a wolf none of whose threads were listed shows none either", async () => {
+    const wolves = {
+      list: async () => ({
+        items: [
+          { name: "luna", state: "offline" },
+          { name: "nova", state: "online" },
+        ],
+      }),
+    };
+    const m = await mountView(view, { hash: "#/work", api: { ...api, wolves }, prefs });
+    assert.equal(text(badge(m.host, "luna")), "offline");
+    assert.equal(badge(m.host, "luna").getAttribute("aria-label"), "luna, offline");
+    assert.equal(text(badge(m.host, "nova")), "");
+    assert.equal(badge(m.host, "nova").getAttribute("aria-label"), "nova, online");
+  });
+  it("one row per wolf with its name and role, and no separate Home row", async () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const luna = wolfRows(m.host).find((a) => /luna/.test(text(a)))!;
-    assert.match(text(luna), /luna.*orchestrator.*online/);
+    assert.match(text(luna), /luna.*orchestrator/);
     assert.equal(wolfRows(m.host).length, 2);
     assert.ok(!rowTitles(m.host).some((r) => /^Home|Luna home/.test(r)));
   });
@@ -573,7 +598,7 @@ describe("sidebar: the wolf row is its home thread", () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const by = (n: string) => [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => text(a).includes(n))!;
     assert.ok(by("Run it").querySelector("[data-testid=subagent-glyph] [data-ws-sweep]"));
-    assert.equal(by("Done it").querySelector("[data-ws-sweep]"), null);
+    assert.ok(by("Done it").querySelector("[data-ws-sweep]") === null);
     assert.ok(by("Done it").querySelector("[data-testid=subagent-glyph]"));
   });
 });
@@ -595,7 +620,7 @@ describe("sidebar: working shimmer", () => {
     const shimmer = (row.querySelector("[data-testid=thread-wolf-mark] [data-working]") as HTMLElement).style.color;
     assert.ok(wolfMark, "the luna header mark has a colour");
     assert.equal(shimmer, wolfMark);
-    assert.equal(row.querySelector("[data-testid=thread-color-dot]"), null, "no colour dot: the wolf mark is the row's one icon");
+    assert.ok(row.querySelector("[data-testid=thread-color-dot]") === null, "no colour dot: the wolf mark is the row's one icon");
     assert.equal(row.querySelectorAll("svg").length, 1, "one wolf icon per row: the subtitle is plain text");
   });
 });
@@ -614,105 +639,6 @@ describe("sidebar: one icon on the home wolf row", () => {
     const idle = await mountView(view, { hash: "#/work", api, prefs });
     assert.equal(homeRow(idle).querySelectorAll("[data-working]").length, 0);
     assert.ok(homeRow(idle).querySelector("[data-testid=orchestrator-icon]"));
-  });
-});
-
-describe("reply notifier", () => {
-  it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
-    const sent: string[] = [];
-    (globalThis as Record<string, unknown>).Notification = Object.assign(
-      function (title: string, o: { body: string }) {
-        sent.push(`${title} | ${o.body}`);
-      },
-      { permission: "granted" },
-    );
-    rows = [
-      { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" },
-      { id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "busy" },
-    ];
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    rows = [
-      { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
-      { id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "needs-you" },
-    ];
-    await act(async () => {
-      m.hub.emit("thread.events", "thread.changed");
-      await tick(400);
-    });
-    delete (globalThis as Record<string, unknown>).Notification;
-    assert.deepEqual(sent, ["luna · Luna home | Done: shipped it"]);
-  });
-});
-
-describe("reply notifier delivery", () => {
-  const busy = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" }];
-  const idle = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" }];
-  const finish = async (m: { hub: { emit: (a: string, b: string) => void } }) => {
-    rows = idle as typeof rows;
-    await act(async () => {
-      m.hub.emit("thread.events", "thread.changed");
-      await tick(400);
-    });
-  };
-  const g = globalThis as Record<string, unknown>;
-  const w = window as unknown as Record<string, unknown>;
-  const restore = () => {
-    delete g.Notification;
-    delete w.wolfpack;
-    Object.defineProperty(navigator, "locks", { value: undefined, configurable: true });
-  };
-
-  it("hands the reply to the desktop bridge, always, and shows no web notification", async () => {
-    const web: string[] = [];
-    const desk: unknown[] = [];
-    g.Notification = Object.assign(
-      function (t: string) {
-        web.push(t);
-      },
-      { permission: "granted" },
-    );
-    w.wolfpack = { notify: (n: unknown) => desk.push(n) };
-    rows = busy as typeof rows;
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    await finish(m);
-    restore();
-    assert.deepEqual(web, []);
-    assert.equal(desk.length, 1);
-    assert.match(JSON.stringify(desk[0]), /"title":"luna · Luna home","body":"Done: shipped it".*"always":true/);
-  });
-
-  it("a browser tab that loses the tab claim stays quiet", async () => {
-    const web: string[] = [];
-    g.Notification = Object.assign(
-      function (t: string) {
-        web.push(t);
-      },
-      { permission: "granted" },
-    );
-    Object.defineProperty(navigator, "locks", {
-      value: { request: async (_n: string, _o: unknown, cb: (l: object | null) => Promise<void>) => cb(null) },
-      configurable: true,
-    });
-    rows = busy as typeof rows;
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    await finish(m);
-    restore();
-    assert.deepEqual(web, []);
   });
 });
 
@@ -750,8 +676,8 @@ describe("sidebar: updates", () => {
     await act(async () => {
       await tick();
     });
-    assert.equal(m.host.querySelector("[data-testid=update-card]"), null);
-    assert.equal(m.host.querySelector("[data-testid=reload-prompt]"), null);
+    assert.ok(m.host.querySelector("[data-testid=update-card]") === null);
+    assert.ok(m.host.querySelector("[data-testid=reload-prompt]") === null);
   });
 });
 
@@ -828,7 +754,7 @@ describe("sidebar thread cues", () => {
     const bound = all.find((a) => /Fix the relay/.test(text(a)))!;
     const loose = all.find((a) => /Loose/.test(text(a)))!;
     assert.ok(bound.querySelector('[role=group][aria-label="2 of 3 tasks done"]'));
-    assert.equal(loose.querySelector('[aria-label$="tasks done"]'), null);
+    assert.ok(loose.querySelector('[aria-label$="tasks done"]') === null);
   });
   it("a working thread row shimmers and an idle one shows no sweep", async () => {
     rows = [
@@ -839,7 +765,7 @@ describe("sidebar thread cues", () => {
     const m = await mountView(view, { hash: "#/", api });
     const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
     assert.ok(all.find((a) => /Busy one/.test(text(a)))!.querySelector("[data-ws-sweep]"));
-    assert.equal(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]"), null);
+    assert.ok(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]") === null);
   });
 });
 
@@ -871,7 +797,18 @@ describe("sidebar nav groups and Needs you", () => {
     const m = await mountView(view, { hash: "#/work", api });
     const links = [...m.host.querySelectorAll("nav[aria-label=Sections] a"), m.host.querySelector('a[href="#/settings"]')!].map((a) => text(a).trim());
     assert.equal(links.join("|"), "Threads|Work|Knowledge|Settings");
-    assert.equal(m.host.querySelector("[data-testid=needs-you-section]"), null);
+    assert.ok(m.host.querySelector("[data-testid=needs-you-section]") === null);
+  });
+
+  it("lets the Settings link be dragged to a side, carrying its page", async () => {
+    const m = await mountView(view, { hash: "#/work", api });
+    const sent: Record<string, string> = {};
+    const drag = new window.Event("dragstart", { bubbles: true });
+    Object.defineProperty(drag, "dataTransfer", { value: { setData: (k: string, v: string) => (sent[k] = v), effectAllowed: "uninitialized" } });
+    const link = m.host.querySelector('a[href="#/settings"]')!;
+    assert.equal(link.getAttribute("draggable"), "true");
+    await act(async () => void link.dispatchEvent(drag));
+    assert.deepEqual(Object.values(sent), ["/settings"]);
   });
 
   it("lights Knowledge on /kb/entry and Settings on a settings tab", async () => {
@@ -884,7 +821,7 @@ describe("sidebar nav groups and Needs you", () => {
 
   it("shows a pinned Needs you section with its count above the wolves, and hides it when nothing waits", async () => {
     const none = await mountView(view, { hash: "#/threads", api });
-    assert.equal(none.host.querySelector("[data-testid=needs-you-section]"), null);
+    assert.ok(none.host.querySelector("[data-testid=needs-you-section]") === null);
     unmountView();
     const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
     const sec = m.host.querySelector("[data-testid=needs-you-section]")!;

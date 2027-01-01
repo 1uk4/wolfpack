@@ -1,3 +1,4 @@
+import type { Planet } from "../../model/planets.ts";
 import type { FeatureProgress } from "../../model/feature-progress";
 import type { Camera } from "../../model/graph-persistence";
 import type { Position, Pt } from "../../model/geometry";
@@ -75,6 +76,7 @@ export type CanvasData = {
   depths?: ReadonlyMap<string, number>;
   /** Work node id -> completed share of its child work items; the live layer draws the feature wolf's ring from it. */
   featureProgress?: ReadonlyMap<string, FeatureProgress>;
+  planets?: ReadonlyArray<Planet> | undefined;
   /** Nested sub-halos (the Factory subtree), painted over the cluster regions in the same bitmap; no labels, no layout pull. */
   subClusters?: CanvasCluster[];
   /** Visual groups of domains: a big soft bubble behind the domain regions, a title, a gentle layout pull. */

@@ -32,7 +32,7 @@ void dom;
 describe("QueuedStack", () => {
   it("draws nothing without rows and one row with its text and the Queued label", async () => {
     await mount([]);
-    assert.equal(host.querySelector("[data-testid=queued-stack]"), null);
+    assert.ok(host.querySelector("[data-testid=queued-stack]") === null);
     await act(async () => root!.render(<QueuedStack rows={[row("a", "check the list")]} />));
     assert.deepEqual(shown(), ["check the listQueued"]);
   });
@@ -44,23 +44,7 @@ describe("QueuedStack", () => {
     assert.equal(more.textContent, "+1 more");
     await act(async () => more.click());
     assert.equal(shown().length, 4);
-    assert.equal(host.querySelector("[data-testid=queued-more]"), null);
-  });
-
-  it("lists hand-offs above queued messages outside the three-row limit, with Hand off and decline answering by call id", async () => {
-    const answers: Array<[string, boolean]> = [];
-    const h = (n: number) => ({ id: `handoff-c${n}`, kind: "handoff" as const, text: `work-x-${n} Title ${n}`, callId: `c${n}` });
-    const rows = [row("a", "one"), row("b", "two"), row("c", "three"), h(1), h(2), h(3), h(4)];
-    await mount(rows, { onHandoff: (id: string, yes: boolean) => answers.push([id, yes]) });
-    assert.deepEqual(shown().slice(0, 4), ["work-x-1 Title 1Hand off", "work-x-2 Title 2Hand off", "work-x-3 Title 3Hand off", "work-x-4 Title 4Hand off"]);
-    assert.equal(shown().length, 7);
-    assert.equal(host.querySelector("[data-testid=queued-more]"), null);
-    await act(async () => (host.querySelectorAll("[data-testid=handoff-confirm]")[1] as HTMLElement).click());
-    await act(async () => (host.querySelectorAll("[aria-label='Decline hand-off']")[2] as HTMLElement).click());
-    assert.deepEqual(answers, [
-      ["c2", true],
-      ["c3", false],
-    ]);
+    assert.ok(host.querySelector("[data-testid=queued-more]") === null);
   });
 
   it("labels a questionnaire row with the pages answered", async () => {
@@ -70,10 +54,10 @@ describe("QueuedStack", () => {
 
   it("renders a remove button only when onRemove is given and the row is removable", async () => {
     await mount([row("a", "one")]);
-    assert.equal(host.querySelector("[aria-label='Remove queued message']"), null);
+    assert.ok(host.querySelector("[aria-label='Remove queued message']") === null);
     const gone: string[] = [];
     await act(async () => root!.render(<QueuedStack rows={[row("a", "one")]} onRemove={(id) => gone.push(id)} />));
-    assert.equal(host.querySelector("[aria-label='Remove queued message']"), null); // not acked as queued yet: nothing to withdraw
+    assert.ok(host.querySelector("[aria-label='Remove queued message']") === null); // not acked as queued yet: nothing to withdraw
     await act(async () => root!.render(<QueuedStack rows={[{ ...row("a", "one"), removable: true }]} onRemove={(id) => gone.push(id)} />));
     await act(async () => (host.querySelector("[aria-label='Remove queued message']") as HTMLElement).click());
     assert.deepEqual(gone, ["a"]);
@@ -93,12 +77,12 @@ describe("QueuedStack", () => {
           ["twoQueued", null],
         ],
       );
-      assert.equal(rows[0], first); // the same element: its class flips, so the CSS transition runs
+      assert.ok(rows[0] === first); // the same element: its class flips, so the CSS transition runs
       await act(async () => mock.timers.tick(200));
       assert.deepEqual(shown(), ["twoQueued"]);
       document.documentElement.dataset.motion = "off";
       await act(async () => root!.render(<QueuedStack rows={[]} />));
-      assert.equal(host.querySelector("[data-testid=queued-stack]"), null);
+      assert.ok(host.querySelector("[data-testid=queued-stack]") === null);
     } finally {
       delete document.documentElement.dataset.motion;
       mock.timers.reset();
@@ -132,7 +116,7 @@ describe("QueuedStack", () => {
     const edited: string[] = [];
     const onEdit = (id: string) => edited.push(id);
     await mount([row("a", "one")], { onEdit, onRemove: () => {} });
-    assert.equal(host.querySelector("[aria-label='Edit queued message']"), null); // not acked as queued yet
+    assert.ok(host.querySelector("[aria-label='Edit queued message']") === null); // not acked as queued yet
     await act(async () =>
       root!.render(
         <QueuedStack

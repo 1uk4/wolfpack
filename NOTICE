@@ -20,10 +20,23 @@ Inc., with modifications. Message, Reasoning and ReasoningTrigger still follow
 upstream's structure. The licence text is in
 licenses/vercel-ai-elements.Apache-2.0.txt. Upstream publishes no NOTICE file.
 
+apps/console/src/shared/ui/markdown/highlighter.ts is adapted from
+@streamdown/code (https://github.com/vercel/streamdown), Apache-2.0,
+Copyright 2023 Vercel, Inc., with modifications. The licence text is the
+Apache-2.0 text in licenses/vercel-ai-elements.Apache-2.0.txt.
+
 The provider marks in packages/client/src/runtime/providers.ts (Anthropic,
 Deepgram) are SVG paths from Simple Icons (https://simpleicons.org), version
 16.41.0, licensed CC0-1.0. Trademarks belong to their owners; the marks are
 shown only to identify the provider.
 
-packages/telegram-extension is based on badlogic/pi-telegram (MIT) and keeps
-its MIT license.
+The released wolfd bundle includes Photon (@silvia-odwyer/photon,
+https://github.com/silvia-odwyer/photon), its JavaScript glue and
+photon_rs_bg.wasm, unmodified, Apache-2.0. The licence text is in
+licenses/photon.Apache-2.0.txt. Upstream publishes no NOTICE file.
+
+The released wolfd bundle includes the MCP TypeScript SDK
+(@modelcontextprotocol/client and @modelcontextprotocol/core,
+https://github.com/modelcontextprotocol/typescript-sdk), unmodified,
+Apache-2.0 with some contributions still under MIT. Both licence texts are in
+licenses/mcp-typescript-sdk.Apache-2.0.txt. Upstream publishes no NOTICE file.

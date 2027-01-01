@@ -1,0 +1,155 @@
+{
+  "totals": {
+    ".": 25,
+    "apps/console": 7876,
+    "apps/desktop": 766,
+    "deploy": 18,
+    "packages/agents": 98,
+    "packages/browser-extension": 231,
+    "packages/cli": 612,
+    "packages/client": 556,
+    "packages/devtools": 1543,
+    "packages/engine": 2050,
+    "packages/gateway": 33,
+    "packages/hubd": 3994,
+    "packages/kb-core": 753,
+    "packages/kb-curate": 2905,
+    "packages/kb-read": 200,
+    "packages/kb-store": 881,
+    "packages/lint-rules": 160,
+    "packages/memory": 2722,
+    "packages/memory-extension": 1420,
+    "packages/prompts": 46,
+    "packages/protocol": 303,
+    "packages/usage": 331,
+    "packages/wolfd": 3518,
+    "packages/work": 238,
+    "packages/workerd": 1486,
+    "packages/workspaces": 380,
+    "scripts": 380
+  },
+  "raises": [
+    {
+      "package": "apps/console",
+      "lines": 29,
+      "reason": "work-wolfpack-My0gJvh: Web Push rules the code cannot show: every push must notify, iOS ignores tags and needs the permission asked inside the tap, the worker holds no token, and why a changed endpoint is re-sent; then the races with a second writer or a tap, the saved list on a cold start, and why push is re-read and a failed one leaves the page to speak; and how an unread status, a kept item and two tabs renewing one subscription are handled"
+    },
+    {
+      "package": "packages/workspaces",
+      "lines": 12,
+      "reason": "work-wolfpack-5gI1ueF: when a remembered result may be reused: racy file times, files that keep the base as their pre-image, failed git answers and failed reads"
+    },
+    {
+      "package": "packages/workerd",
+      "lines": 3,
+      "reason": "work-wolfpack-ojSjYN3: send keys: no error or log may carry the message text, and only the router's 404 means an old wolfd"
+    },
+    { "package": "packages/wolfd", "lines": 25, "reason": "work-wolfpack-AsBP9ea: which child may stay without a thread, the fence that must hold before it has one, and what a failed attach leaves behind, none of which the types can show" },
+    {
+      "package": "apps/console",
+      "lines": 7,
+      "reason": "work-wolfpack-9uVsZRm: why object identity must hold (projections, settled asks, the panel context, transcript rows) so a streaming reply renders only the live row; the types cannot show it"
+    },
+    {
+      "package": "packages/memory-extension",
+      "lines": 18,
+      "reason": "work-wolfpack-zR5srPO: the ship queue's ordering, restart and wait-limit rules, which the types cannot show"
+    },
+    {
+      "package": "packages/memory-extension",
+      "lines": 24,
+      "reason": "work-wolfpack-hq6Db7b: the bounds of ship-note retries and catch-up, and what the crash and outage tests stand in for"
+    },
+    {
+      "package": "packages/memory",
+      "lines": 7,
+      "reason": "work-wolfpack-hq6Db7b: why a landed group is not redone, one distill per task, and what ends a sweep"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 8,
+      "reason": "work-wolfpack-ojSjYN3: send keys: never log the text, the documented double-delivery gap, one delivery per requestId so a repeat does not supersede a card, and test doubles that cannot prove dedup"
+    },
+    {
+      "package": "packages/memory",
+      "lines": 7,
+      "reason": "work-wolfpack-fhXZLYb: the limits that keep a shared hub read no staler than the cache it feeds, and what 'late' means"
+    },
+    {
+      "package": "packages/engine",
+      "lines": 1,
+      "reason": "work-wolfpack-ojSjYN3: requestId is saved with the submission, so a repeat adds nothing"
+    },
+    {
+      "package": "apps/console",
+      "lines": 4,
+      "reason": "work-wolfpack-ojSjYN3: the new key's secret is kept nowhere else (not in the query cache either), demo rows must not share a cache entry with real ones, and why focus moves to the new key"
+    },
+    {
+      "package": "packages/client",
+      "lines": 5,
+      "reason": "work-wolfpack-lxZs4En: why a first connection sends a made-up cursor, why resync is called last, and what the liveness callbacks mean"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 39,
+      "reason": "work-wolfpack-lxZs4En: which hub change a turn or spawn waits for, when the event stream is trusted and when waiting stops, how refreshes are ordered, shared, given up and closed"
+    },
+    {
+      "package": "packages/hubd",
+      "lines": 19,
+      "reason": "work-wolfpack-ojSjYN3: send keys are security code; the notes say why the route is public to dispatch, what may not be logged, delivery and retry order, and what switching off cannot recall"
+    },
+    {
+      "package": "packages/hubd",
+      "lines": 12,
+      "reason": "work-wolfpack-fp6sbek: warnings on rollback safety, serialised writes, no second claim and hiding a tool call's content that the types cannot show"
+    },
+    { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-X6uf7VH: at-most-once ordering and disconnect-contract warnings in the ask-first engine that the types cannot show" },
+    {
+      "package": "apps/console",
+      "lines": 5,
+      "reason": "work-wolfpack-Huq1Nqp: seeding new graph nodes without a layout run: when it applies, where a node goes and when it gives up, which the code cannot show."
+    },
+    { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-X6uf7VH: shutdown order, claim readiness, per-thread filing records and no-decision-through-the-wolf warnings in the ask-first wiring that the types cannot show" },
+    { "package": "packages/wolfd", "lines": 44, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits. work-wolfpack-AQ37F4h: the never-resend, crash-order and redelivery rules of browser sign-in" },
+    { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-62lzSaL: why Google sign-ins are not revoked, and why each request of a disconnected connection is refused" },
+    {
+      "package": "packages/engine",
+      "lines": 19,
+      "reason": "work-wolfpack-54OISDB: process listing off the event loop; the notes say why no reused pid or still-running command can be signalled, the time limits, what shutdown waits for and which platform the tests list on"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 13,
+      "reason": "work-wolfpack-54OISDB: process listing off the event loop; the notes say why no reused pid or still-running command can be signalled, which `keep` counts before SIGTERM and SIGKILL, and what a close drops or waits for"
+    },
+    {
+      "package": "packages/engine",
+      "lines": 2,
+      "reason": "work-wolfpack-hQ8Ss2o: the crash guard moved here from wolfd with its comments, shared by the three daemons"
+    },
+    {
+      "package": "apps/desktop",
+      "lines": 10,
+      "reason": "work-wolfpack-XALWEca: why a token promotion may be skipped, why the window code is minted early, and why a quit or shutdown does not signal a running command line call"
+    },
+    {
+      "package": "packages/gateway",
+      "lines": 55,
+      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal. work-wolfpack-mWfqXUc: what the permission check gets, and when ending a refused sign-in is safe."
+    },
+    {
+      "package": "apps/console",
+      "lines": 23,
+      "reason": "work-wolfpack-ub0zg6U: why an unused window holds endless motion still (badges jitter, so movement not velocity ends it), why wheel is not use, why a read tells subscribers later, and which slow springs and new topic dots keep drawing"
+    },
+    {
+      "package": "packages/devtools",
+      "lines": 24,
+      "reason": "work-wolfpack-L3RcFnQ: the memory watcher of the test runner: what it samples, how a file's process says which file it runs, its fallbacks, why the preload outlives the run, and listeners attached before the queue await"
+    },
+    { "package": "packages/usage", "lines": 7, "reason": "work-wolfpack-8ethPR0: when the cached ledger index must be rebuilt, that it is only safe under the ingest lock, and how a half-written line counts" },
+    { "package": "packages/hubd", "lines": 14, "reason": "work-wolfpack-ldOyncM: Web Push: what may not be logged or followed, when a sent mark is kept despite a failed save, why a new key drops subscriptions, why files are kept or push turned off, and why an item is or is not pushed" }
+  ]
+}

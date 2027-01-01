@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityEvent } from "@wolfpack/protocol";
 import {
-  KB_MAX_DOMAINS,
   KB_NERVE_GLOW_MS,
   KB_NERVE_MS,
   KB_PULSE_MS,
@@ -201,11 +200,6 @@ describe("kb life caps and idle", () => {
     const ids = Array.from({ length: KB_MAX_TOPICS_PER_WOLF + 3 }, (_, i) => "g" + i);
     const s = feed([consolidate(...ids)]);
     assert.deepEqual([s.topics.length, s.topics[0]!.id], [KB_MAX_TOPICS_PER_WOLF, "g3"]);
-  });
-
-  it("remembers at most KB_MAX_DOMAINS domains", () => {
-    const s = feed(Array.from({ length: KB_MAX_DOMAINS + 4 }, (_, i) => promote("d" + i, "dom" + i)));
-    assert.deepEqual([s.domains.length, s.domains.includes("dom0"), s.domains.includes("dom" + (KB_MAX_DOMAINS + 3))], [KB_MAX_DOMAINS, false, true]);
   });
 
   it("goes idle once every flight, pulse, shimmer and ring ease has settled", () => {

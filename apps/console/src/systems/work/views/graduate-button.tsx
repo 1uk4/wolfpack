@@ -6,7 +6,7 @@
 // GAPS (F17f): no assignee-wolf check (the hub job has no wolf), no 6 h token or
 // approve-as-owner fallback (the hub confirm answers for itself).
 import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
-import { GraduationCap, Hourglass } from "lucide-react";
+import { Eye, GraduationCap, Hourglass, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -16,9 +16,26 @@ import { workLinks } from "../links";
 import { useGraduationPoll } from "./graduation-poll";
 
 const PILL =
-  "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
+  "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] disabled:opacity-50 md:min-h-8";
+const TONE = {
+  go: "border-emerald-500/50 text-emerald-500 hover:bg-emerald-500/10",
+  review: "border-sky-500/60 text-sky-500 hover:bg-sky-500/10",
+  retry: "border-destructive/60 text-destructive hover:bg-destructive/10",
+};
 
-export function GraduateButton({ id, testid, onDone }: { id: string; testid: string; onDone?: () => void }): ReactNode {
+export function GraduateButton({
+  id,
+  kind,
+  testid,
+  onDone,
+  compact,
+}: {
+  id: string;
+  kind?: string;
+  testid: string;
+  onDone?: () => void;
+  compact?: boolean;
+}): ReactNode {
   const writes = useWritesEnabled();
   const q = useGraduation(id);
   const g = loadOf(q).status === "ready" ? loadOf(q) : null;
@@ -27,7 +44,11 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
   const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
   // WK-11.20: a feature whose thread is still running is not graduated under it.
   const threads = useFeatureThreads();
-  const running = featureThreadRunning(threads.data ?? [], id);
+  const guarded = kind === undefined || kind === "feature";
+  const threadsUnknown = guarded && threads.data === undefined;
+  const checkFailed = threadsUnknown && threads.error !== null;
+  const running = threadsUnknown || (guarded && featureThreadRunning(threads.data ?? [], id));
+  const failedText = checkFailed ? "Retry check: could not check running threads before Graduate." : undefined;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -46,14 +67,22 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
   const label =
     state === "running" || busy
       ? "Preparing…"
-      : state === "preview_ready"
-        ? "Review"
-        : state === "error"
-          ? "Retry"
-          : state === "graduated"
-            ? "Graduated"
-            : "Graduate";
+      : state === "graduated"
+        ? "Graduated"
+        : checkFailed
+          ? "Retry check"
+          : state === "preview_ready"
+            ? "Review"
+            : state === "error"
+              ? "Retry"
+              : "Graduate";
+  const look = !compact ? "go" : checkFailed || state === "error" ? "retry" : state === "preview_ready" ? "review" : "go";
+  const Icon = state === "running" || busy ? Hourglass : look === "retry" ? RotateCcw : look === "review" ? Eye : GraduationCap;
   const click = (): void => {
+    if (checkFailed) {
+      void threads.refresh();
+      return;
+    }
     if (state === "preview_ready") {
       setOpen((o) => !o);
       return;
@@ -85,13 +114,14 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
             data-phase={state}
             aria-haspopup="dialog"
             aria-expanded={open}
-            disabled={!writes || state === "running" || busy || state === "graduated" || running}
-            title={running ? "A thread on this feature is still running" : undefined}
+            disabled={state === "running" || busy || state === "graduated" || (!checkFailed && (!writes || running))}
+            aria-label={failedText}
+            title={failedText ?? (threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined)}
             onClick={click}
-            className={PILL}
+            className={`${PILL} ${TONE[look]} ${compact ? "min-w-11" : ""}`}
           >
-            {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : <GraduationCap aria-hidden="true" className="size-3.5" />}
-            {label}
+            <Icon aria-hidden="true" className={Icon === Hourglass ? "size-3" : "size-3.5"} />
+            <span className={compact ? "sr-only" : undefined}>{label}</span>
           </button>
         </PopoverAnchor>
         {preview ? (

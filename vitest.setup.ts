@@ -1,9 +1,6 @@
 /**
- * Env isolation: tests run from inside a sandboxed wolf's shell, which exports
- * KB_*, WORK_*, WOLFPACK_*, PI_SUBAGENT_* etc. Several readers use `??` (so ""
- * would count as "set" and resolve to cwd / an empty URL), hence these are
- * DELETED, not blanked. Runs per test file before the file's imports, so
- * module-level reads and later vi.stubEnv / direct assignment still work.
+ * Env isolation: tests run inside a wolf's shell, which exports KB_*, WORK_*, WOLFPACK_* etc. Readers use `??`
+ * ("" counts as set), so these are DELETED, not blanked, per test file and before its imports.
  */
 const AMBIENT = [
   "KB_BASE",
@@ -14,8 +11,6 @@ const AMBIENT = [
   "WORK_ENDPOINT",
   "WORK_TOKEN",
   "WORK_LEDGER_DIR",
-  "TRANSCRIBE_ENDPOINT",
-  "TRANSCRIBE_TOKEN",
   "WOLFPACK_MODELS_FILE",
   "WOLFPACK_KB_BASE",
   "WOLFPACK_DOMAIN",
@@ -60,8 +55,13 @@ const AMBIENT = [
 ];
 for (const k of AMBIENT) delete process.env[k];
 
+// Usage billing reads installed plug-ins: its tests must never see the developer's real plug-in folder.
+if (/\/packages\/usage\/|\/[^/]*(usage|cost|wolf-tokens)[^/]*\.test\.ts$/.test(expect.getState().testPath ?? ""))
+  process.env.WOLFPACK_PLUGINS_DIR = mkdtempSync(join(tmpdir(), "usage-test-plugins-"));
+
 // workerd reads/writes its hub pairing (hub.json) from here; tests must never touch the developer's real ~/.wolfpack/workerd.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expect } from "vitest";
 process.env.WORKERD_CONFIG_DIR = mkdtempSync(join(tmpdir(), "workerd-test-config-"));

@@ -13,7 +13,9 @@ import { createStt } from "../adapters/stt.js";
 import { createPrefsStore } from "../services/settings/prefs.js";
 import { createGraphPositionsStore } from "../services/graph/graph-positions.js";
 import { createKbSettingsStore } from "../services/kb/kb-settings.js";
+import { createLimitsStore } from "../services/usage/limits.js";
 import { createUsageStore } from "../services/usage/usage.js";
+import { readPack } from "../ports/pack-file.js";
 import { createRegistry, handOffWolfWork } from "../services/registry/registry.js";
 import { loadOrCreateSigningKey } from "../adapters/signing-key.js";
 import type { createWorkWriter } from "../services/work/work-writes.js";
@@ -35,6 +37,13 @@ export async function wireStores(opts: HubOptions) {
     usageDir: opts.usageDir ?? join(opts.dataDir, "usage"),
     localLedgerDir: opts.localLedgerDir,
     localMachine: opts.localMachine,
+    localPrices: async () => (await readPack(opts.dataDir))?.usage?.prices,
+  });
+  const limits = createLimitsStore(join(opts.dataDir, "limits.json"), {
+    machines: async () => {
+      const pack = await readPack(opts.dataDir);
+      return pack && Object.keys(pack.machines);
+    },
   });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
   await kbSettings.load();
@@ -43,7 +52,7 @@ export async function wireStores(opts: HubOptions) {
     if (!kbSettings.effective().knowledge.enabled)
       throw new HubError("knowledge_disabled", `knowledge is off on this hub (knowledge.enabled): ${what} refused`);
   };
-  return { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge };
+  return { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, limits, kbSettings, requireKnowledge };
 }
 
 /** The pack registry, with its write hook, signing key and wolf hand-off. */

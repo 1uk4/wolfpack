@@ -35,6 +35,7 @@ const forgetOldPins = () => {
   }
 };
 
+export { usePush as useFramePush, usePushStatus as useFramePushStatus, usePushCalls as useFramePushCalls } from "../query/push-hooks";
 export { NEEDS_YOU_TOPIC };
 export type { FrameWolf };
 
@@ -53,9 +54,9 @@ export function useFramePresence(): { load: Load<FrameWolf[]>; reload: Reload } 
 }
 
 /** What waits for the owner (cards, approvals, conflicts). */
-export function useFrameNeedsYou(): { load: Load<NeedsYouList>; reload: Reload } {
+export function useFrameNeedsYou(): { load: Load<NeedsYouList>; /** ISO time of the data. */ updatedAt: string | null; reload: Reload } {
   const q = useNeedsYou();
-  return { load: loadOf(q), reload: q.refresh };
+  return { load: loadOf(q), updatedAt: q.updatedAt, reload: q.refresh };
 }
 
 /** The thread api: the v1 SDK adapter. */
@@ -123,6 +124,23 @@ export function useFrameWolfPrefs(): { prefs: WolfPrefs; save: (next: WolfPrefs)
     [cell],
   );
   return { prefs, save };
+}
+
+/** Asks whether a thread can still be opened: false when it was removed (404); any other failure rejects. */
+export function useFrameThreadExists(): (id: string) => Promise<boolean> {
+  const rt = useRuntime();
+  return useCallback(
+    async (id) => {
+      try {
+        await rt.client.api.threads.get({ path: { id }, query: { limit: 1 } });
+        return true;
+      } catch (e) {
+        if ((e as { status?: number } | null)?.status === 404) return false;
+        throw e;
+      }
+    },
+    [rt],
+  );
 }
 
 /** Close, reopen or remove a feature thread. Each rejects with the server's message. */

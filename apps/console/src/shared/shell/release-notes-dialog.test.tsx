@@ -26,8 +26,8 @@ describe("release notes dialog", () => {
   it("renders a hostile body safely: no script, no remote image, only http(s) and mailto links", async () => {
     await show(async () => ({ component: "hubd", version: "0.1.23", status: "ok", body: hostile, url: "https://github.com/o/r/releases/tag/hubd%2Fv0.1.23" }));
     const b = body();
-    assert.equal(b.querySelector("script"), null);
-    assert.equal(b.querySelector("img"), null);
+    assert.ok(b.querySelector("script") === null);
+    assert.ok(b.querySelector("img") === null);
     assert.match(text(b), /tracker/);
     assert.match(text(b), /alert\(1\)/);
     const links = [...b.querySelectorAll("a")].filter((a) => a.textContent !== "View on GitHub");

@@ -12,7 +12,7 @@ export interface Style {
   cyan: (s: string) => string;
 }
 
-export function makeStyle(env: Record<string, string | undefined>, isTTY: boolean): Style {
+function makeStyle(env: Record<string, string | undefined>, isTTY: boolean): Style {
   const on = () => isTTY && !(env.NO_COLOR !== undefined && env.NO_COLOR !== "");
   const paint = (code: number) => (s: string) => (on() ? `\x1b[${code}m${s}\x1b[0m` : s);
   return { bold: paint(1), dim: paint(2), green: paint(32), red: paint(31), yellow: paint(33), cyan: paint(36) };

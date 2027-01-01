@@ -1,19 +1,31 @@
 import { randomUUID } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { diffText, gitChangedPaths, gitHeadSha, gitMergeBase, gitShow, numstat } from "./diff.js";
+import { blobId, diffText, gitBlobIds, gitChangedPaths, gitHeadSha, gitMergeBase, gitShow, numstat } from "./diff.js";
 import { gitBaseDiff, type BaseDiff } from "./git-adapter.js";
 import { createIgnore } from "./ignore.js";
 import { createWatcher, type WatcherClock } from "./watcher.js";
 import { createSnapshots, isBinaryBuffer, MAX_TEXT_BYTES, underRoot } from "./snapshots.js";
+import { isWithin } from "./within.js";
 import type { ChangeEvent, ChangeSet, FileChange, FileSource } from "./types.js";
+
+/** A file stamped this recently can be written again without its times moving, so its result is not reused. */
+const RACY_MS = 2000;
+const SCAN_PARALLEL = 4;
+
+/** Only these say a file is not there; after any other error its state is unknown. */
+const absent = (e: NodeJS.ErrnoException): undefined => {
+  if (e.code !== "ENOENT" && e.code !== "ENOTDIR") throw e;
+};
+const stamp = (p: string) => lstat(p, { bigint: true }).catch(absent);
+const identity = (st: BigIntStats | undefined) => (st ? `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.mode}` : "gone");
 
 export interface OpenSetInput {
   threadId: string;
   root: string;
   parentSetId?: string;
   baseRef?: string;
-  /** Extra ignore globs for this set. */
   ignore?: string[];
   workIds?: string[];
   /** Watch the tree for changes made outside the journal (default false). */
@@ -29,6 +41,7 @@ export interface ChangeTrackerOptions {
   /** Delay before a watcher starts, so it never competes with worktree creation or the install (default 0: next tick). */
   watchDelayMs?: number;
   log?: (msg: string) => void;
+  unread?: string[];
 }
 
 interface SetState {
@@ -44,6 +57,12 @@ interface SetState {
   base?: Promise<string | undefined>;
   /** Commit the git-sourced pre-images were taken from. */
   gitBase?: string;
+  /** Last result per file, with the identity of what it was computed from. */
+  seen: Map<string, { key: string; result: FileChange | null }>;
+  blobs?: { base: string; ids: ReturnType<typeof gitBlobIds> };
+  /** Files found holding the content of `gitBase`, so no copy was written: the base is their pre-image. */
+  atBase: Set<string>;
+  logged: Set<string>;
   bashRun?: Promise<void>;
   bashAgain?: boolean;
   closed: boolean;
@@ -56,6 +75,16 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
   const snaps = createSnapshots(opts.denDir);
   const sets = new Map<string, SetState>();
   const listeners = new Set<(ev: ChangeEvent) => void>();
+  /** Per thread, whatever may still write copies, including for sets already closed. */
+  const writing = new Map<string, Set<Promise<unknown>>>();
+
+  function hold<T>(threadId: string, job: Promise<T>): Promise<T> {
+    const jobs = writing.get(threadId) ?? new Set();
+    writing.set(threadId, jobs);
+    const ended: Promise<unknown> = job.catch(() => undefined).then(() => jobs.delete(ended));
+    jobs.add(ended);
+    return job;
+  }
 
   const publish = (ev: ChangeEvent) => {
     opts.emit?.(ev);
@@ -79,61 +108,113 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       return (await gitHeadSha(root)) || undefined; // a fixed commit: a later commit must not move the base
     })());
 
+  async function unchangedFromBase(s: SetState, rel: string, base: string, st: BigIntStats): Promise<boolean> {
+    // Only plain text files: a binary or executable one is listed even with the base's content, as its copy reads differently.
+    if (!st.isFile() || st.size > BigInt(MAX_TEXT_BYTES) || (st.mode & 0o111n) !== 0n) return false;
+    if (s.blobs?.base !== base) s.blobs = { base, ids: gitBlobIds(s.meta.root, base) };
+    const ids = await s.blobs.ids;
+    const id = ids?.get(rel);
+    if (!id) return false;
+    const content = await readFile(join(s.meta.root, rel)).catch(absent);
+    return !!content && !isBinaryBuffer(content) && blobId(content, id) === id;
+  }
+
   async function compute(s: SetState, rel: string): Promise<FileChange | null> {
     const { threadId, id, root } = s.meta;
     const abs = join(root, rel);
     if (!(await underRoot(root, abs))) return null; // behind a symlinked directory
     let pre = await snaps.read(threadId, id, rel);
-    let isLink = false;
-    try {
-      isLink = (await lstat(abs)).isSymbolicLink();
-    } catch {
-      /* absent */
-    }
-    if (isLink) return null; // symlinks are not tracked
+    const st = await stamp(abs);
+    if (st?.isSymbolicLink()) return null; // symlinks are not tracked
     const base = pre ? undefined : await baseOf(s);
+    const identify = async () => {
+      const copy = pre?.kind === "text" ? await stamp(pre.path) : undefined;
+      const key = [pre?.kind, pre ? "" : base, s.sources.get(rel), identity(st), identity(copy)].join("|");
+      // Only the file can be rewritten unseen: a copy is written once, and a drop forgets the result.
+      return { key, settled: !st || now() - Math.max(Number(st.mtimeMs), Number(st.ctimeMs)) >= RACY_MS };
+    };
+    let mark = await identify();
+    const last = s.seen.get(rel);
+    if (last?.key === mark.key) return last.result;
+    s.seen.delete(rel);
+    const done = (result: FileChange | null) => {
+      if (mark.settled) s.seen.set(rel, { key: mark.key, result });
+      return result;
+    };
     if (!pre && base) {
+      if (st && (await unchangedFromBase(s, rel, base, st))) {
+        s.atBase.add(rel);
+        s.gitBase = base;
+        return done(null);
+      }
       const shown = await gitShow(root, base, rel);
       if (shown === undefined) return null; // git failed: pre-image unknown, skip rather than show A
       await snaps.take(threadId, id, rel, abs, shown, { root });
       s.sources.set(rel, "git");
+      s.atBase.delete(rel);
       s.gitBase = base;
       pre = await snaps.read(threadId, id, rel);
+      mark = await identify();
     }
     let size = -1;
     let curBinary = false;
     try {
-      const st = await lstat(abs);
-      if (st.isFile()) {
-        size = st.size;
+      const cur = await lstat(abs);
+      if (cur.isFile()) {
+        size = cur.size;
         curBinary = size > MAX_TEXT_BYTES || isBinaryBuffer((await readFile(abs)).subarray(0, 8000));
       }
-    } catch {
+    } catch (e) {
+      absent(e as NodeJS.ErrnoException);
       size = -1;
     }
     const exists = size >= 0;
     const source = s.sources.get(rel) ?? "watcher";
     if (!pre) {
       // No snapshot and no git base (non-git root): the pre-image is unknown, so report M with no diff. Birthtime is not used: it is 0 on some Linux filesystems.
-      if (!exists) return null;
-      return { path: rel, status: "M", added: 0, removed: 0, binary: curBinary, source };
+      if (!exists) return done(null);
+      return done({ path: rel, status: "M", added: 0, removed: 0, binary: curBinary, source });
     }
     if (pre.kind === "absent") {
-      if (!exists) return null;
-      const c = curBinary ? { added: 0, removed: 0 } : await numstat(null, abs);
-      return { path: rel, status: "A", added: c.added, removed: c.removed, binary: curBinary, source };
+      if (!exists) return done(null);
+      const c = curBinary ? { added: 0, removed: 0, failed: false } : await numstat(null, abs);
+      const result: FileChange = { path: rel, status: "A", added: c.added, removed: c.removed, binary: curBinary, source };
+      return c.failed ? result : done(result);
     }
     if (pre.kind === "binary" || curBinary) {
-      return { path: rel, status: exists ? "M" : "D", added: 0, removed: 0, binary: true, source };
+      return done({ path: rel, status: exists ? "M" : "D", added: 0, removed: 0, binary: true, source });
     }
     const c = await numstat(pre.path, exists ? abs : null);
-    if (exists && c.same) return null;
-    return { path: rel, status: exists ? "M" : "D", added: c.added, removed: c.removed, binary: false, source };
+    const result: FileChange | null =
+      exists && c.same ? null : { path: rel, status: exists ? "M" : "D", added: c.added, removed: c.removed, binary: false, source };
+    return c.failed ? result : done(result);
+  }
+
+  /** undefined for a file that could not be scanned: its entry stays, and the next scan tries again. */
+  async function computeAll(s: SetState, rels: string[]): Promise<(FileChange | null | undefined)[]> {
+    const out: (FileChange | null | undefined)[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < rels.length && !s.closed) {
+        const i = next++;
+        const rel = rels[i]!;
+        out[i] = await compute(s, rel).catch((e: Error) => {
+          s.dirty.add(rel);
+          const line = `change tracker: ${rel}: ${e.message}`;
+          if (!s.logged.has(line)) opts.log?.(line);
+          s.logged.add(line);
+          return undefined;
+        });
+      }
+    };
+    // All of them end before this does, so nothing is still running when the set's queue moves on.
+    await Promise.all(Array.from({ length: SCAN_PARALLEL }, worker));
+    return out;
   }
 
   /** One queue per set: refreshes and base-move drops never interleave, so a refresh that began under the old base cannot re-take a stale pre-image after the drop. */
   function enqueue<T>(s: SetState, fn: () => Promise<T>): Promise<T> {
-    const job = s.queue.then(fn);
+    const job = hold(s.meta.threadId, s.queue.then(fn));
     s.queue = job.catch(() => undefined);
     return job;
   }
@@ -147,9 +228,13 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       if (rel && !s.ignored(join(s.meta.root, rel))) rels.add(rel);
     }
     return enqueue(s, async () => {
+      const list = [...rels];
+      const results = await computeAll(s, list);
+      if (s.closed) return;
       const changed: string[] = [];
-      for (const rel of rels) {
-        const next = await compute(s, rel);
+      for (const [i, rel] of list.entries()) {
+        const next = results[i];
+        if (next === undefined) continue;
         const prev = s.files.get(rel);
         if (JSON.stringify(prev) === JSON.stringify(next)) continue;
         if (next) s.files.set(rel, next);
@@ -164,6 +249,21 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     });
   }
 
+  async function touch(s: SetState, rel: string, signal?: { aborted: boolean }): Promise<void> {
+    const { threadId, id, root } = s.meta;
+    const abs = join(root, rel);
+    const take = (content?: Buffer | null) => snaps.take(threadId, id, rel, abs, content, { root, signal });
+    // With content given, take() does not look at the file, so a symlink is left for it to refuse.
+    const fromBase = s.atBase.has(rel) && !(await stamp(abs).catch(() => undefined))?.isSymbolicLink();
+    const held = fromBase && s.gitBase ? await gitShow(root, s.gitBase, rel) : undefined;
+    const source = held !== undefined && (await take(held)) ? "git" : (await take()) ? "journal" : undefined;
+    if (source) {
+      s.sources.set(rel, source);
+      s.atBase.delete(rel);
+    }
+    s.dirty.add(rel);
+  }
+
   function view(s: SetState): ChangeSet {
     return { ...s.meta, version: s.version, files: [...s.files.values()].sort((a, b) => a.path.localeCompare(b.path)) };
   }
@@ -171,6 +271,12 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
   return {
     openSet(input: OpenSetInput): ChangeSet {
       const id = randomUUID();
+      const ignore = createIgnore({
+        root: input.root,
+        extraGlobs: input.ignore,
+        // A sub-agent worktree nested in this tree is its own set.
+        childRoots: () => [...sets.values()].filter((o) => o.meta.id !== id && o.meta.root.startsWith(input.root + sep)).map((o) => o.meta.root),
+      });
       const s: SetState = {
         meta: {
           id,
@@ -184,17 +290,15 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         },
         files: new Map(),
         sources: new Map(),
+        seen: new Map(),
+        atBase: new Set(),
+        logged: new Set(),
         dirty: new Set(),
         openedAt: now(),
         version: 0,
         queue: Promise.resolve(),
         closed: false,
-        ignored: createIgnore({
-          root: input.root,
-          extraGlobs: input.ignore,
-          // A sub-agent worktree nested in this tree is its own set.
-          childRoots: () => [...sets.values()].filter((o) => o.meta.id !== id && o.meta.root.startsWith(input.root + sep)).map((o) => o.meta.root),
-        }),
+        ignored: (abs) => ignore(abs) || (opts.unread ?? []).some((folder) => isWithin(folder, abs)),
       };
       sets.set(id, s);
       if (input.watch) {
@@ -226,8 +330,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
       const s = need(setId);
       const rel = relOf(s, absPath);
       if (!rel || s.ignored(join(s.meta.root, rel))) return;
-      if (await snaps.take(s.meta.threadId, setId, rel, join(s.meta.root, rel), undefined, { root: s.meta.root, signal })) s.sources.set(rel, "journal");
-      s.dirty.add(rel);
+      await hold(s.meta.threadId, touch(s, rel, signal));
     },
     /** After a bash call: rescan dirty paths, plus everything git reports against the base. */
     async noteBash(setId: string): Promise<void> {
@@ -252,8 +355,14 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
                 if (src !== "git") continue;
                 await snaps.drop(s.meta.threadId, setId, rel);
                 s.sources.delete(rel);
+                s.seen.delete(rel);
                 paths.add(rel);
               }
+              for (const rel of s.atBase) {
+                s.seen.delete(rel);
+                paths.add(rel);
+              }
+              s.atBase.clear();
               s.gitBase = b;
             }
             return b;
@@ -278,7 +387,8 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async getDiff(setId: string, path: string): Promise<string> {
       const s = need(setId);
       const rel = relOf(s, path);
-      if (!rel) return "";
+      if (!rel || s.ignored(join(s.meta.root, rel))) return "";
+      s.seen.delete(rel);
       await refresh(setId, [rel]);
       const f = s.files.get(rel);
       if (!f || f.binary) return "";
@@ -290,7 +400,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async baseDiff(setId: string): Promise<BaseDiff> {
       const s = need(setId);
       if (!s.meta.baseRef) return { files: [], workIds: [] };
-      const d = await gitBaseDiff(s.meta.root, s.meta.baseRef);
+      const d = await gitBaseDiff(s.meta.root, s.meta.baseRef, (p) => s.ignored(join(s.meta.root, p)));
       if (d.baseRef && d.baseRef !== s.meta.baseRef) {
         // Compare commits, not names: a fresher ref at the same merge-base keeps the pre-images valid.
         await enqueue(s, async () => {
@@ -306,7 +416,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         s.meta.updatedAt = now();
       }
       return {
-        files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))),
+        files: d.files.filter((f) => !s.files.has(f.path)),
         workIds: d.workIds,
         ...(d.baseRef ? { baseRef: d.baseRef } : {}),
       };
@@ -324,10 +434,13 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async closeThread(threadId: string): Promise<void> {
       for (const [id, s] of [...sets])
         if (s.meta.threadId === threadId) {
+          s.closed = true;
           clearTimeout(s.watchTimer);
           s.watcher?.close();
           sets.delete(id);
         }
+      await Promise.all(writing.get(threadId) ?? []);
+      writing.delete(threadId);
       await snaps.clearThread(threadId);
     },
     on(_event: "change", fn: (ev: ChangeEvent) => void): () => void {

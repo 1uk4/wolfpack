@@ -37,3 +37,20 @@ export function startVisibleTimer(tick: () => void, ms: number, doc: TickDoc): (
 export function isVisibleThread(t: { archived?: boolean; closed?: boolean; status?: string }): boolean {
   return t.archived !== true && t.closed !== true;
 }
+
+export type WolfCounts = { threads: number; subagents: number };
+
+/** Per wolf: its listed feature threads and its running sub-agents (under any thread). A wolf with no listed thread has no entry: its counts are unknown, not zero. */
+export function wolfCounts(
+  list: readonly { wolf: string; kind?: string; parentThreadId?: string; state?: string; status?: string; archived?: boolean; closed?: boolean }[],
+): Map<string, WolfCounts> {
+  const out = new Map<string, WolfCounts>();
+  for (const t of list) {
+    let c = out.get(t.wolf);
+    if (!c) out.set(t.wolf, (c = { threads: 0, subagents: 0 }));
+    if (!isVisibleThread(t)) continue;
+    if (t.kind === "subagent") c.subagents += t.state === "running" || t.status === "busy" ? 1 : 0;
+    else if (t.kind !== "home" && t.parentThreadId === undefined) c.threads += 1;
+  }
+  return out;
+}

@@ -13,7 +13,8 @@ These are plain requests to GitHub. They carry no user content and no keys.
 ## Sent only when you configure it
 
 - **Model providers.** Prompts, the conversation, tool results and files a wolf reads are sent to the provider you add a key for (for example Anthropic). Without a key, nothing is sent.
-- **Telegram.** If you connect the Telegram extension, messages you exchange with a wolf pass through Telegram.
+- **Outside services.** What a wolf writes in a call, and the key, go to a service you connect ([connections.md](connections.md)). Its answers go to the model provider. If you sign in instead of using a key, the wolf also registers at the service's sign-in server and exchanges the sign-in code and tokens with it. For a tool set to Ask first, the hub also stores the call's arguments.
+- **Telegram.** The knowledge base curator sends its alerts through Telegram if you set `TELEGRAM_BOT_TOKEN` and a chat id for it. Otherwise nothing is sent.
 
 ## Stored on your machine
 

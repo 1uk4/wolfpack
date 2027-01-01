@@ -73,7 +73,7 @@ export function planTidy(input: TidyInput): TidyRow[] {
 }
 
 /** Minimal workspace.yaml text for a workspace folder. */
-export function minimalWorkspaceYaml(name: string, domain: string, repoCount: number): string {
+function minimalWorkspaceYaml(name: string, domain: string, repoCount: number): string {
   return `name: ${name}\ndomain: ${domain}\nadapter:\n  kind: ${repoCount === 1 ? "git" : "folder"}\n`;
 }
 

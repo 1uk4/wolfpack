@@ -1,4 +1,5 @@
 /** `flake scan`: re-run CI runs in, sightings of the tests their earlier attempts failed out. */
+import { readJobLog } from "./job-log.js";
 import { appendRecords, readFlakeLog, type Scanned, type Sighting, sightingKey } from "./log.js";
 import { clean, parseFailures, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
@@ -57,7 +58,8 @@ export function listJobs(port: FlakePort, repo: string, runId: number, attempt: 
   }
 }
 
-export function scanRuns(port: FlakePort, opts: { since: number; log: string }): { runs: number; added: Sighting[] } {
+/** `unread` says, per job log or job list that could not be read and may still exist, why. */
+export function scanRuns(port: FlakePort, opts: { since: number; log: string }): { runs: number; added: Sighting[]; unread: string[] } {
   port.gh(["auth", "status"]); // fails here, with one clear message, when gh is missing or logged out
   const repo = (JSON.parse(port.gh(["repo", "view", "--json", "nameWithOwner"])) as { nameWithOwner: string }).nameWithOwner;
   const from = new Date(port.now().getTime() - opts.since * 86_400_000).toISOString().slice(0, 10);
@@ -66,6 +68,11 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
 
   const { sightings: known, scanned } = readFlakeLog(port, opts.log);
   const added: Sighting[] = [];
+  const unread: string[] = [];
+  const couldNotRead = (why: string): void => {
+    unread.push(why);
+    port.warn(why);
+  };
   for (const run of runs) {
     if (scanned.get(run.id) === run.run_attempt) continue;
     const found: Sighting[] = [];
@@ -76,7 +83,7 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
         attempts.set(n, listJobs(port, repo, run.id, n));
       } catch (err) {
         complete = false;
-        port.warn(`run ${run.id} attempt ${n}: ${message(err)}`);
+        couldNotRead(`run ${run.id} attempt ${n}: ${message(err)}`);
       }
     }
     const seen = new Set<string>(); // a job carried over into a later attempt keeps its start time
@@ -88,11 +95,15 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
         seen.add(execution);
         let log: string;
         try {
-          log = port.gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]);
+          log = readJobLog(port, repo, job.id);
         } catch (err) {
           const why = message(err);
-          if (!isGone(why, port.now().getTime() - Date.parse(run.created_at))) complete = false;
-          port.warn(`job ${job.id} (${clean(job.name)}): no log: ${why}`);
+          const warning = `job ${job.id} (${clean(job.name)}): no log: ${why}`;
+          if (isGone(why, port.now().getTime() - Date.parse(run.created_at))) port.warn(warning);
+          else {
+            complete = false;
+            couldNotRead(warning);
+          }
           continue;
         }
         const passedLater = [...attempts].some(([m, jobs]) => m > n && jobs.some((j) => j.name === job.name && j.conclusion === "success"));
@@ -123,5 +134,5 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
     appendRecords(port, opts.log, [...found, ...done]);
     added.push(...found);
   }
-  return { runs: runs.length, added };
+  return { runs: runs.length, added, unread };
 }

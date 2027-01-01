@@ -5,6 +5,7 @@ import { parseHash } from "../../../shared/shell/hash-router";
 import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
 import type { ThreadApi } from "../api";
 import { useThreadApi } from "../hooks";
+import { HeaderGroupSwitch } from "../../../shared/shell/group-tabs";
 import { Sidebar } from "../../../shared/shell/sidebar";
 import { ThreadPageHost } from "./thread-page-host";
 
@@ -16,7 +17,12 @@ export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): R
   return (
     <>
       <ThreadPageHost api={api} id={id} hash={hash} />
-      {!id && <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />}
+      {!id && (
+        <>
+          <HeaderGroupSwitch group="threads" current="threads" />
+          <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />
+        </>
+      )}
     </>
   );
 }

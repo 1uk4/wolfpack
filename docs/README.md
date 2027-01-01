@@ -10,6 +10,7 @@ An index of everything in `docs/`. New here? Read the Start here group in order.
 - [architecture.md](architecture.md): a five-minute overview of the pieces and how they fit.
 - [development.md](development.md): repo layout, root commands, and how pnpm and npm are used.
 - [privacy.md](privacy.md): what Wolfpack stores and sends, and what leaves your machine.
+- [connections.md](connections.md): let a wolf use an online service such as PostHog with a key.
 
 ## Concepts
 
@@ -21,6 +22,10 @@ An index of everything in `docs/`. New here? Read the Start here group in order.
 - [plugins-design.md](plugins-design.md): the draft design for provider plug-ins. Not built yet.
 - [licensing.md](licensing.md): a plain summary of the licences for contributors.
 - [roadmap.md](roadmap.md): the older strategic phasing (containers, KB service, pi-durable). Partly historical.
+
+## Services
+
+- [google-setup.md](google-setup.md): connect a wolf to Gmail and Google Calendar with your own Google project.
 
 ## Operating (advanced, optional)
 

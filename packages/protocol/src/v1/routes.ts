@@ -39,8 +39,13 @@ import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-sear
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
+import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { pushRoutes } from "./push/push-routes.js";
+import { usageRoutes } from "./usage-routes.js";
+import { messageRoutes } from "./message-routes.js";
+import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
@@ -109,7 +114,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LOOP_WOLFD_ROUTES, loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
+import { loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -176,14 +181,6 @@ import {
   WorkListResponseSchema,
   WorkspaceStatusSchema,
 } from "../schema/index.js";
-import {
-  WolfFlushObservationsBodySchema,
-  WolfFlushObservationsResponseSchema,
-  WolfGraduationBusyBodySchema,
-  WolfGraduationBusyResponseSchema,
-  WolfGraduationPromoteBodySchema,
-  WolfGraduationPromoteResponseSchema,
-} from "../schema/work/work-observations.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../schema/activity/activity-record.js";
 import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
 import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
@@ -212,7 +209,7 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import { WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -220,6 +217,8 @@ export interface V1Route {
   method: V1HttpMethod;
   path: string;
   authExempt: boolean;
+  /** Set when the route takes its own credential in place of a login or token scope. A server must not open it to any scope. */
+  credential?: "send-key";
   /** Permission ref for work routes, from WORK_ROUTE_PERMISSIONS (permissions.ts). */
   permission?: WorkPermission;
   params: z.ZodType;
@@ -263,6 +262,8 @@ const PackNum = z.number().int().nonnegative();
 const PackRev = obj({ revision: PackNum, etag: Id, pack: Bag });
 const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
+/** `include=message`: also the wolf message requests; `include=tool_call`: those and tool calls. An older client cannot parse either (no work item). */
+const ApprovalListQ = PageQuerySchema.extend({ include: z.enum(["message", "tool_call"]).optional() });
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
 /** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
@@ -296,6 +297,7 @@ export interface Def {
   body?: z.ZodType;
   response?: z.ZodType | null;
   stream?: "sse";
+  credential?: "send-key";
   extra?: V1ErrorCode[];
   minimal?: boolean;
   note?: string;
@@ -304,7 +306,8 @@ export interface Def {
 function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
   const authExempt = isAuthExempt(path);
   const errors = new Set<V1ErrorCode>(["version_mismatch", "rate_limited"]);
-  if (!authExempt) errors.add("unauthenticated").add("forbidden");
+  if (!authExempt) errors.add("unauthenticated");
+  if (!authExempt && !d.credential) errors.add("forbidden");
   if (d.body || d.query) errors.add("invalid_request");
   if (path.includes(":")) errors.add("not_found");
   if (method !== "GET" && path.startsWith("/v1/work")) errors.add("precondition_failed");
@@ -315,6 +318,7 @@ function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
     method,
     path,
     authExempt,
+    ...(d.credential ? { credential: d.credential } : {}),
     ...(perm ? { permission: perm } : {}),
     params: paramsOf(path),
     ...(d.query ? { query: strict(d.query) } : {}),
@@ -337,8 +341,13 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
  * F18 tightens each one when its handler moves to a strict schema. `hub`: hubd answers it itself (no machine errors);
  * `public`: no token needed.
  */
-function loose(method: V1HttpMethod, path: string, d: { body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
+function loose(
+  method: V1HttpMethod,
+  path: string,
+  d: { query?: z.ZodObject; body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true },
+): V1Route {
   const route = r(method, path, {
+    ...(d.query ? { query: d.query } : {}),
     ...(d.body ? { body: d.body } : {}),
     response: d.response,
     ...(d.sse ? { stream: "sse" as const } : {}),
@@ -384,14 +393,14 @@ export const V1_ROUTES: readonly V1Route[] = [
       hosts: z.array(Bag).optional(), // hubd: the pack's hosts
       wolf: z.string().optional(),
       postStartRejections: z.number().int().nonnegative().optional(),
-      threads: z.array(Bag).optional(), // wolfd: its name, the crash-guard count, thread presence (read by workerd)
+      threads: z.array(Bag).optional(), // wolfd: its name and thread presence (read by workerd)
       wolves: z.array(Bag).optional(),
       kb: Bag.optional(),
       hub: Bag.optional(),
       hubHostId: z.string().optional(), // workerd: supervised wolves, KB sync, hub link
     }),
     minimal: true,
-    note: "Public liveness body (health.ts) with each service's own optional fields: hubd `hosts`; wolfd `wolf`, `postStartRejections`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
+    note: "Public liveness body (health.ts) with `postStartRejections` and each service's own optional fields: hubd `hosts`; wolfd `wolf`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
   }),
 
   // Pack (F5)
@@ -439,6 +448,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: [...machineErrs, ...idem],
   }),
   ...keyRoutes(r),
+  ...connectionRoutes(r),
 
   // Wolves
   r("GET", "/v1/wolves", {
@@ -685,7 +695,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: ["not_ready", "conflict"],
     note: "Owner only (work-wolfpack-7RBM8p3): the owner already approved, so the set is sent and the item archived at once. `via` says where (card, work, graph); approval goes to the Record.",
   }),
-  r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
+  r("GET", "/v1/work/requests", { query: ApprovalListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/:id/requests", {
     body: CreateApprovalRequestBodySchema,
     response: ApprovalResponseSchema,
@@ -704,6 +714,8 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: ["conflict"],
     minimal: true,
   }),
+
+  ...messageRoutes(r),
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
@@ -806,7 +818,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: null,
     stream: "sse",
     extra: machineErrs,
-    note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1).",
+    note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1). Optional query on a snapshot: `since=<message id>` starts it there, `limit=<n>` sends the newest n messages.",
   }),
   r("GET", "/v1/threads/:id/children", {
     query: ListQ.extend({ all: z.enum(["0", "1"]).optional() }),
@@ -858,6 +870,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or plugin transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
   }),
   ...presenceRoutes(r),
+  ...pushRoutes(r),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", {
@@ -984,19 +997,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "The observations behind one tree node (`:workId` a feature id, a task id or `den`). `limit` caps the archived list (default 100).",
   }),
 
-  // Usage
-  r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),
-  r("GET", "/v1/usage/stats", {
-    query: UsageStatsQuerySchema,
-    response: UsageStatsSchema,
-    note: "Grouped totals; by=feature waits for the work parent chain (10-usage §4).",
-  }),
-  r("POST", "/v1/usage", {
-    body: UsageSummaryBodySchema,
-    response: UsageSummaryAckSchema,
-    extra: [...idem],
-    note: "Replaces the (machine, day) summary. Owner, device, or the machine own token.",
-  }),
+  ...usageRoutes(r, idem),
 
   // Events
   r("GET", "/v1/events", {
@@ -1052,13 +1053,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/threads/:id/settings", { response: ThreadSettingsResponseSchema }),
   loose("POST", "/v1/threads/:id/archive", { response: ArchiveThreadResponseSchema }),
   loose("GET", "/v1/wolves/:name/session-sizes", { response: SessionSizesSchema }),
+  loose("GET", "/v1/wolves/:name/usage", { query: WolfUsageQuerySchema, response: WolfUsageSchema }),
+  loose("GET", "/v1/wolves/:name/limits", { response: WolfLimitsSchema }),
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
-  loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
-  loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
-  ...LOOP_WOLFD_ROUTES.map((x) => loose("POST", x.path, x)),
-  loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
+  ...WOLFD_COMMAND_ROUTES.map((x) => loose("POST", x.path, x)),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
   loose("GET", "/v1/wolves/:name/memory/session-topics", { response: MemoryTopicsSchema }),
@@ -1149,7 +1149,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 ];
 
 /**
- * `METHOD /path` of the loose routes the SDK has no op for: only OLD clients and the wolf hosts' own callers use them.
+ * `METHOD /path` of the loose routes the SDK has no op for: only OLD clients, the wolf hosts' own callers and send-key senders use them.
  * F18 deletes or re-specs them; the SDK coverage test (client v1/client.test.ts) skips them.
  */
 export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
@@ -1157,17 +1157,16 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/threads/:id/attachments/:attachmentId",
   "GET /v1/threads/:id/diagrams/:diagramId",
   "GET /v1/wolves/:name/prompts/:id",
-  "POST /v1/wolves/:name/work/observations/flush",
-  "POST /v1/wolves/:name/work/graduation/busy",
-  ...LOOP_WOLFD_ROUTES.map((x) => `POST ${x.path}`),
-  "POST /v1/wolves/:name/work/graduation/promote",
+  ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
+  "POST /v1/send",
   "GET /v1/wolves/:name/frame-file",
+  "GET /v1/wolves/:name/usage",
+  "GET /v1/wolves/:name/limits",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",
   "GET /v1/contributions/receipts",
   "POST /v1/contributions/check",
   "POST /v1/work/:id/graduate",
-  "GET /v1/work/requests/:rid",
   "POST /v1/kb/commits",
   "POST /v1/kb/sections/remove",
   "POST /v1/admin/kb/rebuild/preview",

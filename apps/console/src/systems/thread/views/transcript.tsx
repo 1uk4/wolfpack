@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -19,9 +19,9 @@ import { SentAttachments } from "./attachment-chips";
 import { ViewCard } from "./view-card";
 import { ObjectCard } from "./cards/object-registry";
 import { SubagentMessage } from "./cards/subagent-message";
-import { ThreadMessage } from "./cards/thread-message";
+import { HandoffNotice, ThreadMessage, ToolOutcome, WolfDeclined, WolfMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
-import { parseThreadMessage } from "../model/thread-message";
+import { parseHandoffNotice, parseThreadMessage, parseToolOutcome, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
@@ -38,12 +38,13 @@ export interface TranscriptProps {
   loadingEarlier: boolean;
   earlierCount: number;
   loadEarlier(): Promise<number>;
+  /** Keep its identity until what it draws changes: a row renders again only when its props do. */
   renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
   /** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
   readAttachment?: ((id: string) => Promise<Blob>) | undefined;
   /** The thread shown: a show_view card taps through to its page when no viewer panel is mounted. */
   threadId?: string | undefined;
-  /** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
+  /** Keys (`<messageId>:r<partIndex>`, `:d<partIndex>`) of reasoning and delivery blocks find opened. */
   revealed?: ReadonlySet<string> | undefined;
   /** The message an opened link points at: shown with a brief highlight. */
   flashId?: string | null | undefined;
@@ -163,7 +164,12 @@ function ToggleAnchor(): null {
 const ownerText = (m: ViewMessage): string | null => {
   if (m.role !== "user") return null;
   const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
-  if (texts.some((t) => parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+  if (
+    texts.some(
+      (t) => parseWolfMessage(t) || parseWolfDeclined(t) || parseHandoffNotice(t) || parseSubagentMessage(t) || parseThreadMessage(t) || parseToolOutcome(t),
+    )
+  )
+    return null;
   return texts.join("\n");
 };
 
@@ -192,22 +198,37 @@ function MessageBody({
   subagents?: readonly ChildThread[] | undefined;
   onOpenChild?: ((id: string) => void) | undefined;
 }): ReactNode {
-  return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
+  const items = renderItems(message.parts, message.id.startsWith("live-"), standalone);
+  const running = message.parts.some((p) => p.streaming === true);
+  const last = items.findLast((i) => i.kind !== "reasoning");
+  return items.map((item) => {
     if (item.kind === "text" && message.role === "user") {
       const text = item.part.text ?? "";
+      // Find opens a delivery block the way it opens reasoning: by remounting it open.
+      const found = revealed?.has(`${message.id}:d${item.index}`) === true;
+      const key = `t${item.index}${found ? "-found" : ""}`;
+      const outcome = parseToolOutcome(text);
+      if (outcome) return <ToolOutcome key={key} origin={outcome} defaultOpen={found} />;
+      const wolf = parseWolfMessage(text);
+      if (wolf) return <WolfMessage key={key} origin={wolf} defaultOpen={found} />;
+      const declined = parseWolfDeclined(text);
+      // Keyed by `found` too: find reopens a closed notice the first time only (a revealed key stays revealed).
+      if (declined) return <WolfDeclined key={key} origin={declined} />;
+      const handoff = parseHandoffNotice(text);
+      if (handoff) return <HandoffNotice key={key} origin={handoff} threadId={threadId} />;
       const sub = parseSubagentMessage(text);
       if (sub)
         return (
-          <SubagentMessage key={`t${item.index}`} origin={sub} onOpenChild={onOpenChild}>
+          <SubagentMessage key={key} origin={sub} onOpenChild={onOpenChild} defaultOpen={found}>
             {subagents}
           </SubagentMessage>
         );
       const thread = parseThreadMessage(text);
-      if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
+      if (thread) return <ThreadMessage key={key} origin={thread} defaultOpen={found} />;
     }
     if (item.kind === "text")
       return (
-        <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS}>
+        <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS} running={running && item === last}>
           {item.part.text ?? ""}
         </MessageResponse>
       );
@@ -243,6 +264,73 @@ function MessageBody({
   });
 }
 
+type RowProps = Pick<TranscriptProps, "renderTool" | "readAttachment" | "revealed" | "subagents" | "onOpenChild" | "standalone" | "threadId"> & {
+  message: ViewMessage;
+  flash: boolean;
+  extraClass: string;
+  whoLabel: string | undefined;
+  whoClass: string | undefined;
+};
+
+/** One message, memoised so a streaming reply renders only what changed. Context, query, store and blob reads render it on their own. */
+const TranscriptRow = memo(function TranscriptRow({
+  message: m,
+  flash,
+  extraClass,
+  whoLabel,
+  whoClass,
+  renderTool,
+  readAttachment,
+  revealed,
+  subagents,
+  onOpenChild,
+  standalone,
+  threadId,
+}: RowProps): ReactNode {
+  const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
+  if (compaction) {
+    const data = compaction.data as { summary?: string; reason?: string } | undefined;
+    return <CompactionDivider summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
+  }
+  const own = ownerText(m);
+  const sent = sentAttachments(m);
+  const frame = {
+    id: messageAnchorId(m.id),
+    [FIND_ROOT_ATTR]: "",
+    "data-flash": flash || undefined,
+    className: `scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${extraClass}`,
+  };
+  if (own !== null)
+    return (
+      <Message from={m.role} {...frame}>
+        <div data-testid="user-message" className={cn(USER_BLOCK, whoClass)}>
+          <div className="font-medium uppercase tracking-wide text-muted-foreground">{whoLabel ?? "You"}</div>
+          <div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">
+            {own}
+          </div>
+          {sent && <SentAttachments items={sent} read={readAttachment} />}
+        </div>
+      </Message>
+    );
+  // Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
+  return (
+    <Message from={m.role === "user" ? "assistant" : m.role} {...frame}>
+      <MessageContent>
+        <MessageBody
+          message={m}
+          renderTool={renderTool}
+          revealed={revealed}
+          subagents={subagents}
+          onOpenChild={onOpenChild}
+          standalone={standalone}
+          threadId={threadId}
+        />
+        {sent && <SentAttachments items={sent} read={readAttachment} />}
+      </MessageContent>
+    </Message>
+  );
+});
+
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
 export function Transcript({
   messages,
@@ -263,6 +351,10 @@ export function Transcript({
   active = true,
   children,
 }: TranscriptProps): ReactNode {
+  // Read at click time, so a new callback from the page does not render every row again.
+  const openRef = useRef(onOpenChild);
+  openRef.current = onOpenChild;
+  const openChild = useCallback((id: string) => openRef.current?.(id), []);
   return (
     <Conversation className="min-h-0 flex-1">
       <ScrollKeeper active={active} />
@@ -283,57 +375,23 @@ export function Transcript({
         )}
         {messages.length === 0 && <ConversationEmptyState />}
         {messages.map((m) => {
-          const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
-          if (compaction) {
-            const data = compaction.data as { summary?: string; reason?: string } | undefined;
-            return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
-          }
-          const own = ownerText(m);
-          if (own !== null) {
-            const who = userBlock?.(m);
-            const sent = sentAttachments(m);
-            return (
-              <Message
-                key={m.id}
-                from={m.role}
-                id={messageAnchorId(m.id)}
-                {...{ [FIND_ROOT_ATTR]: "" }}
-                data-flash={flashId === m.id || undefined}
-                className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
-              >
-                <div data-testid="user-message" className={cn(USER_BLOCK, who?.className)}>
-                  <div className="font-medium uppercase tracking-wide text-muted-foreground">{who?.label ?? "You"}</div>
-                  <div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">
-                    {own}
-                  </div>
-                  {sent && <SentAttachments items={sent} read={readAttachment} />}
-                </div>
-              </Message>
-            );
-          }
-          // Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
+          const who = userBlock?.(m);
           return (
-            <Message
+            <TranscriptRow
               key={m.id}
-              from={m.role === "user" ? "assistant" : m.role}
-              id={messageAnchorId(m.id)}
-              {...{ [FIND_ROOT_ATTR]: "" }}
-              data-flash={flashId === m.id || undefined}
-              className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
-            >
-              <MessageContent>
-                <MessageBody
-                  message={m}
-                  renderTool={renderTool}
-                  revealed={revealed}
-                  subagents={subagents}
-                  onOpenChild={onOpenChild}
-                  standalone={standalone}
-                  threadId={threadId}
-                />
-                {sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
-              </MessageContent>
-            </Message>
+              message={m}
+              flash={flashId === m.id}
+              extraClass={messageClass?.(m) ?? ""}
+              whoLabel={who?.label}
+              whoClass={who?.className}
+              renderTool={renderTool}
+              readAttachment={readAttachment}
+              revealed={revealed}
+              subagents={subagents}
+              onOpenChild={onOpenChild && openChild}
+              standalone={standalone}
+              threadId={threadId}
+            />
           );
         })}
         {children}

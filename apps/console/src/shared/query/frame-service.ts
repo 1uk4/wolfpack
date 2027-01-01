@@ -7,7 +7,7 @@ import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
 import { withDevFixture } from "./dev-plugin-fixture";
-import type { QueryDef } from "./hooks";
+import type { MutationDef, QueryDef } from "./hooks";
 
 export interface FrameWolf {
   name: string;
@@ -38,6 +38,8 @@ const MAX_THREAD_PAGES = 20;
 
 export const keys = {
   threads: (): QueryKey => ["frame", "threads"],
+  loopThread: (id: string): QueryKey => ["frame", "threads", "run", id],
+  loopRunStart: (workId: string, threadId: string): QueryKey => ["frame", "loop-run-start", workId, threadId],
   /** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
   wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
   presence: (): QueryKey => ["frame", "presence"],
@@ -48,6 +50,16 @@ export const keys = {
   /** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
   models: (): QueryKey => ["thread", "models"],
   wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
+  /** Under the Pack wolf page's prefix, so its saves refetch this. */
+  wolfSettings: (wolf: string): QueryKey => ["pack", "wolf", wolf, "settings"],
+};
+
+export const mutations = {
+  putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
+    mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
+    invalidate: (v) => [["pack", "wolf", v.name], ["settings"]],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [keys.wolfSettings(v.name), ["settings"]] : []),
+  }),
 };
 
 export const queries = {
@@ -62,6 +74,11 @@ export const queries = {
     queryKey: keys.wolfModels(wolf),
     staleTime: 60_000,
     queryFn: async ({ signal }) => withDevFixture((await api.models.list({ query: { wolf } }, { signal })).models),
+  }),
+  /** The wolf host's settings view: among others, the model each tier runs (`tierModels`, `tierProviders`). */
+  wolfSettings: (api: Api, wolf: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({
+    queryKey: keys.wolfSettings(wolf),
+    queryFn: ({ signal }) => api.wolves.settingsView({ path: { name: wolf } }, { signal }),
   }),
   /** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
   featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({
@@ -103,6 +120,22 @@ export const queries = {
     queryKey: keys.threads(),
     queryFn: async () => notLoopRuns(await createSdkThreadApi(api).listThreads()),
     meta: { persist: true },
+  }),
+  loopThread: (api: Api, id: string): QueryDef<AnyThreadSummary | null> => ({
+    queryKey: keys.loopThread(id),
+    queryFn: async ({ signal }) => {
+      try {
+        return (await api.threads.get({ path: { id }, query: { limit: 1 } }, { signal })) as unknown as AnyThreadSummary;
+      } catch (e) {
+        if ((e as { status?: number } | null)?.status === 404) return null;
+        throw e;
+      }
+    },
+  }),
+  loopRunStart: (api: Api, workId: string, threadId: string): QueryDef<string | null> => ({
+    queryKey: keys.loopRunStart(workId, threadId),
+    queryFn: async ({ signal }) =>
+      (await api.work.listLoopRuns({ path: { id: workId }, query: { limit: 50 } }, { signal })).items.find((r) => r.threadId === threadId)?.startedAt ?? null,
   }),
   /** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
   wolfThreads: (api: Api, wolf?: string): QueryDef<AnyThreadSummary[]> => ({

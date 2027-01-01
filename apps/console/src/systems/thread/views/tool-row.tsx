@@ -37,17 +37,19 @@ export function ToolRow({
   artifact,
   open,
   onOpenChange,
+  threadId,
 }: {
   entry: ToolEntry;
   /** Controlled expand state (lifted by the thread so it survives a row becoming part of a group). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  threadId?: string;
   /** A registered artifact renderer for this tool + its view part: it IS the expanded content (settled calls only). */
   artifact?: { Renderer: ComponentType<ArtifactPartProps>; part: ArtifactPartProps["part"] };
 }) {
   const [full, setFull] = useState(false);
   const handoff = parseHandoffResult(entry);
-  if (handoff) return <HandoffCard handoff={handoff} />;
+  if (handoff) return <HandoffCard handoff={handoff} threadId={threadId} />;
   const failed = entry.status === "error";
   const label = toolLabel(entry.name, entry.status) ?? entry.name;
   const result = entry.result ?? "";

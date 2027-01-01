@@ -7,6 +7,7 @@
  */
 import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
+import { MESSAGE_TEXT_HIDDEN } from "../messages/wolf-messages.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
 export interface WolfAnswer {
@@ -23,6 +24,8 @@ export interface WolfRead {
 }
 
 export interface NeedsYouCaller {
+  /** A device that is not the owner's: message cards are listed without their text. */
+  hideMessageText?: boolean;
   /** The owner: sees everything. */
   all: boolean;
   /** Non-owner: which wolves' cards it may see. */
@@ -63,12 +66,16 @@ const domainOf = (workId: string): string => workId.split("-")[1] ?? "";
 export function createNeedsYou(deps: {
   readWolves: () => Promise<WolfRead>;
   pendingRequests: () => ApprovalRequest[];
+  decidedMessages?: () => Set<string>;
+  toolAskIds?: () => Set<string>;
   /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (
     ids: string[],
   ) => Map<string, string>;
   /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>;
   /** Loop runs that ask for the owner (work-wolfpack-kb6NIjj). */
   loopAttention?: () => { workId: string; runId: string; raisedAt: string; text: string }[];
+  /** The wolf and thread of a loop run, when the run store still has it (so a loop entry can open its thread). `wolf` is attached to the item only when there is a thread. */
+  loopRun?: (workId: string, runId: string) => { wolf: string; threadId?: string } | undefined;
   now?: () => number;
 }) {
   const now = deps.now ?? Date.now;
@@ -101,7 +108,8 @@ export function createNeedsYou(deps: {
       const callId = str(r?.callId);
       const raisedAt = str(r?.raisedAt);
       if (!r || !threadId || !callId || !raisedAt) continue;
-      if (threads.get(threadId)?.closed === true) continue;
+      const thread = threads.get(threadId);
+      if (thread?.closed === true && thread.kind !== "loop") continue;
       const card = asRow(r.card);
       const h = host(threadId, threads);
       out.push({
@@ -121,7 +129,36 @@ export function createNeedsYou(deps: {
     return out;
   }
 
+  /** A wolf message row carries the text in its meta and as a field's description. */
+  function withoutMessageText(i: NeedsYouItem): NeedsYouItem {
+    const card = i.card;
+    if (card?.meta?.["row"] !== "message") return i;
+    const fields = card.fields.map((f) => (f.description === undefined ? f : { ...f, description: MESSAGE_TEXT_HIDDEN }));
+    return { ...i, card: { ...card, fields, meta: { ...card.meta, text: MESSAGE_TEXT_HIDDEN } } };
+  }
+
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
+    if (r.kind === "tool_call") {
+      const { wolf, service, origin, tool } = r.ask.action;
+      return {
+        key: `approval:${r.id}`,
+        kind: "approval",
+        raisedAt: r.requestedAt,
+        headline: `Allow ${tool} on ${service === "posthog" ? "PostHog" : new URL(origin).host}?`,
+        wolf,
+        requestId: r.id,
+        approvalKind: r.kind,
+      };
+    }
+    if (r.kind === "message")
+      return {
+        key: `approval:${r.id}`,
+        kind: "approval",
+        raisedAt: r.requestedAt,
+        headline: `Message from ${r.from} to ${r.to}`,
+        requestId: r.id,
+        approvalKind: r.kind,
+      };
     if (r.kind === "conflict") {
       const c = r.conflict?.card;
       return {
@@ -158,46 +195,70 @@ export function createNeedsYou(deps: {
     return (i) => ms(i.raisedAt) > at || (ms(i.raisedAt) === at && i.key > key);
   }
 
-  /** One in-flight fan-out for everyone, and its answer for NEEDS_YOU_SHARE_MS. Callers are told apart only after it, by filtering. */
-  let inflight: Promise<WolfRead> | undefined;
-  let shared: { at: number; got: WolfRead } | undefined;
-  function sharedRead(): Promise<WolfRead> {
-    if (shared && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
-    inflight ??= deps
+  /** One in-flight fan-out for everyone, and its answer for NEEDS_YOU_SHARE_MS. Callers are told apart only after it, by filtering. Neither serves a fan-out begun at or before `since`. */
+  let inflight: { began: number; got: Promise<WolfRead> } | undefined;
+  let shared: { began: number; at: number; got: WolfRead } | undefined;
+  function sharedRead(since: number): Promise<WolfRead> {
+    if (shared && shared.began > since && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
+    if (inflight) {
+      if (inflight.began > since) return inflight.got;
+      const again = () => sharedRead(since);
+      return inflight.got.then(again, again);
+    }
+    const began = now();
+    const got = deps
       .readWolves()
       .then((got) => {
         const t = now();
         const known = new Set(got.wolves);
         for (const name of [...cache.keys()]) if (!known.has(name)) cache.delete(name);
         for (const [name, answer] of got.answers) cache.set(name, { at: t, answer });
-        shared = { at: t, got };
+        shared = { began, at: t, got };
         return got;
       })
       .finally(() => {
         inflight = undefined;
       });
-    return inflight;
+    inflight = { began, got };
+    return got;
   }
 
   return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string }): Promise<NeedsYou> {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" | "tool_call" }, since = -Infinity): Promise<NeedsYou> {
       const after = q.cursor ? afterCursor(q.cursor) : undefined;
       if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
-      const got = await sharedRead();
+      const got = await sharedRead(since);
       const t = now();
       const stale = [...new Set(got.unavailable)].sort();
-      const items: NeedsYouItem[] = [];
+      let items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
       for (const [name, c] of cache) {
         if (!visibleWolf(name)) continue;
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
         items.push(...cardItems(name, c.answer));
       }
-      const pendingAll = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
-      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.map((r) => r.workId))]) : undefined;
-      const visible = alive ? pendingAll.filter((r) => alive.has(r.workId)) : pendingAll;
-      const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
-      for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
+      // A message request has no work item, so no domain: only a caller who reads everything sees it.
+      const pendingAll = deps
+        .pendingRequests()
+        .filter(
+          (r) =>
+            r.status === "pending" &&
+            (r.kind !== "tool_call" || q.include === "tool_call") &&
+            (r.kind !== "message" || q.include !== undefined) &&
+            (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)),
+        );
+      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
+      const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
+      const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;
+      // A promoted message is both a card on the sender's thread and a request: keep the request, and only one this caller sees.
+      const hidden = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
+      if (items.some((i) => i.card?.meta?.["row"] === "message")) for (const id of deps.decidedMessages?.() ?? []) hidden.add(id);
+      items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && hidden.has(i.card.meta["messageId"])));
+      if (q.include === "tool_call" && caller.all && items.some((i) => i.card?.meta?.["row"] === "tool-ask")) {
+        const asked = deps.toolAskIds?.();
+        items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(`${i.wolf}:${String(i.card.meta["askId"])}`)));
+      }
+      for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];
       const loopAlive = loopIds.length ? deps.existing?.(loopIds) : undefined;
@@ -205,7 +266,16 @@ export function createNeedsYou(deps: {
       for (const a of loopRows) {
         if (loopAlive && !loopAlive.has(a.workId)) continue;
         const title = loopTitles?.get(a.workId) ?? a.workId;
-        items.push({ key: `loop:${a.workId}`, kind: "loop", raisedAt: a.raisedAt, headline: `${title}: ${a.text}`, workId: a.workId, title });
+        const run = deps.loopRun?.(a.workId, a.runId);
+        items.push({
+          key: `loop:${a.workId}`,
+          kind: "loop",
+          raisedAt: a.raisedAt,
+          headline: `${title}: ${a.text}`,
+          workId: a.workId,
+          title,
+          ...(run?.threadId ? { wolf: run.wolf, threadId: run.threadId } : {}),
+        });
       }
       items.sort(order);
       const counts = {
@@ -217,7 +287,7 @@ export function createNeedsYou(deps: {
       };
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
-      const page = rest.slice(0, limit);
+      const page = caller.hideMessageText ? rest.slice(0, limit).map(withoutMessageText) : rest.slice(0, limit);
       return {
         items: page,
         counts,

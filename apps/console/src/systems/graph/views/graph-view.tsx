@@ -3,9 +3,6 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./graph-chrome";
 import { GraphPane } from "./graph-pane";
-import type { RouteNavModel } from "./graph-route-nav";
-import { rawWorkId, reconcileCursor, routeForNode, toRouteSelection } from "../model/dep-route-adapter";
-import type { RouteCursor } from "../model/work-route";
 import type { SearchRow } from "./graph-search";
 import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
@@ -22,7 +19,8 @@ import {
   toCanvasData,
   visibleNodeIds,
 } from "../model/kb-graph-model";
-import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
+import { layoutPositions, resolvePositions, storedPositions, type Camera, type PositionMap } from "../model/graph-persistence";
+import { planetsOverlap } from "../model/planets";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { WorkspaceGroup } from "../model/workspace-groups";
@@ -85,6 +83,7 @@ export function GraphView(props: GraphViewProps) {
   const live = useRef(props);
   live.current = props;
   const known = useRef<Map<string, Position>>(new Map());
+  const applied = useRef<{ planets: boolean; key: string } | undefined>(undefined);
   const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
   const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
   const [query, setQuery] = useState("");
@@ -94,6 +93,12 @@ export function GraphView(props: GraphViewProps) {
     setOwnSelected(id);
     live.current.onSelect?.(id);
   };
+
+  const hadSelection = useRef(selected);
+  useEffect(() => {
+    if (hadSelection.current && !selected) rendererRef.current?.setSelectedNode(null);
+    hadSelection.current = selected;
+  }, [selected]);
 
   const liveTopics = settings.live.topics;
   const graph = useMemo(
@@ -115,18 +120,19 @@ export function GraphView(props: GraphViewProps) {
     () => ({
       graph,
       groupBy: settings.groupBy,
+      layoutMode: settings.layoutMode,
       groups,
       work: settings.layers.work,
       workspaces: wsOn ? workspaces : undefined,
       branches: wsOn ? branches : undefined,
     }),
-    [graph, settings.groupBy, groups, settings.layers.work, workspaces, branches, wsOn],
+    [graph, settings.groupBy, settings.layoutMode, groups, settings.layers.work, workspaces, branches, wsOn],
   );
   const deferred = useDeferredValue(adaptInput);
   const canvas = useMemo(
     () =>
       withBranchTrees(
-        toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups, work: deferred.work }),
+        toCanvasData(deferred.graph, { groupBy: deferred.groupBy, layoutMode: deferred.layoutMode, groups: deferred.groups, work: deferred.work }),
         deferred.branches ?? {},
         deferred.workspaces ?? [],
       ),
@@ -138,35 +144,12 @@ export function GraphView(props: GraphViewProps) {
     const on = new Set(graph.nodes.map((n) => n.id));
     return rawGraph.nodes.filter((n) => !on.has(n.id));
   }, [rawGraph, graph]);
-  // A selected work item's route and the cursor on it. A refetch recomputes the route but the cursor stays on its node; a new selection starts fresh.
-  const selectedRoute = useMemo(() => (selected ? routeForNode(rawGraph, selected) : null), [rawGraph, selected]);
-  const [cursorState, setCursorState] = useState<{ id: string; cursor: RouteCursor } | null>(null);
-  const cursor: RouteCursor | null = selectedRoute ? reconcileCursor(selectedRoute, cursorState?.id === selected ? cursorState.cursor : null) : null;
-  // The cursor is derived on every render (reconciled against the current route), so a refetch never shows a stale one; state holds only the owner's last move.
-  const routeSelection = useMemo(
-    () => (selectedRoute ? toRouteSelection(selectedRoute, cursor, rawGraph.nodes.find((n) => n.id === selected)?.domain) : null),
-    [rawGraph, selectedRoute, selected, cursor],
-  );
-  const cursorNodeId = cursor?.node ? `work:${cursor.node}` : null;
-  // The pane's card: built from the whole graph, so a node the Board switch hides still has one. It follows the route cursor's node.
-  const card = useMemo(
-    () => (selected ? (describeNode(rawGraph, cursorNodeId ?? selected) ?? describeNode(rawGraph, selected)) : null),
-    [rawGraph, selected, cursorNodeId],
-  );
-  const routeNav = useMemo<RouteNavModel | null>(() => {
-    if (!selectedRoute || !cursor || !selected) return null;
-    const byRaw = new Map(rawGraph.nodes.map((n) => [rawWorkId(n.id) ?? "", n] as const));
-    return {
-      route: selectedRoute,
-      cursor,
-      label: (id) => byRaw.get(id)?.label ?? id,
-      stage: (id) => byRaw.get(id)?.stage ?? "",
-      onCursor: (next) => setCursorState({ id: selected, cursor: next }),
-    };
-  }, [rawGraph, selectedRoute, cursor, selected]);
+  // The pane's card: built from the whole graph, so a node the Board switch hides still has one.
+  const card = useMemo(() => (selected ? describeNode(rawGraph, selected) : null), [rawGraph, selected]);
   // A hit on the map: the camera flies there; either way its card opens.
   const pick = (row: SearchRow) => {
     if (row.onGraph) rendererRef.current?.focusOn([row.id], 3, true);
+    rendererRef.current?.setSelectedNode(row.id);
     setSelected(row.id);
   };
   const focusIds = (ids: string[]) => {
@@ -178,6 +161,12 @@ export function GraphView(props: GraphViewProps) {
     setTheme(readTheme());
     return watchTheme(() => setTheme(readTheme()));
   }, []);
+
+  const save = (positions: PositionMap, planets: boolean) => {
+    const keyed = storedPositions(positions, planets);
+    for (const [id, p] of Object.entries(keyed)) known.current.set(id, p);
+    live.current.commitPositions(keyed);
+  };
 
   // Build the renderer once the prefs are in and there is a canvas; flush the last camera when it goes.
   useEffect(() => {
@@ -194,18 +183,14 @@ export function GraphView(props: GraphViewProps) {
     const r = new GraphCanvasRenderer(
       el,
       {
-        onSelect: (id) => {
-          setSelected(id);
-        },
+        onSelect: setSelected,
+        onStageClick: () => r.setSelectedNode(null),
         onCameraMove: (c) => {
           last = c;
           if (timer) clearTimeout(timer);
           timer = setTimeout(flush, CAMERA_SAVE_MS);
         },
-        onCommit: (positions) => {
-          for (const [id, p] of Object.entries(positions)) known.current.set(id, p);
-          live.current.commitPositions({ ...positions });
-        },
+        onCommit: (positions) => save(positions, applied.current?.planets ?? false),
       },
       last,
     );
@@ -226,26 +211,27 @@ export function GraphView(props: GraphViewProps) {
   // Data: bodies already placed keep their spot (the renderer's, then the saved ones); only new nodes are laid out and saved.
   useEffect(() => {
     if (!renderer || !theme) return;
-    const have = renderer.positions();
-    for (const [id, p] of known.current) if (!have.has(id)) have.set(id, p);
+    const planets = !!canvas.planets;
+    const switched = !!applied.current && applied.current.planets !== planets;
+    const saved = layoutPositions(known.current, planets);
+    const have = switched ? new Map<string, Position>() : renderer.positions();
+    for (const [id, p] of saved) if (!have.has(id)) have.set(id, p);
     const { positions, added, capped } = resolvePositions(canvas.nodes, canvas.edges, have, {
       clusters: canvas.clusters,
       groups: canvas.groups,
+      planets: canvas.planets,
       depSprings: { edges: canvas.depSprings },
       linkLengths: canvas.linkLengths,
     });
-    if (added.length > 0 && !capped) {
-      const fresh: PositionMap = {};
-      for (const id of added) {
-        fresh[id] = positions.get(id)!;
-        known.current.set(id, fresh[id]);
-      }
-      live.current.commitPositions(fresh);
-    }
-    renderer.setSavedWorkspace(known.current);
+    if (added.length > 0 && !capped) save(Object.fromEntries(added.map((id) => [id, positions.get(id)!])), planets);
+    renderer.setSavedWorkspace(layoutPositions(known.current, planets));
     renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
+    const key = canvas.planets ? JSON.stringify(canvas.planets) : "";
+    const tangled = !!canvas.planets && key !== applied.current?.key && planetsOverlap(canvas.planets, positions);
+    applied.current = { planets, key };
     // A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
-    if (capped) renderer.settleLayout();
+    if (capped || tangled) renderer.settleLayout(switched);
+    if (switched) renderer.fit();
   }, [renderer, canvas, theme]);
 
   useEffect(() => {
@@ -253,16 +239,6 @@ export function GraphView(props: GraphViewProps) {
     renderer?.setRegionTuning(settings.regions);
     renderer?.setPhysicsTuning(settings.physics);
   }, [renderer, settings]);
-
-  useEffect(() => {
-    renderer?.setSelectedNode(selected);
-  }, [renderer, selected]);
-  useEffect(() => {
-    renderer?.setRoute(routeSelection);
-  }, [renderer, routeSelection, canvas]);
-  useEffect(() => {
-    if (cursorNodeId) rendererRef.current?.panIntoView(cursorNodeId);
-  }, [cursorNodeId]);
 
   useEffect(() => {
     renderer?.setHighlight(query.trim() ? matches : null);
@@ -304,12 +280,12 @@ export function GraphView(props: GraphViewProps) {
         <GraphPane
           key={selected}
           card={card}
-          routeNav={routeNav}
           privateView={settings.privateView}
           onClose={() => setSelected(null)}
           onFocus={focusIds}
           onSelectNode={(id) => {
             rendererRef.current?.focusOn([id], 3, true);
+            rendererRef.current?.setSelectedNode(id);
             setSelected(id);
           }}
           onOpen={(href) => live.current.onOpen(href)}

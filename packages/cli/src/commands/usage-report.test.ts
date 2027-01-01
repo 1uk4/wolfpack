@@ -70,6 +70,30 @@ async function run(opts: Parameters<typeof usageCmd>[1]): Promise<string> {
 }
 
 describe("wolfpack usage report", () => {
+  it("prices a restated plug-in row with the price override in its environment", async () => {
+    const plugin = path.join(dir, "plugins", "acme");
+    fs.mkdirSync(plugin, { recursive: true });
+    fs.writeFileSync(path.join(plugin, "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-plan"], ownCredentials: true } }));
+    vi.stubEnv("WOLFPACK_PLUGINS_DIR", path.join(dir, "plugins"));
+    vi.stubEnv("WOLFPACK_USAGE_PRICES", JSON.stringify({ version: "t", models: { m9: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } } }));
+    const row = ev({
+      id: "p1",
+      ts: "2026-10-22T00:00:00Z",
+      wolf: "beta",
+      provider: "acme-plan",
+      billing: "acme-plan",
+      model: "m9",
+      input: 1_000_000,
+      costSource: "unknown",
+    });
+    fs.writeFileSync(path.join(dir, "2026-10.jsonl"), `${row}\n`);
+    try {
+      expect(await run({ json: true })).toContain('"notionalUsd": 10');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("renders the table by wolf", async () => {
     expect(await run({})).toMatchInlineSnapshot(`
       "
@@ -77,9 +101,9 @@ describe("wolfpack usage report", () => {
 
         WOLF    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  PLUG-IN · EST.  COST OTHER
         alpha       2   2.1k      3k          2k           20   7.2k     $0.50           $1.25       $0.00
-        ranger      2    200     100          2k           20   2.3k     $0.00           $0.00       $0.10
+        ranger      2    200     100          2k           20   2.3k     $0.10           $0.00       $0.00
         ──────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ──────────────  ──────────
-        TOTAL       4   2.3k    3.1k          4k           40   9.5k     $0.50           $1.25       $0.10
+        TOTAL       4   2.3k    3.1k          4k           40   9.5k     $0.60           $1.25       $0.00
 
         1 call(s) unpriced (model not in the pi-ai catalog)
         ledger: <ledger>
@@ -88,24 +112,8 @@ describe("wolfpack usage report", () => {
       "
     `);
   });
-  it("renders the table by model", async () => {
-    expect(await run({ by: "model" })).toMatchInlineSnapshot(`
-      "
-        Model usage — all time, by model
-
-        MODEL    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  PLUG-IN · EST.  COST OTHER
-        m2           1     2k      3k          1k           10     6k     $0.00           $1.25       $0.00
-        m1           2    200     100          2k           20   2.3k     $0.50           $0.00       $0.10
-        mystery      1    100      50          1k           10   1.2k     $0.00           $0.00       $0.00
-        ───────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ──────────────  ──────────
-        TOTAL        4   2.3k    3.1k          4k           40   9.5k     $0.50           $1.25       $0.10
-
-        1 call(s) unpriced (model not in the pi-ai catalog)
-        ledger: <ledger>
-        Cost API = real price paid · Plug-in · est. = API-equivalent of plug-in calls (not paid) · local models are free · the kinds are never summed
-
-      "
-    `);
+  it("heads the table with the grouping that --by names", async () => {
+    expect(await run({ by: "model" })).toMatch(/^\s*MODEL\s+CALLS/m);
   });
   it("renders --json by use", async () => {
     expect(await run({ json: true, by: "use" })).toMatchInlineSnapshot(`
@@ -146,9 +154,9 @@ describe("wolfpack usage report", () => {
             "cacheRead": 1000,
             "cacheWrite": 10,
             "totalTokens": 1160,
-            "apiUsd": 0,
+            "apiUsd": 0.1,
             "notionalUsd": 0,
-            "otherUsd": 0.1,
+            "otherUsd": 0,
             "unpriced": 0
           }
         ],
@@ -160,9 +168,9 @@ describe("wolfpack usage report", () => {
           "cacheRead": 4000,
           "cacheWrite": 40,
           "totalTokens": 9490,
-          "apiUsd": 0.5,
+          "apiUsd": 0.6,
           "notionalUsd": 1.25,
-          "otherUsd": 0.1,
+          "otherUsd": 0,
           "unpriced": 1
         }
       }

@@ -18,7 +18,7 @@ import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";
 import { summaryOf } from "./child-summary.js";
 import { message } from "./child-spawn.js";
-import { watchParent } from "./child-delivery.js";
+import { holdDeliveries, watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
 import { featureWsOf } from "./isolation/child-merge.js";
 import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js";
@@ -84,6 +84,8 @@ export async function send(
   whenBusy: WhenBusy,
   refs: Parameters<ThreadRuntime["submit"]>[2] = [],
 ): Promise<SubmitAck> {
+  const opening = openChild(ctx, rec.id);
+  if (opening) await opening;
   if (rec.isolation !== "worktree") return sendNow(ctx, rec, text, from, whenBusy, refs);
   // The intent tells a settle cleanup that is still deciding to leave the worktree alone; the lock then waits for one that
   // is already removing it, and recreates the worktree (once, however many sends are waiting).
@@ -263,6 +265,8 @@ async function sendOne(
 }
 
 export async function stop(ctx: ChildCtx, id: string, by: "parent" | "owner"): Promise<ToolOutcome> {
+  const opening = openChild(ctx, id);
+  if (opening) await opening;
   const rec = ctx.records.find((r) => r.id === id);
   const thread = ctx.port.thread(id);
   if (!rec || !thread) return fail(`No subagent ${id}.`);
@@ -272,6 +276,7 @@ export async function stop(ctx: ChildCtx, id: string, by: "parent" | "owner"): P
   ctx.starting.delete(id);
   if (thread.isRunning) {
     rec.stopping = by;
+    holdDeliveries(ctx, id); // (its own sub-agents' results must not start it again)
     ctx.persist();
     await thread.abort();
     // The turn-end event normally settles the state; make sure it did.
@@ -290,10 +295,38 @@ function offLimitsOf(ctx: ChildCtx, rec: ChildRecord): string[] {
   return childOffLimits(ws, feature ? [feature] : []);
 }
 
-export async function attach(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation): Promise<ThreadRuntime> {
+/** What must hold before a child's conversation can run anything: in place from recovery on, thread or no thread. */
+export function secure(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation): void {
   markSubagentConversation(conv.id); // (its bash is held to the git/GitHub lockdown, also after a restart)
   if (rec.workspace) fenceRoot(rec.workspace.path, offLimitsOf(ctx, rec)); // (write and edit stay inside it, bash is checked; also after a restart)
+}
+
+/**
+ * Give a dormant child its thread, once however many callers ask; undefined when it is not dormant or wolfd is closing.
+ * A failed attach is reported and leaves it dormant, so the next use tries again.
+ */
+export function openChild(ctx: ChildCtx, id: string): Promise<void> | undefined {
+  const dormant = ctx.set.dormant.get(id);
+  const rec = dormant && ctx.set.get(id);
+  if (!dormant || !rec || ctx.closed) return undefined;
+  let opening = ctx.opening.get(id);
+  if (!opening) {
+    opening = attach(ctx, rec, dormant.conv)
+      .then((thread) => {
+        ctx.set.dormant.delete(id);
+        thread.summary = summaryOf(ctx.env, rec);
+      })
+      .catch((e) => ctx.port.onError(new Error(`subagent ${id} not attached: ${e instanceof Error ? e.message : String(e)}`)))
+      .finally(() => ctx.opening.delete(id));
+    ctx.opening.set(id, opening);
+  }
+  return opening;
+}
+
+export async function attach(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation): Promise<ThreadRuntime> {
+  secure(ctx, rec, conv);
   const thread = await ctx.port.attachChild(summaryOf(ctx.env, rec), conv);
+  if (ctx.closed) return thread; // (closed while it loaded: wolfd closes the thread, and nothing may watch it)
   ctx.unobserve.set(
     rec.id,
     thread.observe((ev) => onChildEvent(ctx, rec, thread, ev)),
@@ -456,5 +489,8 @@ export async function cancelIfStopped(ctx: ChildCtx, rec: ChildRecord, thread: T
   if (rec.state !== "stopped" || !thread.isRunning) return;
   rec.stopping = "parent";
   await thread.abort().catch((e) => ctx.port.onError(e));
-  if (rec.stopping) delete rec.stopping;
+  if (rec.stopping) {
+    delete rec.stopping;
+    ctx.persist();
+  }
 }

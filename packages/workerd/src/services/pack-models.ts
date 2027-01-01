@@ -9,9 +9,11 @@
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { resolveModelTable, STARTER_PACK_MODELS, type ModelTable, type PackModels } from "@wolfpack/engine";
+import { resolveModelTable, STARTER_PACK_MODELS, TIERS, type ModelTable, type PackModels, type WolfModels } from "@wolfpack/engine";
 import type { PackFile } from "@wolfpack/protocol";
 import { parseDocument } from "yaml";
+
+type PackTiers = PackFile["wolves"][string]["tiers"];
 
 export type PackModelsSync = "no-pack-models" | "seeded" | "unchanged" | "written" | "kept-hand-written" | "unreadable";
 
@@ -42,7 +44,7 @@ function readText(file: string): string | undefined {
 }
 
 /** Write through a symlink's target, keep an existing file's mode (0600 for a new file), leave no tmp file behind on failure. */
-function writeAtomic(file: string, text: string): void {
+export function writeAtomic(file: string, text: string): void {
   let target = file;
   let mode = 0o600;
   try {
@@ -105,10 +107,22 @@ export function syncPackModels(o: { pack: PackFile; configFile: string; stateDir
 }
 
 /**
- * The resolved model table a NEW wolf on this machine starts with (its models.json): API-key transport (Launch E), tiers from the hub
- * pack's `models:`, else the machine's config.yaml, else the starter tiers. A full table, so wolfd's loader accepts it as is.
+ * The resolved model table a NEW wolf on this machine starts with (its models.json): API-key transport (Launch E), the wolf's own pack
+ * `tiers:` first, then the hub pack's `models:`, else the machine's config.yaml, else the starter tiers. wolfd's loader takes it as is.
  */
-export function provisionModelTable(pack: PackFile, machineModels: PackModels | undefined): ModelTable {
+export function provisionModelTable(pack: PackFile, machineModels: PackModels | undefined, tiers?: PackTiers): ModelTable {
   const models = nonEmptyModels(pack.models) ?? nonEmptyModels(machineModels) ?? STARTER_PACK_MODELS;
-  return resolveModelTable({ pack: models, wolf: { transport: "api" }, location: "local" });
+  return resolveModelTable({ pack: models, wolf: { transport: "api", models: tiers as WolfModels["models"] }, location: "local" });
+}
+
+export function repickModelTiers(file: string, pack: PackFile, applied: PackTiers, name: string, machineModels: PackModels | undefined): void {
+  const tiers = pack.wolves[name]?.tiers;
+  const changed = TIERS.filter((t) => hash(tiers?.[t]) !== hash(applied?.[t]));
+  const text = changed.length ? readText(file) : undefined;
+  if (text === undefined) return;
+  const table = JSON.parse(text) as ModelTable;
+  if (table.transport !== "api") return;
+  const fresh = provisionModelTable(pack, machineModels, tiers);
+  for (const t of changed) table.tiers[t] = fresh.tiers[t];
+  writeAtomic(file, JSON.stringify(table, null, 2) + "\n");
 }

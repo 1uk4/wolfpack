@@ -1,6 +1,7 @@
 /** Hub-scoped work WRITE bodies and responses (hubd). Ported from the agent Work API; the routes are in packages/hubd/src/server.ts. */
 import { z } from "zod";
 import { WORK_KINDS } from "@wolfpack/work";
+import { ThreadModelRefSchema } from "../commands/commands.js";
 
 /** Record caps, in visible characters (HTML comments such as `<!-- src:… -->` id lists do not count). Hub and client share these. */
 export const RECORD_CAP_TASK = 6000;
@@ -41,7 +42,7 @@ export function recordOverCap(rec: string, kind: string): boolean {
   return recordOverLimit(rec, kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK);
 }
 
-/** The loop block (owner-only write). Deep validation (cron, prompt, cap) is the hub's, with clear messages. */
+/** The loop block as stored and read. `model` is the pick for this loop; on the wolf's default the key is absent, never null (an older wolf reads the block strictly). Deep validation (cron, prompt, cap) is the hub's, with clear messages. */
 export const LoopBlockSchema = z
   .object({
     repeat: z.string(),
@@ -50,8 +51,11 @@ export const LoopBlockSchema = z
     enabled: z.boolean(),
     dropAfterMinutes: z.number().int().positive().optional(),
     lastRun: z.object({ at: z.string(), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) }).nullable(),
+    model: ThreadModelRefSchema.optional(),
   })
   .strict();
+/** The loop block as written (owner-only). `model`: omitted keeps the current pick, `null` clears it, a ref sets it. */
+const LoopBlockWriteSchema = LoopBlockSchema.extend({ model: ThreadModelRefSchema.nullable().optional() });
 
 /** The item as the write routes return it: the folded ledger state (extra fields pass through). */
 export const WorkWriteItemSchema = z
@@ -78,7 +82,7 @@ export const CreateWorkRequestSchema = z.object({
   successCriteria: z.string().nullable().optional(),
   stage: z.string().optional(),
   standing: z.boolean().optional(),
-  loop: LoopBlockSchema.optional(),
+  loop: LoopBlockWriteSchema.optional(),
 });
 export type CreateWorkRequest = z.infer<typeof CreateWorkRequestSchema>;
 export const CreateWorkResponseSchema = z.object({ id: z.string(), item: WorkWriteItemSchema });
@@ -121,7 +125,7 @@ export const PatchWorkOpSchema = z
     body: z.string().optional(),
     standing: z.boolean().optional(),
     /** Set the loop block, or `null` to remove it. Owner only (a wolf gets 403). */
-    loop: z.union([LoopBlockSchema, z.null()]).optional(),
+    loop: z.union([LoopBlockWriteSchema, z.null()]).optional(),
     /** `{at, minutes}`: `at` is ISO 8601 with a zone offset (a value with no zone is `invalid_request`); `null` unschedules. */
     schedule: z.union([ScheduleSchema, z.null()]).optional(),
     /** Replace the `plan`, `notes`, `Prompt` (owner only) or `Record` section of the body. `Record` is matched exactly (case and spacing); any other name (e.g. `log`) is `invalid_request`. */

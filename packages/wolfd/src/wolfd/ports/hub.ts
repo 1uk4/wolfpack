@@ -27,7 +27,7 @@ interface WorkHubConfig {
 
 export interface HubPort extends Pick<
   typeof import("@wolfpack/client/node"),
-  "packStateDir" | "wolvesDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion"
+  "packStateDir" | "wolvesDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion" | "localRequestRefusal"
 > {
   /** The hub behind this wolf (WOLFPACK_HUB_URL/TOKEN, else the Work endpoint with the Work token). */
   targetFrom(env: NodeJS.ProcessEnv, work?: { endpoint?: string; token?: string }): HubTarget | undefined;
@@ -42,8 +42,11 @@ export interface HubPort extends Pick<
       retryMs?: number;
       onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
       onPackSkillsChanged?: () => void;
+      onResync?: () => void;
+      onAlive?: (alive: boolean) => void;
     },
   ): () => void;
+  isInvalidRequest(e: unknown): boolean;
   /** Pushes pooled observations for one work item (`POST /v1/work/:id/observations`). */
   postObservations(
     target: HubTarget,

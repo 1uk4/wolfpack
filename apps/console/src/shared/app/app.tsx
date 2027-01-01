@@ -17,6 +17,7 @@ import { BootBoundary, BootError } from "./boot-error";
 import { ConnectionBanner } from "./connection-banner";
 import { UpdateBanner } from "./update-banner";
 import { DesktopUpdateBanner } from "../shell/desktop-update-banner";
+import { PushSync } from "../push/push-sync";
 import { AppWorkChips } from "./work-chips";
 import { ConnectingSplash, UnreachablePage } from "./unreachable-page";
 import { createUnreachableGate } from "./unreachable-gate";
@@ -122,6 +123,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
                       <ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />
                       {auth.paired && !auth.local ? (
                         <>
+                          <PushSync />
                           <UpdateBanner />
                           <DesktopUpdateBanner />
                         </>

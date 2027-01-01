@@ -141,6 +141,28 @@ describe("hubd presence", () => {
     expect(seen.wolves[0].threads).toEqual([{ id: "t1", step: "running" }]);
   });
 
+  it("a worker token learns which wolves an update waits for, not their thread titles", async () => {
+    const w = await worker("acme", "acme");
+    const waitingOn = [{ wolf: "wolfa", what: "build-check", subagent: true }];
+    const updateState = {
+      target: "pack",
+      host: "acme",
+      state: "installing",
+      current: "0.1.5",
+      latest: "0.1.6",
+      progress: null,
+      lastCheck: null,
+      channel: "main",
+      auto: "off",
+      waitingOn,
+    };
+    w.report([{ ...workerdEntry, updateState }], []);
+    const listed = async (h?: Parameters<typeof presence>[0]) => (await presence(h)).machines[0]?.entries[0]?.updateState?.waitingOn;
+    await until(async () => (await listed()) !== undefined, "update state listed");
+    expect(await listed()).toEqual(waitingOn);
+    expect(await listed(bearer(mintWorkerToken(dir, "acme")))).toEqual([{ wolf: "wolfa" }]);
+  });
+
   it("closing the link takes the machine and its wolves offline at once, and keeps the last focus", async () => {
     const w = await worker("acme", "acme");
     w.report([workerdEntry], [wolfEntry("online", [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }])]);

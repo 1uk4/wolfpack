@@ -1,13 +1,18 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Capability } from "@wolfpack/client/browser";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
+import type { WolfConnectionKey, PutGoogleClientBody } from "@wolfpack/protocol";
+import { connectionMutations, connectionQueries, googleClientQuery, type ConnectionsApi } from "../../shared/query/connections-service";
+import { recall, remember } from "./model/connections";
+import { demoConnections } from "./model/connections-demo";
+import { demoSendKeys } from "./model/send-keys-demo";
 import type { KeyMachine } from "./model/keys";
-import { useRuntime } from "../../shared/app/app";
+import { useRuntime, useWritesEnabled } from "../../shared/app/app";
 import { useTopic } from "../../shared/events/use-topic";
 import { WATCH_RENEW_MS } from "@wolfpack/protocol";
-import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import type { UpdatesView } from "../../shared/sdk";
+import { asClientError, loadOf, useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
+import type { Api, UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
@@ -16,6 +21,9 @@ import { getHistory, recordHistory, recordLive, subscribeHistory, type LoadHisto
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
+  sendKeyMutations,
+  sendKeyQueries,
+  type SendKeysApi,
   keyUsesMutations,
   keyUsesQueries,
   keyQueries,
@@ -345,4 +353,118 @@ export function useDeleteDoc() {
 }
 export function useSetInstructionsSource() {
   return useServiceMutation(mutations.setInstructionsSource(useApi()));
+}
+
+const POLL_MS = 3000;
+
+export const ConnectionsStandIn = createContext<{ api: ConnectionsApi; googleClient: Api["googleClient"]; scope: string; offline: boolean } | null>(null);
+
+export function useConnectionsOnline(): boolean {
+  const online = useWritesEnabled();
+  return useContext(ConnectionsStandIn)?.offline ? false : online;
+}
+
+function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
+  const real = useRuntime().client.api;
+  const standIn = useContext(ConnectionsStandIn);
+  if (standIn) return standIn;
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
+  return { api: real.connections, scope: "" };
+}
+
+export function useConnections(wolf: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return useServiceQuery(connectionQueries.list(api, scope, wolf));
+}
+export function useConnection(wolf: string, id: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return useServiceQuery(connectionQueries.detail(api, scope, wolf, id));
+}
+export function useConnectionWrites(wolf: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return {
+    create: useServiceMutation(connectionMutations.create(api, scope, wolf)),
+    replaceKey: useServiceMutation(connectionMutations.replaceKey(api, scope, wolf)),
+    disconnect: useServiceMutation(connectionMutations.disconnect(api, scope, wolf)),
+    startSignIn: useServiceMutation(connectionMutations.startSignIn(api, scope, wolf)),
+    finishSignIn: useServiceMutation(connectionMutations.finishSignIn(api, scope, wolf)),
+    signOut: useServiceMutation(connectionMutations.signOut(api, scope, wolf)),
+    setRules: useServiceMutation(connectionMutations.setRules(api, scope, wolf)),
+  };
+}
+
+export function useGoogleClient(hasHub: boolean) {
+  const real = useRuntime().client.api.googleClient;
+  const standIn = useContext(ConnectionsStandIn);
+  const api = standIn?.googleClient ?? real;
+  const q = useServiceQuery(hasHub ? googleClientQuery(api, standIn?.scope ?? "") : null);
+  const { refresh } = q;
+  const save = async (body: PutGoogleClientBody): Promise<{ ok: true } | { ok: false; error: { code?: string } }> => {
+    try {
+      await api.save({ body });
+    } catch (e) {
+      return { ok: false, error: asClientError(e) };
+    }
+    await refresh();
+    return { ok: true };
+  };
+  return { load: loadOf(q), retry: () => void refresh(), save };
+}
+
+export function usePoll(on: boolean, refresh: () => Promise<void>): void {
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(t);
+  }, [on, refresh]);
+}
+
+export type KeyTrust =
+  | { state: "none" }
+  | { state: "checking" }
+  | { state: "ok"; publicKey: string; fingerprint: string }
+  | { state: "changed"; fingerprint: string; accept: () => void };
+
+export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, demo: string | null): KeyTrust {
+  const name = `wolfpack:connection-key:${demo ? `demo:${demo}:` : ""}${wolf}`;
+  const [seen, setSeen] = useState<{ publicKey: string; fingerprint: string } | null>(null);
+  const [, setAccepted] = useState(0);
+  const publicKey = key?.publicKey;
+  useEffect(() => {
+    if (!publicKey) return;
+    let live = true;
+    void keyFingerprint(publicKey).then((fingerprint) => {
+      if (!live) return;
+      if (recall(name) === undefined) remember(name, fingerprint);
+      setSeen({ publicKey, fingerprint });
+    });
+    return () => {
+      live = false;
+    };
+  }, [publicKey, name]);
+  if (!publicKey) return { state: "none" };
+  if (seen?.publicKey !== publicKey) return { state: "checking" };
+  if (recall(name) === seen.fingerprint) return { state: "ok", ...seen };
+  return {
+    state: "changed",
+    fingerprint: seen.fingerprint,
+    accept: () => {
+      remember(name, seen.fingerprint);
+      setAccepted((n) => n + 1);
+    },
+  };
+}
+
+function useSendKeysApi(demo: string | null): { api: SendKeysApi; scope: string } {
+  const api = useApi();
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoSendKeys(demo), scope: demo };
+  return { api, scope: "" };
+}
+export function useSendKeys(demo: string | null) {
+  const { api, scope } = useSendKeysApi(demo);
+  return useServiceQuery(sendKeyQueries.sendKeys(api, scope));
+}
+export function useSendKeyWrites(demo: string | null) {
+  const { api, scope } = useSendKeysApi(demo);
+  return { create: useServiceMutation(sendKeyMutations.create(api, scope)), revoke: useServiceMutation(sendKeyMutations.revoke(api, scope)) };
 }

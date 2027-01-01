@@ -16,6 +16,7 @@ export {
   createEventMapper,
   mapEngineEvents,
   stampEvent,
+  tail,
   type EngineEvent,
   type EngineSnapshot,
   type EventMapper,

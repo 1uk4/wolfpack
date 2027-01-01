@@ -17,24 +17,34 @@ export class ThreadCompaction {
   ) {}
 
   private manual = false;
-  private auto = false;
+  private auto = new Set<unknown>();
   private announced = false;
 
-  /** Automatic compaction state, from a snapshot. */
-  setAuto(on: boolean): void {
-    this.auto = on;
+  setAuto(tasks: readonly { taskId?: unknown }[]): void {
+    this.auto = new Set(tasks.map((t) => t.taskId));
     this.sync();
+  }
+
+  event(e: { type: string; taskId?: unknown }): void {
+    if (e.type === "compaction_start") this.auto.add(e.taskId);
+    else if (e.type === "compaction_end") this.auto.delete(e.taskId);
+    else return;
+    this.sync();
+  }
+
+  get active(): boolean {
+    return this.announced;
   }
 
   /** No compaction is tracked past close; announce the end if one was running. */
   reset(): void {
     this.manual = false;
-    this.auto = false;
+    this.auto.clear();
     this.sync();
   }
 
   private sync(): void {
-    const now = this.manual || this.auto;
+    const now = this.manual || this.auto.size > 0;
     if (now === this.announced) return;
     this.announced = now;
     this.onCompacting(now);
@@ -48,6 +58,8 @@ export class ThreadCompaction {
       ...(s.window ? { window: s.window } : {}),
       ...(s.startAt !== undefined ? { startAt: s.startAt } : {}),
       ...(s.waitAt !== undefined ? { waitAt: s.waitAt } : {}),
+      ...(s.minStartAt !== undefined ? { minStartAt: s.minStartAt } : {}),
+      ...(s.maxStartAt !== undefined ? { maxStartAt: s.maxStartAt } : {}),
       compactions: { count: s.compactions.count, ...(s.compactions.lastAt !== undefined ? { lastAt: new Date(s.compactions.lastAt).toISOString() } : {}) },
       compacting: s.compacting,
       ...(this.compactError ? { compactError: this.compactError } : {}),

@@ -1,11 +1,10 @@
-import { createConnectionStore, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { act } from "react";
 import { afterEach, describe, it } from "node:test";
 import { V1ClientError } from "@wolfpack/client";
 
-const { WolvesSection } = await import("./wolves.tsx");
 const { PromptsSection } = await import("./prompts.tsx");
 const { HubSection } = await import("./hub.tsx");
 
@@ -27,98 +26,6 @@ const type = (el: HTMLTextAreaElement, value: string) =>
 const btn = (host: Element, re: RegExp) =>
   [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "") || re.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement;
 
-const catalog = {
-  source: "builtin",
-  models: [
-    { provider: "anthropic", id: "claude-opus-5-5", label: "Claude Opus 5.5", contextWindow: 1_000_000 },
-    { provider: "anthropic", id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", contextWindow: 200_000, default: true },
-  ],
-};
-
-describe("settings wolves", () => {
-  it("saves a tier's provider with its model, and offers only Anthropic models for memory", async () => {
-    const calls: unknown[][] = [];
-    const models = [...catalog.models, { provider: "openai", id: "gpt-9", label: "GPT 9", contextWindow: 100_000 }].map((m) => ({
-      kind: "chat",
-      codingChat: true,
-      ...m,
-    }));
-    const api = {
-      models: { list: async () => ({ source: "builtin", models }) },
-      wolves: {
-        list: async () => ({ items: [{ id: "alpha", name: "alpha" }], next: null }),
-        get: async () => ({
-          revision: 3,
-          etag: '"e3"',
-          wolf: {
-            machine: "acme",
-            tiers: { main: { provider: "anthropic", model: "claude-sonnet-5-5" } },
-            runtime: { memory: { model: "claude-sonnet-5-5" } },
-          },
-        }),
-        update: async (...a: unknown[]) => {
-          calls.push(a);
-          return { revision: 4, etag: '"e4"', wolf: {} };
-        },
-      },
-    };
-    await mountView(<WolvesSection />, { hash: "#/settings", api });
-    await click(btn(document.body, /Memory model/));
-    assert.equal(document.body.querySelector('[data-testid="model-row-gpt-9"]'), null);
-    await click(btn(document.body, /Memory model/));
-    await click(btn(document.body, /Smart model/));
-    await click(document.body.querySelector('[data-testid="model-tab-openai"]')!);
-    await click(document.body.querySelector('[data-testid="model-row-gpt-9"]')!);
-    assert.deepEqual(calls, [[{ path: { name: "alpha" }, body: { tiers: { smart: { provider: "openai", model: "gpt-9" } } } }, { ifMatch: '"e3"' }]]);
-  });
-  it("saves a memory model with the pack's etag, and turns the pickers off while offline", async () => {
-    const calls: unknown[][] = [];
-    const api = {
-      models: { list: async () => catalog },
-      wolves: {
-        list: async () => ({ items: [{ id: "alpha", name: "alpha" }], next: null }),
-        get: async () => ({
-          revision: 3,
-          etag: '"e3"',
-          wolf: {
-            machine: "acme",
-            tiers: { main: { provider: "anthropic", model: "claude-sonnet-5-5" } },
-            runtime: { memory: { model: "claude-sonnet-5-5" } },
-          },
-        }),
-        update: async (...a: unknown[]) => {
-          calls.push(a);
-          return { revision: 4, etag: '"e4"', wolf: {} };
-        },
-      },
-    };
-    const m = await mountView(<WolvesSection />, { hash: "#/settings", api });
-    assert.match(btn(m.host, /Memory model/).textContent!, /Claude Sonnet 5\.5/);
-    await click(btn(m.host, /Memory model/));
-    await click(document.body.querySelector('[data-testid="model-row-claude-opus-5-5"]')!);
-    assert.deepEqual(calls, [[{ path: { name: "alpha" }, body: { runtime: { memory: { model: "claude-opus-5-5" } } } }, { ifMatch: '"e3"' }]]);
-    unmountView();
-    const connection = createConnectionStore();
-    connection.report("fail");
-    const off = await mountView(<WolvesSection />, { hash: "#/settings", api, connection });
-    assert.equal(btn(off.host, /Memory model/).disabled, true);
-    assert.match(text(off.host), /Offline: settings can only be changed/);
-  });
-
-  it("says the section is read-only when the hub refuses a non-owner", async () => {
-    const api = {
-      models: { list: async () => catalog },
-      wolves: {
-        list: async () => {
-          throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
-        },
-      },
-    };
-    const m = await mountView(<WolvesSection />, { hash: "#/settings", api });
-    assert.match(text(m.host), /Only the owner can change wolf settings/);
-  });
-});
-
 describe("settings prompts", () => {
   const prompts = [
     { id: "persona", group: "Wolf", label: "Persona", editable: true, text: "Be brief.", source: "default", etag: "h1" },
@@ -137,13 +44,13 @@ describe("settings prompts", () => {
         return { ...prompts[0], text: "Be very brief.", source: "override", etag: "h3" };
       }),
     });
-    await click(btn(m.host, /Persona/));
-    assert.equal(m.host.querySelectorAll("textarea").length, 0, "prompt opens read-only");
-    await click(btn(m.host, /^Edit$/));
-    assert.equal(m.host.querySelectorAll("textarea").length, 1, "Edit shows the editor");
-    const area = m.host.querySelector("textarea") as HTMLTextAreaElement;
+    await click(btn(document.body, /Persona/));
+    assert.equal(document.body.querySelectorAll("textarea").length, 0, "prompt opens read-only");
+    await click(btn(document.body, /^Edit$/));
+    assert.equal(document.body.querySelectorAll("textarea").length, 1, "Edit shows the editor");
+    const area = document.body.querySelector("textarea") as HTMLTextAreaElement;
     await type(area, "Be very brief.");
-    await click(btn(m.host, /Save Persona/));
+    await click(btn(document.body, /Save Persona/));
     assert.deepEqual(calls, [[{ path: { name: "alpha", id: "persona" }, body: { text: "Be very brief." } }, { ifMatch: "h1" }]]);
   });
 
@@ -162,11 +69,11 @@ describe("settings prompts", () => {
         throw new V1ClientError("conflict", "etag", undefined, undefined, 409);
       }),
     });
-    await click(btn(m.host, /Persona/));
-    await click(btn(m.host, /^Edit$/));
-    await type(m.host.querySelector("textarea") as HTMLTextAreaElement, "x");
-    await click(btn(m.host, /Save Persona/));
-    assert.match(text(m.host), /Couldn.t save. Reopen the prompt/);
+    await click(btn(document.body, /Persona/));
+    await click(btn(document.body, /^Edit$/));
+    await type(document.body.querySelector("textarea") as HTMLTextAreaElement, "x");
+    await click(btn(document.body, /Save Persona/));
+    assert.match(text(document.body), /Couldn.t save. Reopen the prompt/);
   });
 });
 

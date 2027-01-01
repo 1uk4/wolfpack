@@ -8,6 +8,11 @@ var params = new URL(self.location.href).searchParams;
 var MAX_ENTRIES = Number(params.get("maxEntries")) || 100;
 var MAX_AGE_MS = (Number(params.get("maxAgeDays")) || 30) * 86400000;
 var STAMP = "x-sw-cached-at";
+// The same names as in src/shared/push/push-shown.ts.
+var PUSH_CACHE = "wolfpack-push";
+var SHOWN = "/__push/shown";
+var SHOWN_LOCK = "wolfpack.push.shown";
+var MAX_SHOWN = 50;
 
 function stamped(res) {
   var headers = new Headers(res.headers);
@@ -32,7 +37,7 @@ function trim(cache) {
 }
 
 function store(req, res) {
-  if (!res || !res.ok || res.type !== "basic") return Promise.resolve();
+  if (!res || !res.ok || res.type !== "basic" || res.headers.get("cache-control") === "no-store") return Promise.resolve();
   return caches.open(CACHE).then(function (cache) {
     return stamped(res)
       .then(function (copy) {
@@ -132,7 +137,7 @@ self.addEventListener("activate", function (event) {
         return Promise.all(
           names
             .filter(function (n) {
-              return n !== CACHE;
+              return n !== CACHE && n !== PUSH_CACHE;
             })
             .map(function (n) {
               return caches.delete(n);
@@ -150,4 +155,105 @@ self.addEventListener("fetch", function (event) {
   var how = rules.routeRequest({ method: req.method, url: req.url, mode: req.mode }, self.location.origin);
   if (how === "bypass") return;
   event.respondWith(how === "cache-first" ? cacheFirst(req) : how === "page-fallback" ? pageFallback(req) : networkFirst(req, req.mode === "navigate"));
+});
+
+// Every push must show a notification: Safari revokes the permission after silent ones.
+function readPush(data) {
+  var p = null;
+  try {
+    p = data.json();
+  } catch (e) {
+    p = null;
+  }
+  var ok = p && typeof p.title === "string" && typeof p.body === "string" && typeof p.tag === "string";
+  return ok ? p : { title: "Wolfpack", body: "A wolf is waiting for an answer", tag: "" };
+}
+
+// Pushes arrive side by side and the page edits the record too: one read and write at a time.
+var recording = Promise.resolve();
+
+function remember(note) {
+  var run = function () {
+    var locks = self.navigator && self.navigator.locks;
+    return locks
+      ? locks.request(SHOWN_LOCK, function () {
+          return record(note);
+        })
+      : record(note);
+  };
+  recording = recording.then(run, run);
+  return recording;
+}
+
+function record(note) {
+  return caches.open(PUSH_CACHE).then(function (cache) {
+    return cache
+      .match(SHOWN)
+      .then(function (hit) {
+        return hit ? hit.json() : [];
+      })
+      .then(function (list) {
+        var next = list.filter(function (s) {
+          return s.tag !== note.tag;
+        });
+        next.push({ tag: note.tag, body: note.body });
+        return cache.put(SHOWN, new Response(JSON.stringify(next.slice(-MAX_SHOWN))));
+      });
+  });
+}
+
+// iOS ignores `tag`, so an older notification of the same item is closed by hand.
+function closeOlder(tag) {
+  if (!tag) return Promise.resolve();
+  return self.registration
+    .getNotifications()
+    .then(function (list) {
+      list.forEach(function (n) {
+        var key = n.data && n.data.key;
+        if ((key === undefined || key === null ? n.tag : key) === tag) n.close();
+      });
+    })
+    .catch(function () {});
+}
+
+self.addEventListener("push", function (event) {
+  var note = readPush(event.data);
+  event.waitUntil(
+    closeOlder(note.tag)
+      .then(function () {
+        var options = { body: note.body, icon: "/icons/icon-192.png", data: { key: note.tag } };
+        if (note.tag) options.tag = note.tag;
+        return self.registration.showNotification(note.title, options);
+      })
+      .then(function () {
+        return note.tag ? remember(note).catch(function () {}) : undefined;
+      }),
+  );
+});
+
+self.addEventListener("notificationclick", function (event) {
+  var key = (event.notification.data && event.notification.data.key) || "";
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+      var win =
+        list.filter(function (c) {
+          return c.focused;
+        })[0] || list[0];
+      if (!win) return self.clients.openWindow(key ? "/#/?need=" + encodeURIComponent(key) : "/");
+      return win
+        .focus()
+        .catch(function () {})
+        .then(function () {
+          if (key) win.postMessage({ type: "wolfpack.open-need", key: key });
+        });
+    }),
+  );
+});
+
+// The worker holds no hub token: it renews the browser's subscription, and the app sends it to the hub at its next start.
+self.addEventListener("pushsubscriptionchange", function (event) {
+  var old = event.oldSubscription;
+  if (event.newSubscription || !old) return;
+  event.waitUntil(self.registration.pushManager.subscribe(old.options).catch(function () {}));
 });

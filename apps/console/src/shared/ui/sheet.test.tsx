@@ -49,7 +49,7 @@ function App({ onClose = () => {}, initial = true }: { onClose?: () => void; ini
 describe("Sheet", () => {
   it("renders nothing while closed and a labelled modal dialog with footer when open", () => {
     mount(<App initial={false} />);
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.ok(document.querySelector('[role="dialog"]') === null);
     act(() => (document.getElementById("opener") as HTMLElement).click());
     const dlg = document.querySelector('[role="dialog"]')!;
     assert.equal(dlg.getAttribute("aria-modal"), "true");
@@ -70,7 +70,7 @@ describe("Sheet", () => {
     assert.ok(document.querySelector('[role="dialog"]'));
     act(() => void document.dispatchEvent(Object.assign(new Ev("keydown", { bubbles: true }), { key: "Escape" })));
     assert.equal(closed, 1);
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.ok(document.querySelector('[role="dialog"]') === null);
     assert.deepEqual(focused, ["opener"]);
   });
   it("the Close button closes; a click on the scrim closes only when the press began there too", () => {
@@ -126,7 +126,7 @@ describe("Sheet", () => {
       ),
     );
     assert.equal(frame.querySelector('[role="dialog"]')?.getAttribute("data-layout"), "side");
-    assert.equal(frame.querySelector("[data-grabber]"), null);
+    assert.ok(frame.querySelector("[data-grabber]") === null);
   });
   it("a peeking bottom sheet is not modal and its scrim does not dismiss; the grabber toggles it (work-wolfpack-4Q6H3UB)", () => {
     let closed = 0;

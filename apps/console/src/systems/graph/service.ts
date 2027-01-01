@@ -77,7 +77,6 @@ export const queries = {
         kind: t.kind,
         status: t.status,
         closed: t.closed,
-        boundItem: t.boundItem,
         boundWorkItem: t.boundWorkItem,
         parentThreadId: t.parentThreadId,
         state: t.state,
@@ -113,7 +112,7 @@ export function readPresence(api: Api): Promise<PresenceSnapshot> {
   return api.activity.presence();
 }
 
-/** The curator's pending queue as the Home orbit wants it: the hub's `incoming` slice of the KB activity read. */
+/** The curator's pending queue as the waiting orbits want it: the hub's `incoming` slice of the KB activity read. */
 export async function readPending(api: Api): Promise<KbPendingItem[]> {
   const a = await api.kb.activity({ query: { limit: 1 } });
   return a.incoming.wolves.flatMap((w) => w.items.map((i) => ({ wolf: w.wolf, denTopicId: i.denTopicId, ...(i.domain ? { domain: i.domain } : {}) })));

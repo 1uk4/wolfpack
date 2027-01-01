@@ -15,12 +15,16 @@ async function rig(o: Parameters<typeof startLinkRig>[0] = {}) {
     await r.waitPresence("online");
     await r.workerd.supervisor.whenSettled();
   }
-  const console_ = r.store.redeem(r.store.mintPairingCode({ kind: "console" }).code, "c", "console");
+  // The owner's console: prompt and setting writes need the owner flag.
+  const console_ = r.store.redeem(r.store.mintPairingCode({ kind: "console", isOwner: true }).code, "c", "console");
   const hubUrl = r.hub.url;
   const get = (path: string, token = console_.token, init: RequestInit = {}) =>
     fetch(hubUrl + path, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers as object) } });
   return { r, token: console_.token, get, hubUrl };
 }
+/** A client on a console token without the owner flag. */
+const nonOwnerClient = (r: LinkRig) =>
+  createV1Client({ baseUrl: r.hub.url, token: r.store.redeem(r.store.mintPairingCode({ kind: "console" }).code, "n", "console").token });
 const openStreams = async (r: LinkRig, wolf = "alpha") =>
   ((await (await fetch(`${r.workerd.url}/v1/wolves/${wolf}/memory?openStreams`)).json()) as { openStreams: number }).openStreams;
 
@@ -46,6 +50,17 @@ describe("console relay through the hub", () => {
     expect((await get("/v1/threads?wolf=ghost")).status).toBe(404);
   });
 
+  it("a browser's Origin from the hub console does not reach the worker's local /v1", async () => {
+    const { get } = await rig();
+    const post = await get("/v1/threads", undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://hub.example" },
+      body: JSON.stringify({ kind: "feature", workItemId: "w1", firstPrompt: "hi", wolf: "alpha" }),
+    });
+    expect(post.status).toBe(201);
+    expect(((await post.json()) as any).origin).toBeNull();
+  });
+
   it("prompt PUT and DELETE cross the hub and the worker link with body and If-Match; a stale etag comes back as a conflict", async () => {
     const { r, token } = await rig();
     const c = createV1Client({ baseUrl: r.hub.url, token });
@@ -62,6 +77,9 @@ describe("console relay through the hub", () => {
     await expect(c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "x" } }, { ifMatch: "stale" })).rejects.toMatchObject({
       code: "conflict",
     });
+    await expect(
+      nonOwnerClient(r).wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "x" } }, { ifMatch: "e1" }),
+    ).rejects.toMatchObject({ code: "forbidden" });
   });
 
   it("wolf settings and the secret reveal cross the hub and the worker link", async () => {
@@ -72,6 +90,9 @@ describe("console relay through the hub", () => {
     expect(await c.wolves.revealSetting({ path: { name: "alpha" }, body: { source: "env", name: "WORK_TOKEN" } })).toEqual({
       name: "WORK_TOKEN",
       value: "revealed",
+    });
+    await expect(nonOwnerClient(r).wolves.revealSetting({ path: { name: "alpha" }, body: { source: "env", name: "WORK_TOKEN" } })).rejects.toMatchObject({
+      code: "forbidden",
     });
   });
 

@@ -1,20 +1,31 @@
-/** Recover: re-attach every child after a restart. */
+/** Recover: after a restart, re-attach the children that can still do something; the settled rest stay dormant. */
+import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
+import { closedOf } from "./child-summary.js";
+import { threadNeeds } from "./child-needed.js";
 import { type ChildCtx } from "./child-ctx.js";
-import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, submitWhenInstalled } from "./child-start.js";
+import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, secure, submitWhenInstalled } from "./child-start.js";
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
 import { mergeIfShipped } from "./isolation/child-merge.js";
-import { flush } from "./child-delivery.js";
+import { flush, watchParent } from "./child-delivery.js";
 import { delivered, hold, pendingOf, pump } from "./child-slots.js";
 
-/** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
+/** Re-attach the persisted children (call after the feature threads, before the engine resumes). */
 export async function recover(ctx: ChildCtx): Promise<void> {
   // The previous wolfd of this wolf is gone (one per wolf): whatever slots it left are stale.
   ctx.pool.dropOwn();
+  const needsThread = threadNeeds(ctx.port.den, ctx.records);
   for (const rec of [...ctx.records]) {
     try {
       const conv = await ctx.opts.getConversation(rec.conversationId);
       if (!conv) {
         ctx.port.onError(new Error(`subagent ${rec.id}: conversation ${rec.conversationId} is gone`));
+        continue;
+      }
+      if (!needsThread(rec)) {
+        secure(ctx, rec, conv);
+        markConversationThread(conv.id, rec.id);
+        ctx.set.dormant.set(rec.id, { conv, closed: "closed" in closedOf(ctx.env, rec) });
+        watchParent(ctx, rec.parentThreadId);
         continue;
       }
       // Writers that were active hold their working dir again (the guard is in memory).
@@ -68,5 +79,8 @@ export async function recover(ctx: ChildCtx): Promise<void> {
   void pump(ctx);
   // A ship that happened while wolfd was down (or before the child finished): merge what is ready.
   for (const rec of ctx.records) if (rec.state === "done") void mergeIfShipped(ctx, rec).catch((e) => ctx.port.onError(e));
-  for (const parentId of new Set(ctx.records.filter((r) => r.outbox.length > 0).map((r) => r.parentThreadId))) flush(ctx, parentId);
+  for (const parentId of new Set(ctx.records.filter((r) => r.outbox.length > 0).map((r) => r.parentThreadId))) {
+    watchParent(ctx, parentId); // (attaching a child registers it; here there may be none that attached)
+    flush(ctx, parentId);
+  }
 }

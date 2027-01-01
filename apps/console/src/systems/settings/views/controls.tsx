@@ -33,9 +33,9 @@ interface RowProps {
 export function SettingsRow({ label, hint, pending, error, dimmed, children }: RowProps): ReactNode {
   return (
     <div data-row={label} className={cn("min-h-[42px] border-t border-border px-3.5 py-2 first:border-t-0", dimmed && "opacity-50")}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-[360px]:flex-nowrap">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @xs:flex-nowrap">
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-foreground">{label}</div>
+          <div className="text-sm text-foreground [overflow-wrap:anywhere]">{label}</div>
           {hint ? <div className="text-xs text-muted-foreground">{hint}</div> : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">

@@ -44,6 +44,9 @@ export interface ThreadHost {
   /** A subagent's view of its own stored state, summary, ledger and token use. Unset: the thread's own summary stands. */
   child?: ThreadChild;
   /** A subagent's owner-origin submit and abort, run by the manager (ledger, queue, resume, hold). Unset: the thread runs them itself. */
+  /** The owner stopped this thread's turn / it got another one: its sub-agents' waiting results are held, then released. */
+  holdDeliveries?(id: string): void;
+  releaseDeliveries?(id: string): void;
   childOwner?: {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
     abort(id: string): Promise<void>;

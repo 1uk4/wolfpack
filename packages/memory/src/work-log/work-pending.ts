@@ -87,20 +87,58 @@ const sizeOf = (f: string): number => {
   }
 };
 
-// A <id>:<outcome> index per archive, built once per process and rebuilt when the files changed under us
-// (another process appended, or the file rotated): the key is the files' names and sizes.
-const indexes = new Map<string, { sig: string; keys: Set<string> }>();
+const CLOCK_SLACK_MS = 24 * 3_600_000;
+
+/** Later of mtime (a restore can set it old) and the last line's `at`; Infinity (never skipped) when unreadable. */
+function lastWritten(file: string): number {
+  try {
+    const { mtimeMs, size } = statSync(file);
+    const tail = Buffer.alloc(Math.min(size, 64 * 1024));
+    const fd = openSync(file, "r");
+    try {
+      readSync(fd, tail, 0, tail.length, size - tail.length);
+    } finally {
+      closeSync(fd);
+    }
+    for (const line of tail.toString("utf-8").split("\n").reverse()) {
+      try {
+        const at = Date.parse((JSON.parse(line) as ArchiveEntry).at);
+        if (Number.isFinite(at)) return Math.max(at, mtimeMs);
+      } catch {
+        continue;
+      }
+    }
+    return Infinity;
+  } catch {
+    return Infinity;
+  }
+}
+
+// Keys of the live file and rotated ones written since `from`: an id hashes `recordedAt`, so older files cannot hold it.
+const indexes = new Map<string, { sig: string; from: number; keys: Set<string> }>();
 const signature = (root: string): string =>
   archiveFiles(root)
     .map((f) => `${f}:${sizeOf(f)}`)
     .join("|");
-function keyIndex(root: string): Set<string> {
+function keyIndex(root: string, from: number): { from: number; keys: Set<string> } {
   const sig = signature(root);
   const hit = indexes.get(root);
-  if (hit && hit.sig === sig) return hit.keys;
-  const keys = new Set(readArchive(root).map((e) => `${e.id}\u0000${e.outcome}`));
-  indexes.set(root, { sig, keys });
-  return keys;
+  if (hit && hit.sig === sig && hit.from <= from) return hit;
+  const live = archivePath(root);
+  const files = archiveFiles(root).filter((f) => f === live || lastWritten(f) >= from);
+  const index = { sig, from, keys: new Set(readEntries(root, files).map((e) => `${e.id}\u0000${e.outcome}`)) };
+  indexes.set(root, index);
+  return index;
+}
+
+function earliestArchived(items: ArchiveItem[]): number {
+  let from = Infinity;
+  for (const { obs } of items) {
+    const recorded = Date.parse(obs.recordedAt ?? "");
+    if (!Number.isFinite(recorded)) return -Infinity;
+    from = Math.min(from, recorded - CLOCK_SLACK_MS);
+  }
+  return from;
 }
 
 /** A small cross-process lock for read-dedupe-append (sync: the section is a few milliseconds). */
@@ -145,7 +183,7 @@ export function appendArchive(root: string, items: ArchiveItem[], onError?: (msg
     mkdirSync(poolDir(root), { recursive: true });
     withArchiveLock(root, () => {
       const at = new Date().toISOString();
-      const keys = keyIndex(root);
+      const { from, keys } = keyIndex(root, earliestArchived(items));
       const lines: string[] = [];
       for (const { obs, id, outcome, target } of items) {
         const oid = id ?? observationHash(obs);
@@ -184,7 +222,7 @@ export function appendArchive(root: string, items: ArchiveItem[], onError?: (msg
         }
       }
       appendFileSync(file, prefix + lines.join(""));
-      indexes.set(root, { sig: signature(root), keys });
+      indexes.set(root, { sig: signature(root), from, keys });
     });
     return true;
   } catch (err) {
@@ -229,7 +267,11 @@ function readJsonl(file: string): Array<Record<string, unknown>> {
  * `discarded` entries) when it exists and the archive does not already hold the observation. Torn lines are skipped.
  */
 export function readArchive(root: string): ArchiveEntry[] {
-  const out = archiveFiles(root).flatMap((f) => readJsonl(f)) as unknown as ArchiveEntry[];
+  return readEntries(root, archiveFiles(root));
+}
+
+function readEntries(root: string, files: string[]): ArchiveEntry[] {
+  const out = files.flatMap((f) => readJsonl(f)) as unknown as ArchiveEntry[];
   const legacy = readJsonl(discardLogPath(root));
   if (legacy.length === 0) return out;
   const have = new Set(out.map((e) => `${e.id}\u0000${e.outcome}`));

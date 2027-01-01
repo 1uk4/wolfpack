@@ -16,11 +16,12 @@ adapter:
 standards:
   testing: packages/agents/standards/testing.md
   git: packages/agents/standards/git.md
-  verify-ui: packages/agents/standards/verify-ui.md
+  verify-ui: .pi/standards/verify-ui.md
   reading: packages/agents/standards/reading.md
   handoff: packages/agents/standards/handoff.md
   ui-review-frame: packages/agents/standards/ui-review-frame.md
   code-layout: packages/agents/standards/code-layout.md
+  comments: packages/agents/standards/comments.md
   routine-brief: packages/agents/standards/routine-brief.md
   flaky-tests: packages/agents/standards/flaky-tests.md
   needs: { git: [status, history] }

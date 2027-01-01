@@ -1,5 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { liveCmdIds, parseProc, parsePs, reapAfterBash, setWolfdIdentity, tagEnv, type TaggedProc } from "./proc-tag.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  killTagged,
+  liveCmdIds,
+  parseProc,
+  parsePs,
+  reapAfterBash,
+  reapCommands,
+  reapsSettled,
+  scanProc,
+  setWolfdIdentity,
+  shareListing,
+  tagEnv,
+  type TaggedProc,
+} from "./proc-tag.js";
 
 const row = (pid: number, ppid: number, rest: string) => `  ${pid} ${ppid} 100 01:02:03 97.5 00:01:30.00 ${rest}`;
 const parse = (rows: Array<[number, number, string, string]>) =>
@@ -141,5 +157,164 @@ describe("reapAfterBash", () => {
     const id = setWolfdIdentity();
     tagEnv(env, "t", "main");
     expect(env.WOLFPACK_WOLFD).toMatch(new RegExp(`^${id}:${process.pid}:\\S+$`));
+  });
+});
+
+const tagged = (pid: number, cmdId: string): TaggedProc => ({
+  pid,
+  ppid: 1,
+  pgid: pid,
+  owner: "t/main",
+  cmdId,
+  keep: false,
+  keepMark: "",
+  treeMark: "",
+  wolfd: "",
+  cpu: 0,
+  cpuTimeS: 0,
+  elapsedS: 1,
+  command: "x",
+});
+const safeDeps = { later: () => {}, protectedPids: () => [], ownPgid: () => -1 };
+
+describe("shared listing", () => {
+  it("answers callers that ask together with one listing, and a caller that asks while it runs with a fresh one", async () => {
+    const reads: Array<{ hints: readonly string[] | undefined; done: (p: TaggedProc[]) => void }> = [];
+    const list = shareListing((hints) => new Promise((done) => reads.push({ hints, done })));
+    const a = list(["a"]);
+    const b = list(["b"]);
+    await new Promise((r) => setImmediate(r));
+    expect(reads.map((r) => r.hints)).toEqual([["a", "b"]]);
+    const late = list(["c"]); // its command ended after the running listing started
+    const unhinted = list();
+    await new Promise((r) => setImmediate(r));
+    expect(reads).toHaveLength(1);
+    reads[0]!.done([tagged(1, "a")]);
+    expect([await a, await b]).toEqual([[tagged(1, "a")], [tagged(1, "a")]]);
+    await new Promise((r) => setImmediate(r));
+    expect(reads.map((r) => r.hints)).toEqual([["a", "b"], undefined]); // a caller without hints needs the whole listing
+    reads[1]!.done([tagged(2, "c")]);
+    expect([await late, await unhinted]).toEqual([[tagged(2, "c")], [tagged(2, "c")]]);
+  });
+
+  it("goes on after a failed listing", async () => {
+    let n = 0;
+    const list = shareListing(async () => {
+      if (n++ === 0) throw new Error("ps failed");
+      return [];
+    });
+    await expect(list()).rejects.toThrow("ps failed");
+    await expect(list()).resolves.toEqual([]);
+  });
+});
+
+describe("killTagged", () => {
+  it("does not report a process whose signal failed", () => {
+    const later: Array<() => void> = [];
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid) => {
+      if (pid !== 7) throw Object.assign(new Error("kill"), { code: pid === 5 ? "ESRCH" : "EPERM" });
+      return true;
+    });
+    try {
+      const deps = { ...safeDeps, list: () => [tagged(5, "a"), tagged(6, "a"), tagged(7, "a")], later: (_ms: number, fn: () => void) => later.push(fn) };
+      expect(killTagged(() => true, deps)).toEqual([7]);
+    } finally {
+      kill.mockRestore();
+    }
+  });
+});
+
+describe("reapCommands", () => {
+  it("does not signal a pid that another process took between the listing and the signal", async () => {
+    const signalled: number[] = [];
+    await reapCommands(["old"], {
+      ...safeDeps,
+      look: async () => [tagged(5, "old"), tagged(6, "old")],
+      list: () => [tagged(5, "someone-else"), tagged(6, "old")],
+      signal: (pid) => signalled.push(pid),
+    });
+    expect(signalled).toEqual([6]);
+  });
+
+  it("does not take the blocking listing when nothing is left over", async () => {
+    let blocking = 0;
+    await reapCommands(["c"], { ...safeDeps, look: async () => [], list: () => (blocking++, []) });
+    expect(blocking).toBe(0);
+  });
+});
+
+describe("reapAfterBash while its listing runs", () => {
+  it("keeps the command ids live until its leftovers are reaped, so a turn end leaves them to it", async () => {
+    const env: Record<string, string | undefined> = {};
+    let during = false;
+    const tool = reapAfterBash(
+      { execute: async () => tagEnv(env, "t", "main") },
+      {
+        ...safeDeps,
+        list: () => [],
+        look: async () => {
+          during = liveCmdIds().has(env.WOLFPACK_CMD!);
+          return [];
+        },
+      },
+    );
+    await tool.execute();
+    expect(during).toBe(true);
+    expect(liveCmdIds().has(env.WOLFPACK_CMD!)).toBe(false);
+  });
+});
+
+describe("reapsSettled", () => {
+  it("settles only after a finished bash call's reap has signalled", async () => {
+    const env: Record<string, string | undefined> = {};
+    const order: string[] = [];
+    let answer!: () => void;
+    const tool = reapAfterBash(
+      { execute: async () => tagEnv(env, "t", "main") },
+      {
+        ...safeDeps,
+        look: () => new Promise((done) => (answer = () => done([tagged(7, env.WOLFPACK_CMD!)]))),
+        list: () => [tagged(7, env.WOLFPACK_CMD!)],
+        signal: () => order.push("signal"),
+      },
+    );
+    const call = tool.execute();
+    await new Promise((r) => setImmediate(r));
+    const settled = reapsSettled().then(() => order.push("settled"));
+    await new Promise((r) => setImmediate(r));
+    expect(order).toEqual([]);
+    answer();
+    await Promise.all([call, settled]);
+    expect(order).toEqual(["signal", "settled"]);
+  });
+});
+
+describe("scanProc", () => {
+  it("reads every tagged process of a /proc tree, yielding to the event loop, and gives up after its time limit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "proc-"));
+    try {
+      writeFileSync(join(root, "uptime"), "20.0 1.0");
+      for (let pid = 100; pid < 300; pid++) {
+        mkdirSync(join(root, String(pid)));
+        const environ = pid === 299 ? "WOLFPACK_CMD=old\0WOLFPACK_WOLFD=ab:1:gone\0" : "PATH=/bin\0";
+        writeFileSync(join(root, String(pid), "environ"), environ);
+        writeFileSync(join(root, String(pid), "stat"), `${pid} (x) S 1 ${pid} 1 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 100 0 0`);
+        writeFileSync(join(root, String(pid), "cmdline"), "node\0");
+      }
+      let turns = 0;
+      let done = false;
+      const spin = () => {
+        turns++;
+        if (!done) setImmediate(spin);
+      };
+      setImmediate(spin);
+      const procs = await scanProc(root);
+      done = true;
+      expect(procs.map((p) => [p.pid, p.wolfd])).toEqual([[299, "ab:1:gone"]]);
+      expect(turns).toBeGreaterThan(2);
+      await expect(scanProc(root, -1)).rejects.toThrow("timed out");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -63,7 +63,7 @@ export type UsageRow = {
 };
 export type UsageStats = {
   by: string;
-  groups: ({ key: string } & Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">)[];
+  groups: ({ key: string; title?: string | null } & Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">)[];
   total: Omit<UsageRow, "day" | "machine" | "wolf" | "workspace" | "step" | "item" | "model">;
 };
 /** since/until are UTC days, both inclusive. */

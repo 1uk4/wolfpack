@@ -76,11 +76,26 @@ export function messageFromEntry(entry: Entry, now: () => Date = () => new Date(
   return { id: `entry-${entry.id}`, role, text, at: at.toISOString() };
 }
 
+/** The newest user or assistant timestamp in `entries`, or `since` when that is later. ISO strings from toISOString, so they compare as text. */
+export function newestActivity(entries: readonly Entry[], since?: string): string | undefined {
+  let newest = since;
+  for (const e of entries) {
+    const at = entryTime(e);
+    if (at && (!newest || at > newest)) newest = at;
+  }
+  return newest;
+}
+
+function entryTime(e: Entry): string | undefined {
+  const t = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+  return (e.kind === USER_ENTRY_KIND || e.kind === "pi.assistant") && typeof t === "number" ? new Date(t).toISOString() : undefined;
+}
+
 const TOOL_CAP = 4096;
 const ARG_STRING_CAP = 1024;
 
 /** Cut at `n` UTF-16 units without splitting a surrogate pair. */
-function sliceSafe(s: string, n: number): string {
+export function sliceSafe(s: string, n: number): string {
   if (s.length <= n) return s;
   let end = n;
   const c = s.charCodeAt(end - 1);

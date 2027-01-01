@@ -1,5 +1,6 @@
 // Projection: the SDK thread model (ThreadView) to the messages and parts the transcript draws. Pure.
 import type { ThreadMessage } from "@wolfpack/protocol";
+import { parseToolOutcome, parseWolfMessage } from "./thread-message";
 import { activityLabel, type LiveTurn, type ThreadView, type ToolCall } from "./index";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage, type ViewPart } from "./view-types";
 
@@ -61,10 +62,12 @@ function projectOne(m: ThreadMessage): ViewMessage {
   if (m.compaction) return { id: m.id, role: m.role, parts: [{ type: THREAD_COMPACTION_PART, id: `${m.id}-c`, data: m.compaction }] };
   if (m.role === "user") {
     const parts: ViewPart[] = [];
-    const text = userText(m.text);
+    // Another wolf's or a service's text is shown as written: a line of it that looks like an attachment is not one.
+    const outside = parseWolfMessage(m.text) !== undefined || parseToolOutcome(m.text) !== undefined;
+    const text = outside ? m.text : userText(m.text);
     if (text !== "") parts.push({ type: "text", id: `${m.id}-t0`, text });
     // No metadata to draw a thumbnail from: a neutral note instead of the raw path.
-    if (!m.attachments?.length && hasAttachedLine(m.text)) parts.push({ type: "text", id: `${m.id}-t1`, text: "(image attached)" });
+    if (!outside && !m.attachments?.length && hasAttachedLine(m.text)) parts.push({ type: "text", id: `${m.id}-t1`, text: "(image attached)" });
     if (m.attachments?.length) parts.push({ type: ATTACHMENTS_PART, id: `${m.id}-a`, data: m.attachments });
     return { id: m.id, role: "user", parts };
   }
@@ -101,9 +104,18 @@ function projectLive(l: LiveTurn): ViewMessage {
   return { id, role: "assistant", parts };
 }
 
+/** Record messages never change in place (a revision is a new object): one projection per object, so its row can skip rendering. */
+const projected = new WeakMap<ThreadMessage, ViewMessage>();
+
+function projectCached(m: ThreadMessage): ViewMessage {
+  let out = projected.get(m);
+  if (!out) projected.set(m, (out = projectOne(m)));
+  return out;
+}
+
 /** The transcript of a thread: history in order, then the live turn. A message with no parts is left out (the live turn never is). */
 export function projectMessages(view: Pick<ThreadView, "messages" | "live">): ViewMessage[] {
-  const out = view.messages.map(projectOne).filter((m) => m.parts.length > 0);
+  const out = view.messages.map(projectCached).filter((m) => m.parts.length > 0);
   if (view.live) out.push(projectLive(view.live));
   return out;
 }

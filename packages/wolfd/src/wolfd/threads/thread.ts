@@ -42,11 +42,12 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
-import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
+import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
+import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -59,14 +60,15 @@ import {
   type SaveCardPageBody,
   type SubmitCardBody,
 } from "@wolfpack/protocol";
-import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
-import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
+import { forgetContext, freezeForSubagent } from "@wolfpack/engine/notices/context-notice.js";
+import { CardTracker, holdingBack, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./queue/held-queue.js";
 import type { HeldOrigin } from "./queue/held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
+import { RunChat } from "../loops/run-chat.js";
 import { memory } from "../adapters/memory.js";
 import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
@@ -74,32 +76,11 @@ const { runInTurnContext } = memory();
 
 import { assertChatOn, type ThreadHost, type WolfEventDraft } from "./thread-host.js";
 export type { ThreadHost, WolfEventDraft };
-/**
- * Default silence (ms) before a running turn counts as stalled. Deliberately above the bridge's own 90 s idle timeout:
- * the bridge kills a silent round (including a long non-streamed fallback) at 90 s and pi-durable retries it, so this
- * watchdog only needs to fire when the bridge itself is wedged. The retry's events (model-error record, new
- * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
- */
-const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** A tool call in flight this long (ms) is reported to the console and the log; then again at most this often per call. */
-const LONG_TOOL_MS = 5 * 60_000;
-/** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
-export const STALL_ERROR_PREFIX = "Turn stalled";
-
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
-
-export interface SubmitOpts {
-  origin: SubmitOrigin;
-  internal?: boolean;
-  resubmit?: boolean;
-  viaManager?: boolean;
-  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
-  typed?: readonly string[];
-}
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -107,6 +88,8 @@ export class ThreadRuntime {
   private readonly compaction: ThreadCompaction;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
+  /** Newest turn start or end; after a restart, the newest message of the stored history. */
+  private lastActiveAt?: string;
   private messages: ThreadMessage[] = [];
   private readonly cutFlag = new OwnerCutFlag();
   ownerInterrupting = (): boolean => this.cutFlag.on;
@@ -117,7 +100,8 @@ export class ThreadRuntime {
   private longToolReported = new Map<string, number>();
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
-  private stallTimer?: ReturnType<typeof setTimeout>;
+  private readonly watchdog: StallWatchdog;
+  private readonly stops = new OwnerStops();
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted (see AnswerState); shared with the card side. */
@@ -147,13 +131,43 @@ export class ThreadRuntime {
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
-    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
+    this.replay = new ThreadReplay({
+      threadId: summary.id,
+      running: () => this.running,
+      detail: (page) => this.detail(page),
+      closed: () => !!this.summary.closed && !this.ownerRepliedAt,
+    });
+    this.runChat = new RunChat(
+      this,
+      host,
+      () => this.ownerQueue.retire(),
+      (message) => this.emit({ type: "error", message }),
+    );
     this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
+    this.watchdog = new StallWatchdog({
+      threadId: summary.id,
+      host,
+      running: () => this.running,
+      lastActivity: () => this.lastActivity,
+      toolsInFlight: () => this.toolsInFlight,
+      toolStarts: () => this.toolStarts,
+      longToolReported: () => this.longToolReported,
+      queuedNote: () => this.ownerQueue.note(),
+      compacting: () => this.compaction.active,
+      stops: this.stops,
+      resume:
+        summary.kind === "home" || summary.kind === "feature"
+          ? (text, unless) => this.submit(text, "reject", [], { origin: "system", internal: true, unless })
+          : undefined,
+      holdQueued: () => this.ownerQueue.hold(),
+      emit: (d) => this.emit(d),
+      abort: () => this.abort(),
+    });
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
       den: host.den,
       threadId: summary.id,
-      pendingCards: () => this.cards.pending().length,
+      pendingCards: () => holdingBack(this.cards.pending()).length,
       deliver: (h) =>
         this.deliver(h.text, h.whenBusy, h.refs, {
           origin: h.origin,
@@ -170,13 +184,15 @@ export class ThreadRuntime {
       isChild: () => this.isChild,
       running: () => this.running,
       submit: (text, refs, opts) => this.submit(text, "followUp", refs, opts),
-      resubmitCardAnswers: (ready) => this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }),
+      resubmitCardAnswers: (ready) =>
+        this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }, !!this.ownerRepliedAt),
       reopenCards: (ready) => {
+        if (this.runOver && !this.ownerRepliedAt) return;
         this.cards.reraise(ready);
         this.cardOps.syncCards();
         this.notify();
       },
-      sayUnread: (state, kept, texts, files) => this.sayUnread(state, kept, texts, files),
+      sayUnread: (state, kept, texts, files, dropped) => this.sayUnread(state, kept, texts, files, dropped),
       emit: (d) => this.emit(d),
     });
     this.cardOps = new ThreadCardOps({
@@ -186,7 +202,7 @@ export class ThreadRuntime {
       answer: this.answer,
       running: () => this.running,
       turnStarts: () => this.turnStarts,
-      submitTurn: (req) => this.submitTurn(req),
+      submitTurn: (req) => this.submitTurn(req, !!this.ownerRepliedAt),
       trackQueued: (r, item) => this.ownerQueue.track(r, item),
       waitFor: (pred, label) => this.waitFor(pred, label),
       emit: (d) => this.emit(d),
@@ -196,8 +212,8 @@ export class ThreadRuntime {
       refreshAncestorStatus: () => this.refreshAncestorStatus(),
     });
     this.settings = summary.settings ? resolveThreadSettings(summary.settings) : { ...DEFAULT_THREAD_SETTINGS };
-    // A subagent child is short-lived: its prompt sections are not frozen and it gets no context notices.
-    if (summary.kind === "subagent" && host.den) excludeFromFreeze(host.den, conv.id);
+    // A subagent child gets no context notices: its prompt sections just stay as it first showed them.
+    if (summary.kind === "subagent" && host.den) freezeForSubagent(host.den, conv.id);
   }
 
   /**
@@ -245,25 +261,56 @@ export class ThreadRuntime {
     this.host.applyTier?.(this.conv, tier)?.catch((e) => this.host.onError(e));
   }
 
+  ownerRepliedAt?: string;
+  private readonly runChat: RunChat;
+
+  /** A loop run that is over, its sub-agents included, is history: only the owner's reply to the run's own thread starts a turn there. */
+  get runOver(): boolean {
+    return (this.summary.kind === "loop" && !!this.summary.closed) || !!this.host.child?.ofFinishedLoop();
+  }
+
+  /** The loop run just ended: keep what waits on disk unsent and settle its cards. */
+  retireRun(): void {
+    this.held.close();
+    if (this.summary.kind === "loop")
+      void this.runChat
+        .drop()
+        .then(() => this.runChat.sayNotSent())
+        .catch((e) => this.host.onError(e));
+    this.cardOps.supersedePending(true);
+    for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
+  }
+
+  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed. */
+  private dropCardsIfOver(): void {
+    for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
+    if (this.runOver && !this.ownerRepliedAt) this.cards.dismissUnclaimed(true);
+  }
+
   /** Attach the single watcher and start pumping. */
   async attach(): Promise<void> {
     const w = await this.conv.watch();
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
-    this.compaction.setAuto(w.snapshot.compactions.length > 0);
+    this.compaction.setAuto(w.snapshot.compactions);
+    this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
-    this.held.load();
+    if (!this.runOver) {
+      this.ownerQueue.load(); // before the pump: it settles them
+      this.held.load();
+    } else if (this.ownerRepliedAt) this.ownerQueue.load();
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
     if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card is pending
+    this.ownerQueue.maybeResubmit(); // withdrawn before a restart and not sent again yet
   }
 
   async close(): Promise<void> {
     this.held.close(); // held messages stay on disk (replayed when the thread loads again)
-    this.disarmWatchdog();
+    this.watchdog.disarm();
     this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
@@ -283,13 +330,15 @@ export class ThreadRuntime {
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
+    if (opts.fromOwner) this.stops.record(this.running?.turnId);
+    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
 
   /** A steer or follow-up the engine accepted but has not started yet: another run follows the one that is ending. */
   get hasQueuedInput(): boolean {
-    return this.ownerQueue.queuedCount > 0;
+    return this.ownerQueue.queuedCount > 0 || (this.summary.kind === "loop" && (this.runChat.arriving > 0 || this.ownerQueue.pending()));
   }
 
   /** Messages the engine accepted at the submit entry and no turn has taken yet (a count only). */
@@ -313,9 +362,24 @@ export class ThreadRuntime {
     return this.messages.length;
   }
 
+  /** Whether one user message both starts with `start` and ends with `end` (a quote of a marker does not count). */
+  hasUserMessage(start: string, end: string): boolean {
+    return this.messages.some((m) => m.role === "user" && m.text.startsWith(start) && m.text.trimEnd().endsWith(end));
+  }
+
+  hasSaid(start: string, end: string): boolean {
+    const is = (text: string) => text.startsWith(start) && text.trimEnd().endsWith(end);
+    return this.hasUserMessage(start, end) || this.held.holds(is) || this.ownerQueue.holds(is);
+  }
+
   /** Whether a user message contains `needle` (a steer's delivery id: the parent already took it). */
   hasUserText(needle: string): boolean {
     return this.messages.some((m) => m.role === "user" && m.text.includes(needle));
+  }
+
+  /** Whether the thread has this input: read, held behind a card, or queued in the engine. */
+  hasInput(needle: string): boolean {
+    return this.hasUserText(needle) || this.held.holds(needle) || this.ownerQueue.holds(needle);
   }
 
   /** The text of the newest assistant message (a subagent's final answer once its turn ended), or "". */
@@ -353,6 +417,7 @@ export class ThreadRuntime {
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
       this.lastActivity = Date.now();
     for (const ev of batch) {
+      this.compaction.event(ev);
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
         this.toolStarts.set(String((ev as { toolCallId?: unknown }).toolCallId), { name: String((ev as { toolName?: unknown }).toolName), at: Date.now() });
@@ -389,7 +454,8 @@ export class ThreadRuntime {
       }
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
-        this.compaction.setAuto(ev.compactions.length > 0);
+        this.ownerQueue.seed(ev.inbox);
+        this.compaction.setAuto(ev.compactions);
       } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
@@ -404,6 +470,7 @@ export class ThreadRuntime {
         if (stored && stored.role === "user") this.emit({ type: "message", message: { ...stored } });
         // A dismissal (a skip, or a plain submit superseding cards) changes thread status: wake waiters.
         const closed = this.cards.apply(entry);
+        this.dropCardsIfOver();
         this.cardOps.syncCards(closed);
         const changedIds = this.cards.takeChanged();
         for (const id of changedIds) this.cardOps.announceHeld(id);
@@ -425,13 +492,14 @@ export class ThreadRuntime {
   }
 
   /** Tell the owner what became of messages an ended sub-agent never read. */
-  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false): void {
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false, dropped: readonly string[] = []): void {
     const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
     const said = JSON.stringify(texts.join("\n\n"));
+    const lost = dropped.length ? ` Not kept, as you did not write it: ${JSON.stringify(dropped.join("\n\n"))}` : "";
     this.emit({
       type: "error",
       message: kept
-        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}`
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}${lost}`
         : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
     });
   }
@@ -440,68 +508,6 @@ export class ThreadRuntime {
   withdraw(messageId: string): Promise<void> {
     return this.ownerQueue.withdraw(messageId);
   }
-
-  // --- stall watchdog ---
-  private stallMs(): number {
-    return this.host.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
-  }
-
-  private armWatchdog(delay = this.stallMs()): void {
-    clearTimeout(this.stallTimer);
-    if (this.stallMs() <= 0 || this.host.closing()) return;
-    this.stallTimer = setTimeout(() => this.checkStall(), Math.max(delay, 1));
-    this.stallTimer.unref?.();
-  }
-
-  private disarmWatchdog(): void {
-    clearTimeout(this.stallTimer);
-    this.stallTimer = undefined;
-  }
-
-  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. Re-sent at most every LONG_TOOL_MS per call, whatever stallMs is. */
-  private reportLongTools(): void {
-    const now = Date.now();
-    for (const [callId, t] of this.toolStarts) {
-      if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
-      const last = this.longToolReported.get(callId);
-      if (last !== undefined && now - last < LONG_TOOL_MS) continue;
-      this.longToolReported.set(callId, now);
-      const seconds = Math.round((now - t.at) / 1000);
-      if (last === undefined) {
-        console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`);
-      }
-      try {
-        this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } });
-      } catch {
-        /* observer only */
-      }
-    }
-  }
-
-  private checkStall(): void {
-    const turn = this.running;
-    if (!turn || this.host.closing()) return;
-    const limit = this.stallMs();
-    // A tool task running (a long bash command) is not silence from the model: check again later.
-    if (this.toolsInFlight.size > 0) {
-      this.reportLongTools();
-      return this.armWatchdog(limit);
-    }
-    const idle = Date.now() - this.lastActivity;
-    if (idle < limit) return this.armWatchdog(limit - idle);
-    const follow = this.ownerQueue.pending();
-    this.emit({
-      type: "error",
-      turnId: turn.turnId,
-      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? (this.isChild ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends." : " Queued messages and card answers will follow.") : ""}`,
-    });
-    void this.abort()
-      .catch((e) => this.host.onError(e))
-      .finally(() => {
-        if (this.running?.turnId === turn.turnId) this.armWatchdog(limit);
-      });
-  }
-  // --- end stall watchdog ---
 
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
@@ -536,7 +542,9 @@ export class ThreadRuntime {
   private resetMessages(entries: EngineSnapshot["entries"]): void {
     this.messages = messagesFromEntries(entries);
     this.seenEntries = new Set(entries.map((e) => e.id));
+    this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
     this.cards.reset(entries);
+    this.dropCardsIfOver();
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
     else this.cardOps.seedAnnounced();
@@ -602,20 +610,22 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.lastActiveAt = startedAt;
       this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
       this.longToolReported.clear();
       this.toolArgs.clear();
-      this.armWatchdog();
+      this.watchdog.arm();
     }
     const actor: Actor = draft.type === "turn-start" ? OPERATOR : draft.type === "error" ? SYSTEM : { id: this.host.name, kind: "wolf" };
     const full = stampEvent(draft, { threadId: this.summary.id, id: this.replay.nextId(), actor });
     this.replay.push(full);
     if (draft.type === "turn-end") {
       this.running = null;
-      this.disarmWatchdog();
+      this.lastActiveAt = new Date().toISOString();
+      this.watchdog.disarm();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
       this.longToolReported.clear();
@@ -689,7 +699,7 @@ export class ThreadRuntime {
       status: this.status(),
       ...this.turnStartedField(),
       ...this.boundItemField(),
-      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }),
+      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings), ...(this.lastActiveAt ? { lastActiveAt: this.lastActiveAt } : {}) }),
     };
   }
 
@@ -705,19 +715,20 @@ export class ThreadRuntime {
   /** What thread_review reads, without copying the transcript: the last non-empty assistant text and the labels of this thread's own pending cards (oldest first). */
   reviewView(): { lastReply?: string; openAsks: string[] } {
     const last = [...this.messages].reverse().find((m) => m.role === "assistant" && !m.compaction && m.text.trim());
-    const openAsks = this.cards.pending().map((p) => p.card.fields.map((f) => f.label).join(" / "));
+    const unanswered = this.cards.pending().filter((p) => !p.heldAnswer && !p.heldSkip); // held for a sibling: no longer asked
+    const openAsks = unanswered.map((p) => p.card.fields.map((f) => f.label).join(" / "));
     return { ...(last ? { lastReply: last.text } : {}), openAsks };
   }
 
   /** `opts.limit` absent = the whole transcript; see `pageRange` for the paging rules. Only the page is copied/serialised. */
-  detail(opts: { limit?: number; before?: string } = {}): ThreadDetail {
+  detail(opts: { limit?: number; before?: string; since?: string; strip?: boolean } = {}): ThreadDetail {
     const den = this.host.den;
     const attachmentsOf = (m: ThreadMessage) => {
       const list = den && m.role === "user" ? attachmentsInText(den, this.summary.id, m.text) : [];
       return list.length ? { attachments: list } : {};
     };
     const ownCards = this.cards.pending();
-    const pendingCards = [...ownCards, ...this.descendantCards()]
+    const pendingCards = [...this.cards.pendingAll(), ...this.descendantCards()]
       .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
@@ -737,7 +748,7 @@ export class ThreadRuntime {
       ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
       ...attachmentsOf(m),
     }));
-    const paged = opts.limit !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
+    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
     return {
       ...this.threadSummary(),
       messages,
@@ -752,11 +763,12 @@ export class ThreadRuntime {
    * conv.submit inside the thread's turn context (thread id, and the subagent's name for a child) so Work API writes made by
    * tools of this turn carry x-wolfpack-thread-id / x-wolfpack-subagent. Reaches tools that run in this process's async chain.
    */
-  private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
+  private submitTurn(req: Parameters<EngineConversation["submit"]>[0], fromOwner: boolean): ReturnType<EngineConversation["submit"]> {
     // The one choke point for every model turn of this thread (owner, wakeup, hand-off, resubmit, card answer, subagent, feature child):
     // chat off for the provider means an error event naming the use and a use_off refusal, never a turn.
     assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     const s = this.summary;
+    if (this.runOver && !(fromOwner && s.kind === "loop")) this.refuseAsFinished();
     const f = this.host.focus.get(s.id);
     return runInTurnContext(
       {
@@ -764,27 +776,38 @@ export class ThreadRuntime {
         ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}),
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
-      () => this.conv.submit(req),
+      async () => {
+        let stops = this.stops.inTurn;
+        const r = await this.runChat.send(() => ((stops = this.stops.inTurn), this.conv.submit(req)));
+        if (stops === this.stops.inTurn) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
+        return r;
+      },
     );
+  }
+
+  private refuseAsFinished(): never {
+    throw new HttpError("thread_closed", this.summary.closedReason ?? "this loop run is over");
   }
 
   /**
    * Where a message comes from, decided by the caller (never by tool names or text): "owner" is the operator typing or
-   * speaking (console, Telegram, voice: all enter through the messages route); "agent" is another thread or subagent
+   * speaking (console, voice: all enter through the messages route); "agent" is another thread or subagent
    * (reports, thread_message, results); "system" is wolfd itself (notices, hand-off prompts). Only "owner" supersedes an
    * open card. Anything else waits behind it (see `held`).
    */
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
+    const mayReply = fromOwner && this.summary.kind === "loop" && (!!this.ownerRepliedAt || !opts.resubmit);
+    if (this.runOver && !mayReply) this.refuseAsFinished();
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[delivery [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined|handoff-row) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
-    if (!fromOwner && !opts.resubmit && this.cards.pending().some((p) => !survivesMessage(p.card))) {
+    if (!fromOwner && !opts.resubmit && holdingBack(this.cards.pending()).length > 0) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
       const id = this.held.add({
         text,
@@ -797,7 +820,12 @@ export class ThreadRuntime {
       });
       return { messageId: id, disposition: "held" };
     }
-    return this.deliver(text, whenBusy, refs, opts);
+    return fromOwner ? this.runChat.arrive(() => this.deliver(text, whenBusy, refs, opts)) : this.deliver(text, whenBusy, refs, opts);
+  }
+
+  /** Was a message with this requestId already taken? Ask before submit, which supersedes the open cards. */
+  hasRequest(requestId: string): Promise<boolean> {
+    return this.conv.hasRequest(requestId);
   }
 
   private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
@@ -815,7 +843,7 @@ export class ThreadRuntime {
     // Only what the owner typed invokes a skill. Its block goes right before the text, so the notes and notices below stay
     // in front; everything else is escaped, so only that block is ever hidden (skill-block.ts).
     const typed = opts.typed ?? (fromOwner ? [text] : []);
-    text = (this.host.den ? invokedSkills(this.host.den, typed) : "") + escapeSkillHeaders(text);
+    text = (this.host.den ? invokedSkills(this.host.den, typed, this.runChat.preface()) : "") + escapeSkillHeaders(text);
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
@@ -825,7 +853,7 @@ export class ThreadRuntime {
     // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
     // pending, the run's first message superseded them, and carries no notice.)
     // A superseded questionnaire (paged ask) always says how far it got, even mid-turn: the owner's partial answers travel with the message.
-    const open = this.cards.pending().filter((p) => !survivesMessage(p.card)); // a hand-off confirmation is not superseded
+    const open = holdingBack(this.cards.pending()); // a hand-off confirmation is not superseded
     const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
     if (this.running) {
       notice = undefined;
@@ -850,21 +878,27 @@ export class ThreadRuntime {
         throw e;
       }
     }
+    if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
-      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }));
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) =>
+        this.submitTurn({ input, whenBusy, ...cut, ...(opts.requestId ? { requestId: opts.requestId } : {}) }, fromOwner),
+      );
     } catch (e) {
       if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
+    if (fromOwner && this.summary.kind === "loop" && !(await this.runChat.keepLate(r, typed, (id) => this.ownerQueue.takeBack(id))))
+      return { messageId: r.messageId, disposition: r.disposition };
     if (!opts.internal) this.ownerQueue.track(r, { text: textOnly, typed, refs, origin: opts.origin });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) recordSubmissionQuietly(this.host.den, this.summary.id, r.messageId, refs);
-    if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
+    if (r.disposition === "started" && !opts.ackOnAccept) await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
+    this.runChat.sayNotSent(); // once the turn is under way: the stream drops what was said before it
     return { messageId: r.messageId, disposition: r.disposition };
   }
 
@@ -928,8 +962,8 @@ export class ThreadRuntime {
     return this.cardOps.answerCard(callId, rawAnswers, tool);
   }
 
-  raiseClassifierCard(callId: string, card: Card): void {
-    this.cardOps.raiseClassifierCard(callId, card);
+  raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void {
+    this.cardOps.raiseClassifierCard(callId, card, raisedAt);
   }
 
   isClassifierCard(callId: string): boolean {
@@ -938,6 +972,10 @@ export class ThreadRuntime {
 
   closeClassifierCard(callId: string, closed: "answered" | "skipped"): void {
     this.cardOps.closeClassifierCard(callId, closed);
+  }
+
+  dismissCard(callId: string): SubmitAck {
+    return this.cardOps.dismissCard(callId);
   }
 
   skipCard(callId: string): Promise<SubmitAck> {

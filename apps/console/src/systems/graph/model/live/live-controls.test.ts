@@ -42,7 +42,6 @@ describe("live settings sanitizer", () => {
       intensity: 5,
       motion: "on",
       memory: true,
-      home: true,
       topics: false,
       subPull: 1,
     });
@@ -56,11 +55,9 @@ describe("live settings sanitizer", () => {
     assert.equal(sanitizeLiveSettings({ motion: "bogus" as never }).motion, "on");
     assert.equal(liveSettingsOf({ live: { motion: "off" } }).motion, "off");
   });
-  it("home defaults to on; only an explicit false hides the home node", () => {
-    assert.equal(sanitizeLiveSettings(undefined).home, true);
-    assert.equal(sanitizeLiveSettings({ home: false }).home, false);
-    assert.equal(sanitizeLiveSettings({ home: "no" as never }).home, true);
-    assert.equal(liveSettingsOf({ live: { home: false } }).home, false);
+  it("loads settings saved with the old `home` switch and drops it", () => {
+    const l = liveSettingsOf({ live: { home: false, subPull: 0.7 } as never });
+    assert.deepEqual([l.subPull, "home" in l], [0.7, false]);
   });
   it("memory defaults to on; only an explicit false turns it off", () => {
     assert.equal(sanitizeLiveSettings(undefined).memory, true);

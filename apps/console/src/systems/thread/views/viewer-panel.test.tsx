@@ -205,4 +205,221 @@ describe("viewer-panel", () => {
     });
     assert.match(q(h, "viewer-object-missing")?.textContent ?? "", /isn't in this thread any more/);
   });
+
+  describe("full screen", () => {
+    const toggle = (h: HTMLElement) => q(h, "viewer-full");
+    const panel = (h: HTMLElement) => q(h, "viewer-panel")!;
+    const escape = (target: EventTarget) =>
+      act(async () => {
+        target.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" }) as never);
+      });
+    const readFrame = async () => new Blob(["<h1>hi</h1>"], { type: "text/html" });
+    async function frame(mode: "visible" | "hidden" = "visible") {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      const render = (m: "visible" | "hidden") =>
+        act(async () => {
+          root!.render(
+            <React.Activity mode={m}>
+              <ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={readFrame} />
+            </React.Activity>,
+          );
+        });
+      vs.openView("w", "w/t", { kind: "frame", id: "a.html", wolf: "w", rev: 1 });
+      await render(mode);
+      return { host, render };
+    }
+
+    it("covers the window and returns at the previous width, keeping the same iframe under the same parent", async () => {
+      const { writeViewerWidth } = await import("../model/viewer-width.ts");
+      writeViewerWidth(localStorage as never, 600);
+      const { host } = await frame();
+      const iframe = q(host, "frame-iframe")!;
+      const parent = iframe.parentElement;
+      assert.equal(panel(host).style.width, "600px");
+      assert.equal(toggle(host)!.getAttribute("aria-label"), "Full screen");
+      await click(toggle(host));
+      assert.equal(toggle(host)!.getAttribute("aria-label"), "Back to two panes");
+      assert.equal(panel(host).getAttribute("data-full"), "true");
+      assert.ok(!panel(host).style.width, "no fixed width in full screen");
+      assert.equal(q(host, "viewer-placeholder")!.style.width, "600px", "the chat column does not reflow");
+      assert.equal(q(host, "viewer-resize"), null);
+      assert.equal(q(host, "frame-iframe") === iframe, true, "same iframe element");
+      assert.equal(iframe.parentElement === parent, true, "iframe not moved");
+      await click(toggle(host));
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      assert.equal(panel(host).style.width, "600px");
+      assert.equal(q(host, "viewer-placeholder"), null);
+      assert.equal(q(host, "frame-iframe") === iframe, true);
+    });
+
+    it("Escape leaves full screen and keeps the panel, after anything opened on top of it", async () => {
+      const { pushEscLayer } = await import("../../../shared/ui/dismiss.ts");
+      const { host } = await frame();
+      await click(toggle(host));
+      let onTop = 0;
+      const pop = pushEscLayer(() => void onTop++);
+      await escape(document);
+      pop();
+      assert.equal(onTop, 1);
+      assert.equal(panel(host).getAttribute("data-full"), "true");
+      await escape(document);
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      await escape(window);
+      assert.equal(q(host, "viewer-panel"), null, "the next Escape closes the panel as before");
+    });
+
+    it("ends when the panel is closed or the thread is left", async () => {
+      const { host, render } = await frame();
+      await click(toggle(host));
+      await click(q(host, "viewer-close"));
+      await act(async () => {
+        vs.openView("w", "w/t", { kind: "work", id: "a" });
+      });
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      await click(toggle(host));
+      await render("hidden");
+      await render("visible");
+      assert.equal(panel(host).getAttribute("data-full"), null);
+    });
+
+    it("is not offered on a phone, where the panel already covers the screen", async () => {
+      const win = dom.window as unknown as { matchMedia: unknown };
+      const mq = win.matchMedia;
+      win.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      try {
+        const { host } = await frame();
+        assert.ok(panel(host));
+        assert.equal(toggle(host), null);
+      } finally {
+        win.matchMedia = mq;
+      }
+    });
+
+    it("stays off after the window shrinks to a phone and widens again", async () => {
+      const win = dom.window as unknown as { matchMedia: unknown };
+      const mq = win.matchMedia;
+      const media = { matches: true };
+      const subs = new Set<() => void>();
+      win.matchMedia = () => ({
+        get matches() {
+          return media.matches;
+        },
+        addEventListener: (_: string, f: () => void) => subs.add(f),
+        removeEventListener: (_: string, f: () => void) => subs.delete(f),
+      });
+      const resize = (wide: boolean) =>
+        act(async () => {
+          media.matches = wide;
+          for (const f of subs) f();
+        });
+      try {
+        const { host } = await frame();
+        await click(toggle(host));
+        await resize(false);
+        await resize(true);
+        assert.equal(panel(host).getAttribute("data-full"), null);
+      } finally {
+        win.matchMedia = mq;
+      }
+    });
+
+    /** A panel between an app header and a sidebar, as the console nests it; `outside` is what the panel covers. */
+    async function inApp() {
+      const app = document.createElement("div");
+      app.innerHTML = "<nav></nav><main><header></header><aside inert></aside><div></div></main>";
+      document.body.appendChild(app);
+      const main = app.querySelector("main")!;
+      const mount = main.querySelector("div")!;
+      root = createRoot(mount);
+      const render = (mode: "visible" | "hidden", threadId = "w/t") =>
+        act(async () => {
+          root!.render(
+            <React.Activity mode={mode}>
+              <ViewerPanel wolf="w" threadId={threadId} readers={readers} readFrame={readFrame} />
+            </React.Activity>,
+          );
+        });
+      vs.openView("w", "w/t", { kind: "frame", id: "a.html", wolf: "w", rev: 1 });
+      await render("visible");
+      const inert = () => ["nav", "header", "aside:not([data-testid])"].map((sel) => app.querySelector(sel)!.hasAttribute("inert"));
+      return { app, main, mount, render, inert };
+    }
+
+    it("makes everything outside the panel unreachable and restores exactly that", async () => {
+      const { app, main, mount, render, inert } = await inApp();
+      let focused = 0;
+      const enter = async () => {
+        (toggle(mount) as HTMLElement).focus = () => void focused++;
+        await click(toggle(mount));
+      };
+      const outer = document.createElement("div");
+      document.body.appendChild(outer);
+      await enter();
+      assert.deepEqual(inert(), [true, true, true]);
+      assert.ok(panel(mount).closest("[inert]") === null);
+      assert.equal(outer.hasAttribute("inert"), false, "body-level siblings of the app are left alone");
+      assert.equal(focused, 1);
+      const late = main.appendChild(document.createElement("div"));
+      const portal = document.body.appendChild(document.createElement("div"));
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+      assert.equal(late.hasAttribute("inert"), true, "content that appears underneath is covered too");
+      assert.equal(portal.hasAttribute("inert"), false, "a portal opened from the panel stays usable");
+      await click(toggle(mount));
+      assert.deepEqual(inert(), [false, false, true], "what was already inert stays so");
+      assert.equal(late.hasAttribute("inert"), false, "late content is restored");
+      assert.equal(focused, 2);
+      await enter();
+      await escape(document);
+      assert.deepEqual(inert(), [false, false, true]);
+      assert.ok(focused >= 4, "Escape puts focus back on the toggle");
+      await enter();
+      await click(q(mount, "viewer-close"));
+      assert.deepEqual(inert(), [false, false, true], "closing restores");
+      await act(async () => {
+        vs.openView("w", "w/t", { kind: "frame", id: "a.html", wolf: "w", rev: 1 });
+      });
+      await enter();
+      await render("hidden");
+      assert.deepEqual(inert(), [false, false, true], "leaving the page restores");
+      await render("visible");
+      await enter();
+      await render("visible", "w/other");
+      assert.deepEqual(inert(), [false, false, true], "changing thread restores");
+      await render("visible");
+      await enter();
+      act(() => root!.unmount());
+      root = null;
+      assert.deepEqual(inert(), [false, false, true], "unmount restores");
+      assert.ok(app && main);
+    });
+
+    it("keeps the find shortcut from opening a find bar underneath", async () => {
+      const { useThreadFind } = await import("./use-thread-find.ts");
+      const Probe = () => <p data-testid="find">{String(useThreadFind([], () => {}).open)}</p>;
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      vs.openView("w", "w/t", { kind: "work", id: "a" });
+      await act(async () => {
+        root!.render(
+          <>
+            <Probe />
+            <ViewerPanel wolf="w" threadId="w/t" readers={readers} />
+          </>,
+        );
+      });
+      const find = () =>
+        act(async () => {
+          document.dispatchEvent(Object.assign(new dom.window.Event("keydown", { cancelable: true }), { key: "f", metaKey: true }) as never);
+        });
+      await click(toggle(host));
+      await find();
+      assert.equal(q(host, "find")!.textContent, "false");
+      await click(toggle(host));
+      await find();
+      assert.equal(q(host, "find")!.textContent, "true");
+    });
+  });
 });

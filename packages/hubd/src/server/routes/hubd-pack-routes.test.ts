@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PackFile } from "@wolfpack/protocol";
+import WebSocket from "ws";
+import { LINK_PROTOCOL_VERSION, type PackFile } from "@wolfpack/protocol";
 import { createHubServer as createRawHubServer, type HubServer } from "../../server.js";
 import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
 import { appendWorkLedger, createWork, loadWorkState } from "@wolfpack/kb-store/client";
@@ -13,6 +14,7 @@ import { hubRoots, tokensFile } from "../../ports/layout.js";
 import { writePack } from "../../ports/pack-file.js";
 import { loadOrCreateSigningKey } from "../../adapters/signing-key.js";
 import { exportHub, importHub } from "../../services/export/export.js";
+import { installScript } from "../pages/install-script.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -37,7 +39,7 @@ const basePack = (): PackFile => ({
 const BROWSER = { Authorization: "Bearer test-browser-token" };
 /** The seeded tokens plus one browser-kind token (seedTokens has none). */
 function seedAllTokens(dir: string): void {
-  seedTokens(dir, ["h-acme"]);
+  seedTokens(dir, ["h-acme", "acme"]);
   const file = tokensFile(dir);
   const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
   store.tokens.push({
@@ -73,6 +75,23 @@ async function start(seed: PackFile | null = basePack(), existingDir?: string) {
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>;
 
+describe("install script route", () => {
+  it("serves the installer with the hub's own release channel as the default", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-channel-"));
+    tmp.push(dir);
+    writeFileSync(join(dir, "channel.json"), '{"channel":"main"}');
+    const saved = process.env.WOLFPACK_SUBSCRIPTION_FILE;
+    process.env.WOLFPACK_SUBSCRIPTION_FILE = join(dir, "channel.json");
+    try {
+      const { call } = await start();
+      expect(await (await call("GET", "/v1/install")).text()).toBe(installScript("main"));
+    } finally {
+      if (saved === undefined) delete process.env.WOLFPACK_SUBSCRIPTION_FILE;
+      else process.env.WOLFPACK_SUBSCRIPTION_FILE = saved;
+    }
+  });
+});
+
 describe("pack key uses", () => {
   it("stores one provider's ticks pack-wide, merges later changes, reads them back and refuses a use the provider lacks", async () => {
     const { call } = await start();
@@ -88,6 +107,30 @@ describe("pack key uses", () => {
 });
 
 describe("pack routes", () => {
+  it("never answers 304 to a read that carries live link state: a link that came up reaches a client holding the old ETag", async () => {
+    const { call, hub } = await start();
+    const first = await call("GET", "/v1/machines");
+    expect((await json(first)).machines[0].link).toBe("offline");
+    const tag = first.headers.get("etag")!;
+    const ws = new WebSocket(`${hub.url.replace("http", "ws")}/v1/link`, { headers: workerHeaders("acme") });
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "acme", laptop: false, wolves: [], kbRevisions: {} }));
+    try {
+      await expect
+        .poll(async () => {
+          const again = await call("GET", "/v1/machines", undefined, { "If-None-Match": tag });
+          return again.status === 200 ? (await json(again)).machines[0].link : again.status;
+        })
+        .toBe("online");
+      for (const path of ["/v1/machines", "/v1/machines/acme", "/v1/wolves/alpha"]) {
+        const r = await call("GET", path, undefined, { "If-None-Match": tag });
+        expect([path, r.status, r.headers.get("cache-control"), r.headers.get("etag")]).toEqual([path, 200, "no-store", expect.any(String)]);
+      }
+    } finally {
+      ws.close();
+    }
+  });
+
   it("GET returns the pack with an ETag; If-None-Match answers 304", async () => {
     const { call } = await start();
     const r = await call("GET", "/v1/pack");

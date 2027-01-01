@@ -116,6 +116,19 @@ describe("skill changes reach the next turn", () => {
     expect(released).toHaveLength(n);
   });
 
+  it("switching a skill to typed only, and nothing else, takes it out of the next turn's prompt", async () => {
+    const hub = await fakeHub();
+    const { w } = await boot(hub);
+    ownSkill(w, "switched later");
+    await w.submit("one");
+    expect(await prompt(w)).toContain("switched later");
+
+    const file = join(w.wolf.config.den, "skills", "mine", "SKILL.md");
+    writeFileSync(file, md("switched later").replace("---\n", "---\ndisable-model-invocation: true\n"));
+    await w.submit("two");
+    expect(await prompt(w)).not.toContain("switched later");
+  });
+
   it("with workspace instructions: a feature thread gets the change too", async () => {
     const hub = await fakeHub();
     hub.state.instructions = "hub rules";
@@ -177,7 +190,9 @@ describe("skill changes reach the next turn", () => {
       return hub.state.failed > 0;
     });
     hub.state.fail = false;
-    await w.submit("two");
-    expect(await prompt(w)).toContain("shipped by the pack");
+    await until(async () => {
+      await w.submit("two");
+      return (await prompt(w)).includes("shipped by the pack");
+    });
   });
 });

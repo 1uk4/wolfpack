@@ -1,4 +1,4 @@
-/** Seam: src/systems/thread/views (Transcript, SentAttachments): image attachments in a DOM against a fake session and a fake upload. */
+/** Seam: src/systems/thread/views (Transcript, SentAttachments): image attachments and row redraws in a DOM against a fake session and a fake upload. */
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
@@ -196,5 +196,53 @@ describe("SentAttachments lazy bytes", () => {
       t.r.unmount();
       await tick();
     });
+  });
+});
+
+describe("Transcript rows", () => {
+  const reply = (id: string, text: string) => ({
+    id,
+    role: "assistant" as const,
+    parts: [
+      { type: "text", id: `${id}-t0`, text },
+      { type: "tool-bash", toolCallId: `c-${id}`, input: {}, state: "input-available" },
+    ],
+  });
+  it("draws only the changed message while a reply streams, and every message again for a new tool renderer", async () => {
+    const drawn: string[] = [];
+    const renderer = (mark: string) => (m: { id: string }) => {
+      drawn.push(m.id);
+      return (
+        <span key="tool">
+          {mark}:{m.id};
+        </span>
+      );
+    };
+    const old = reply("old", "settled");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host as unknown as Element);
+    const draw = async (live: string, renderTool: ReturnType<typeof renderer>) => {
+      await act(async () => {
+        root!.render(
+          <Transcript
+            messages={[old, reply("live-t", live)]}
+            hasMore={false}
+            loadingEarlier={false}
+            earlierCount={0}
+            loadEarlier={async () => 0}
+            renderTool={renderTool}
+          />,
+        );
+        await tick();
+      });
+    };
+    const first = renderer("one");
+    await draw("a", first);
+    drawn.length = 0;
+    await draw("ab", first);
+    assert.deepEqual([...new Set(drawn)], ["live-t"]);
+    await draw("ab", renderer("two"));
+    assert.ok(host.textContent!.includes("two:old;"), host.textContent!);
   });
 });

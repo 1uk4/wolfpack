@@ -1,16 +1,16 @@
 import { createGraphSimulation, factoryRests, isOverlayNode, type DepthAnchor, type SimOptions } from "./force-sim.ts";
 import type { Position } from "./geometry.ts";
-import { settleAroundHome } from "./home-repel.ts";
 import {
   BOOTSTRAP_GRAVITY,
   CLUSTER_PULL_STRENGTH,
   GROUP_PULL_STRENGTH,
-  HOME_CLEAR_RADIUS,
   INCREMENTAL_GRAVITY,
+  LINK_DISTANCE,
   RIM_SPACING,
   type LayoutEdge,
   type LayoutNode,
 } from "./layout-constants.ts";
+import { arrangePlanets } from "./planets.ts";
 import { seededRandom } from "./seeded-random.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
@@ -27,6 +27,7 @@ export interface IncrementalLayoutOptions {
   /** Visual domain groups, drawn together softly (see SimOptions.groupPull). */
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   groupPullStrength?: number;
+  planets?: SimOptions["planets"];
   /** Hierarchy-depth anchoring; `center` is the origin unless given. */
   depthAnchor?: DepthAnchor;
   /** Dependency springs within a Factory (see SimOptions.depSprings). */
@@ -69,6 +70,12 @@ function rimRadiusOf(anchors: ReadonlyMap<string, Position>, neighbours: Readonl
   return Math.min(radius, RIM_SPACING * Math.sqrt(count) + 100) + 4;
 }
 
+function rimSpot(rand: () => number, rim: number): Position {
+  const theta = rand() * FULL_TURN;
+  const dist = rim + rand() * 8;
+  return { x: ORIGIN.x + dist * Math.cos(theta), y: ORIGIN.y + dist * Math.sin(theta) };
+}
+
 /** Signed angular difference a - b, wrapped into (-π, π]. */
 function shortestArc(a: number, b: number): number {
   const wrapped = (a - b) % FULL_TURN;
@@ -77,10 +84,83 @@ function shortestArc(a: number, b: number): number {
   return wrapped;
 }
 
+function neighboursOf(edges: ReadonlyArray<LayoutEdge>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const link = (a: string, b: string) => {
+    const list = out.get(a);
+    if (list) list.push(b);
+    else out.set(a, [b]);
+  };
+  for (const e of edges) {
+    link(e.from, e.to);
+    link(e.to, e.from);
+  }
+  return out;
+}
+
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+/** How much farther out each further newcomer of the same node goes (times the square root of its turn). */
+const FAN_GROWTH = 6;
+
+/**
+ * Places the nodes `previous` lacks without simulating, each beside the node it hangs from (breadth first, siblings fanned out),
+ * unlinked ones on the rim. Null for a new linked group tied to nothing placed, which needs a real layout. Deterministic.
+ */
+export function seedNewcomers(
+  allNodes: ReadonlyArray<{ id: string }>,
+  allEdges: ReadonlyArray<LayoutEdge>,
+  previous: ReadonlyMap<string, Position>,
+  linkLengths?: ReadonlyMap<string, number>,
+): Map<string, Position> | null {
+  const nodes = allNodes.filter((n) => !isOverlayNode(n.id));
+  const neighbours = neighboursOf(allEdges.filter((e) => !isOverlayNode(e.from) && !isOverlayNode(e.to)));
+  for (const [id, list] of neighbours) neighbours.set(id, [...new Set(list)]);
+  const anchors = new Map<string, Position>();
+  for (const { id } of nodes) {
+    const saved = previous.get(id);
+    if (saved) anchors.set(id, saved);
+  }
+  const present = new Set(nodes.map((n) => n.id));
+  const placed = new Map(anchors);
+  const queue = [...anchors.keys()];
+  const turns = new Map<string, number>();
+  const anchoredAround = (id: string): Position[] => (neighbours.get(id) ?? []).flatMap((other) => anchors.get(other) ?? []);
+  const beside = (id: string, from: string): Position => {
+    const turn = turns.get(from) ?? 0;
+    turns.set(from, turn + 1);
+    const own = anchoredAround(id);
+    const several = own.length > 1;
+    const centre = several ? { x: meanOf(own, (p) => p.x), y: meanOf(own, (p) => p.y) } : placed.get(from)!;
+    const behind = anchoredAround(from);
+    const dx = behind.length > 0 ? centre.x - meanOf(behind, (p) => p.x) : 0;
+    const dy = behind.length > 0 ? centre.y - meanOf(behind, (p) => p.y) : 0;
+    const out = dx === 0 && dy === 0 ? seededRandom(from)() * FULL_TURN : Math.atan2(dy, dx);
+    const angle = out + turn * GOLDEN_ANGLE;
+    const length = several ? 0 : (linkLengths?.get(`${from}|${id}`) ?? linkLengths?.get(`${id}|${from}`) ?? LINK_DISTANCE);
+    const radius = length + FAN_GROWTH * Math.sqrt(turn + (several ? 1 : 0));
+    return { x: centre.x + radius * Math.cos(angle), y: centre.y + radius * Math.sin(angle) };
+  };
+  for (let head = 0; head < queue.length; head++) {
+    const from = queue[head]!;
+    for (const id of neighbours.get(from) ?? []) {
+      if (placed.has(id) || !present.has(id)) continue;
+      placed.set(id, beside(id, from));
+      queue.push(id);
+    }
+  }
+  const rim = anchors.size > 0 ? rimRadiusOf(anchors, neighbours, nodes.length) : 0;
+  for (const { id } of nodes) {
+    if (placed.has(id)) continue;
+    if (neighbours.get(id)?.some((other) => present.has(other))) return null;
+    placed.set(id, rimSpot(seededRandom(id), rim));
+  }
+  return placed;
+}
+
 /**
  * Lay out `nodes` around the positions already stored for them. Stored nodes begin at their saved spot and are tugged back toward it
  * a little on every tick. Newcomers start beside their neighbours, otherwise on the rim, otherwise scattered about. The run lasts a
- * fixed tick count and ends by moving things off the home icon. Seeds derive from node ids, so the result is deterministic.
+ * fixed tick count. Seeds derive from node ids, so the result is deterministic.
  */
 export function incrementalLayout(
   allNodes: ReadonlyArray<{ id: string }>,
@@ -99,16 +179,7 @@ export function incrementalLayout(
   });
   const hasCore = anchors.size > 0;
 
-  const neighbours = new Map<string, string[]>();
-  const link = (a: string, b: string) => {
-    const list = neighbours.get(a);
-    if (list) list.push(b);
-    else neighbours.set(a, [b]);
-  };
-  for (const e of edges) {
-    link(e.from, e.to);
-    link(e.to, e.from);
-  }
+  const neighbours = neighboursOf(edges);
   const rim = hasCore ? rimRadiusOf(anchors, neighbours, nodes.length) : 0;
 
   const factoryRest = factoryRests(nodes, edges);
@@ -138,10 +209,7 @@ export function incrementalLayout(
       x = meanOf(placed, (p) => p.x) + (rand() - 0.5) * 8;
       y = meanOf(placed, (p) => p.y) + (rand() - 0.5) * 8;
     } else if (hasCore) {
-      const theta = rand() * FULL_TURN;
-      const dist = rim + rand() * 8;
-      x = ORIGIN.x + dist * Math.cos(theta);
-      y = ORIGIN.y + dist * Math.sin(theta);
+      ({ x, y } = rimSpot(rand, rim));
     } else {
       x = 100 * (rand() - 0.5);
       y = 100 * (rand() - 0.5);
@@ -159,7 +227,7 @@ export function incrementalLayout(
   const levels = options.depthAnchor && { ...options.depthAnchor, center: options.depthAnchor.center ?? ORIGIN };
   const sim = createGraphSimulation(bodies, edges, {
     gravity: { ...ORIGIN, strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY) },
-    homeRepel: { ...ORIGIN, radius: HOME_CLEAR_RADIUS },
+    planets: options.planets,
     depSprings: options.depSprings,
     linkLengths: options.linkLengths,
     clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },
@@ -193,8 +261,7 @@ export function incrementalLayout(
       if (!(byDepth && depthMode === "vertical")) n.y = blend(home.y, cy);
     }
   }
-  // The pull-back may have dragged nodes onto home again, so finish with one smooth outward push.
-  settleAroundHome(bodies, ORIGIN, HOME_CLEAR_RADIUS);
+  if (options.planets && !hasCore) arrangePlanets(bodies, options.planets);
   const result = new Map<string, Position>();
   for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
   return result;

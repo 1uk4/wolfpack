@@ -47,11 +47,13 @@ type Systems = Parameters<typeof Shell>[0]["systems"];
 const systems = [
   {
     id: "thread",
+    links: {},
     nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }],
     routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }],
   },
   {
     id: "work",
+    links: {},
     nav: [{ label: "Work", icon: () => null, route: "work", group: "work" }],
     routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }],
   },
@@ -133,7 +135,7 @@ describe("the phone bar", () => {
       [...bar.querySelectorAll("a")].map((a) => a.textContent),
       ["Threads", "Work"],
     );
-    assert.equal(bar.querySelector("button[aria-label=More]"), null);
+    assert.ok(bar.querySelector("button[aria-label=More]") === null);
   });
 });
 
@@ -162,13 +164,13 @@ describe("needs-you notifications", () => {
       { hash: "#/", api: nApi, prefs },
     );
     await settle();
-    assert.equal(document.querySelector("[data-testid=sidebar]"), null);
+    assert.ok(document.querySelector("[data-testid=sidebar]") === null);
     state.items = [card];
     await act(async () => {
       m.hub.emit("needs-you", "needs-you.changed");
       await tick(400);
     });
-    assert.deepEqual(made, ["Needs you:luna"]);
+    assert.deepEqual(made, ["luna:Question: x"]);
     delete (globalThis as Record<string, unknown>).Notification;
     delete (document as unknown as Record<string, unknown>).visibilityState;
   });

@@ -1,7 +1,7 @@
 "use client";
 // TH-01.11: the right column of the thread page. It hosts the shared Activity / Memory / Knowledge panel, or the viewer when one is open.
 import { Eye, PanelRight } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { FolderGit2 } from "lucide-react";
 import { setWorkspacePanel, subscribeWorkspacePanel, workspacePanelOpenFor } from "../model/workspace-panel";
 import { PanelHost as SharedPanelHost, useLocalPanelState } from "../../../shared/panel-host";
@@ -100,12 +100,53 @@ const PanelHostInner: ThreadMount = ({ ctx }) => {
   return <ThreadPanel ctx={ctx} wolf={wolf} />;
 };
 
-/** Open state: desktop is open by default and remembered; a phone starts closed and opens the Sheet from the header button. */
-export function usePanelOpen(): [boolean, (open: boolean) => void] {
+/** Below this pane width (px) the panel is a sheet over the chat, not a docked column. */
+const PANEL_DOCK_MIN = 900;
+
+/** The panel in one pane. `narrow` is null until the pane is measured; `open` is the narrow pane's own, unremembered choice. */
+interface PanePanel {
+  narrow: boolean | null;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}
+const PanePanelContext = createContext<PanePanel | null>(null);
+export const PanePanelProvider = PanePanelContext.Provider;
+
+/** Measures the pane around the element given to the returned ref (the pane's width, not the viewport's), before the first paint. */
+export function usePanePanel(threadId: string): [PanePanel, (el: HTMLElement | null) => void] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [narrow, setNarrow] = useState<boolean | null>(null);
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const pane = el?.closest<HTMLElement>("[data-pane]") ?? el;
+    if (!pane) return;
+    // A hidden pane has no width: keep the last answer until it has one.
+    const apply = (width: number | undefined) => {
+      if (!width) return;
+      setNarrow(width < PANEL_DOCK_MIN);
+      if (width >= PANEL_DOCK_MIN) setOpenFor(null);
+    };
+    apply(pane.getBoundingClientRect?.().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((e) => apply(e[0]?.contentRect.width));
+    ro.observe(pane);
+    return () => ro.disconnect();
+  }, [el]);
+  const open = openFor === threadId;
+  // One object while nothing changes: a new context value makes React search the whole thread page, transcript included, for its readers.
+  const panel = useMemo(() => ({ narrow, open, setOpen: (next: boolean) => setOpenFor(next ? threadId : null) }), [narrow, open, threadId]);
+  return [panel, setEl];
+}
+
+/** Open state: a docked panel is open by default and remembered; in a narrow pane and on a phone it starts closed and opens from the header button. */
+export function usePanelOpen(own?: PanePanel): [boolean, (open: boolean) => void] {
   const wide = useIsWide();
+  const inherited = useContext(PanePanelContext);
+  const pane = own ?? inherited;
   const desktop = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
   const phone = useSyncExternalStore(subscribePhonePanelOpen, isPhonePanelOpen, () => false);
-  return wide ? [desktop, setPanelOpen] : [phone, setPhonePanelOpen];
+  if (!wide) return [phone, setPhonePanelOpen];
+  return pane?.narrow ? [pane.open, pane.setOpen] : [desktop, setPanelOpen];
 }
 
 /** The 44px header button that opens (or closes) the panel. */
@@ -125,9 +166,6 @@ export const PanelToggle: ThreadMount = ({ ctx }) => {
   );
 };
 
-/** Below this pane width (px) the panel is a sheet over the chat, not a docked column. */
-const PANEL_DOCK_MIN = 900;
-
 /** The shared Activity / Memory / Knowledge panel scoped to this thread: the tabs and the tab content, nothing above them. */
 function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): ReactNode {
   const rt = useContext(RuntimeContext)!;
@@ -135,33 +173,20 @@ function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): React
   const feature = ctx.snapshot.thread?.kind === "feature" ? ctx.id.split("/")[1] : undefined;
   const p = useLocalPanelState({ wolf, ...(feature ? { feature } : {}) });
   const [open, setOpen] = usePanelOpen();
-  const mark = useRef<HTMLSpanElement | null>(null);
-  const [narrow, setNarrow] = useState(false);
-  // The pane's own width, not the viewport's: a docked column in a narrow pane squeezes the chat to nothing.
-  useEffect(() => {
-    const el = mark.current?.closest<HTMLElement>("[data-pane]") ?? mark.current?.parentElement;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((e) => {
-      const w = e[0]?.contentRect.width;
-      if (typeof w === "number") setNarrow(w < PANEL_DOCK_MIN);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const pane = useContext(PanePanelContext);
+  // Nothing until the pane is measured: a docked column or a sheet drawn too early would flash and take focus.
+  if (pane && pane.narrow === null) return null;
   return (
-    <>
-      <span ref={mark} hidden />
-      <SharedPanelHost
-        title="Thread panel"
-        views={views}
-        open={open}
-        onClose={() => setOpen(false)}
-        {...p}
-        tab={p.tab ?? "activity"}
-        knowledgeLink
-        overlay={narrow}
-      />
-    </>
+    <SharedPanelHost
+      title="Thread panel"
+      views={views}
+      open={open}
+      onClose={() => setOpen(false)}
+      {...p}
+      tab={p.tab ?? "activity"}
+      knowledgeLink
+      overlay={pane?.narrow === true}
+    />
   );
 }
 

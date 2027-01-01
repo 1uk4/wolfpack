@@ -1,9 +1,13 @@
 import { HubError, requestForbidden } from "../errors.js";
+import { callerIsOwner } from "../gates.js";
+import { MESSAGE_TEXT_HIDDEN } from "../../services/messages/wolf-messages.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send, checkV1Body } from "../http.js";
+import { isToolAskId } from "../../services/connections/tool-asks.js";
+import { packBlocks } from "./connections.js";
 import { WORK_ID } from "@wolfpack/work";
 import { loadWorkState } from "@wolfpack/kb-store/client";
-import { CreateApprovalRequestBodySchema, DecideRequestsBodySchema } from "@wolfpack/protocol";
+import { CreateApprovalRequestBodySchema, DecideRequestsBodySchema, type ApprovalRequest, type ToolAsk, type ToolAskAction } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 
 export const APPROVALS_ROUTE_NAMES = [
@@ -15,6 +19,24 @@ export const APPROVALS_ROUTE_NAMES = [
   "hubRejectApproval",
 ] as const;
 type Name = (typeof APPROVALS_ROUTE_NAMES)[number];
+
+/** A device that is not the owner's sees a message or tool call listed, without its content (a worker token is checked by the route itself). */
+function shownTo<T extends ApprovalRequest>(ctx: Parameters<Handler>[0], identity: Parameters<Handler>[1]["identity"], r: T): T {
+  const full = !identity || identity.kind === "worker" || (!!identity.tokenId && callerIsOwner(ctx.tokens.list(), identity.tokenId));
+  // Only the owner gets a connection's name, so not a wolf's own token either.
+  if (full && !(identity?.kind === "worker" && r.kind === "tool_call")) return r;
+  if (r.kind === "message") return { ...r, text: MESSAGE_TEXT_HIDDEN };
+  if (r.kind !== "tool_call") return r;
+  const { connection: _c, ...unnamed } = r;
+  if (full) return unnamed as T;
+  const { reason: _r, ...request } = unnamed;
+  const { reason: _a, digest: _d, attempt: _t, action, ...ask } = r.ask as ToolAsk;
+  const { argsJson: _j, summary: _s, precondition: _p, ...shown } = action as ToolAskAction;
+  return { ...request, ask: { ...ask, action: { ...shown, argsHidden: true } } } as T;
+}
+
+/** Never for an approval, which must fail when the blocks are unknown. */
+const knownBlocks = (ctx: Parameters<Handler>[0]) => packBlocks(ctx).catch(() => undefined);
 
 const decideOne: Handler = async (ctx, { req, res, params, identity, m }) => {
   const { writeWork, announceRequestDecided, decideRequestOnce, readBody } = ctx;
@@ -32,6 +54,10 @@ const decideOne: Handler = async (ctx, { req, res, params, identity, m }) => {
   const actor = writeActor(req);
   const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
   const approve = m.name === "hubApproveApproval";
+  if (isToolAskId(params.rid!)) {
+    const blocks = approve ? await packBlocks(ctx) : await knownBlocks(ctx);
+    return send(res, 200, { request: ctx.connections.asks.decide(params.rid!, approve, by, reason, blocks) });
+  }
   const staged = approve ? await ctx.approvals.stageRequest(params.rid) : undefined;
   let done: Awaited<ReturnType<typeof decideRequestOnce>>;
   try {
@@ -75,17 +101,28 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
       if (identity?.kind === "worker") throw requestForbidden("a worker token can only file approval requests");
       const status = url.searchParams.get("status") ?? "pending";
       if (!["pending", "approved", "rejected"].includes(status)) throw new HubError("invalid_request", "status must be pending, approved or rejected");
-      return send(res, 200, { requests: approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }) });
+      // A client that does not ask predates message requests (no work item): its whole list would fail to parse.
+      const include = url.searchParams.get("include") ?? "";
+      const withMessages = ["message", "tool_call"].includes(include);
+      const workId = url.searchParams.get("workId") ?? undefined;
+      const found: ApprovalRequest[] = approvals.list({ status, workId }).filter((r) => withMessages || r.kind !== "message");
+      if (include === "tool_call" && workId === undefined) found.push(...ctx.connections.asks.requests(status, await knownBlocks(ctx)));
+      return send(res, 200, { requests: found.map((r) => shownTo(ctx, identity, r)) });
     },
     hubGetApproval: async (ctx, { res, params, identity }) => {
       const { registry, approvals } = ctx;
-      const r = approvals.get(params.rid);
-      if (
-        identity?.kind === "worker" &&
-        !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)
-      )
+      const hosted = (wolf: string) =>
+        (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === wolf && w.host === identity!.hostId);
+      const ownWolf = identity?.scope.kind === "wolf" ? identity.scope.wolf : undefined;
+      const toolAsk = isToolAskId(params.rid!);
+      if (toolAsk && identity?.kind === "worker" && (!ownWolf || !hosted(ownWolf) || ctx.connections.asks.wolfOf(params.rid!) !== ownWolf))
         throw requestForbidden("not your request");
-      return send(res, 200, { request: r });
+      const r = toolAsk ? ctx.connections.asks.get(params.rid!, await knownBlocks(ctx)) : approvals.get(params.rid);
+      // Of worker tokens, only the sender's own wolf token reads a message or a tool call: a machine or legacy host token does not.
+      const sender = r.kind === "message" ? r.from : r.kind === "tool_call" ? r.requestedBy.wolf : undefined;
+      const othersContent = sender !== undefined && ownWolf !== sender;
+      if (identity?.kind === "worker" && (othersContent || !hosted(r.requestedBy.wolf))) throw requestForbidden("not your request");
+      return send(res, 200, { request: shownTo(ctx, identity, r) });
     },
     hubDecideApprovals: async (ctx, { req, res, identity }) => {
       const { writeWork, announceRequestDecided, decideRequestOnce, readBody } = ctx;
@@ -99,9 +136,7 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
       // so the synchronous part of each write stays short and several graduations never run as one blocking batch.
       // Each id has its own try/catch so one failure never aborts the rest; the first occurrence of an id wins.
       const seen = new Set<string>();
-      const outcomes: Array<
-        { id: string; ok: true; request: Awaited<ReturnType<typeof decideRequestOnce>> } | { id: string; ok: false; error: { code: string; message: string } }
-      > = [];
+      const outcomes: Array<{ id: string; ok: true; request: ApprovalRequest } | { id: string; ok: false; error: { code: string; message: string } }> = [];
       for (const d of decisions) {
         if (seen.has(d.id)) {
           outcomes.push({ id: d.id, ok: false, error: { code: "invalid_request", message: "duplicate in batch" } });
@@ -110,6 +145,12 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
         seen.add(d.id);
         let staged: Awaited<ReturnType<typeof ctx.approvals.stageRequest>> | undefined;
         try {
+          if (isToolAskId(d.id)) {
+            if (d.action === "approve") throw new HubError("invalid_request", "a tool call is approved on its own, not in a batch");
+            const request = ctx.connections.asks.decide(d.id, false, by, d.reason, await knownBlocks(ctx));
+            outcomes.push({ id: d.id, ok: true, request });
+            continue;
+          }
           staged = d.action === "approve" ? await ctx.approvals.stageRequest(d.id) : undefined;
           const request = await writeWork(actor, () => decideRequestOnce(d.id, d.action, by, d.reason, staged));
           outcomes.push({ id: d.id, ok: true, request });
@@ -124,9 +165,9 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
         }
       }
       for (const o of outcomes) {
-        if (!o.ok) continue;
+        if (!o.ok || o.request.kind === "tool_call") continue; // the ask store announces its own changes
         try {
-          await announceRequestDecided(o.request);
+          await announceRequestDecided(o.request as Awaited<ReturnType<typeof decideRequestOnce>>);
         } catch (e) {
           console.warn(`[hubd] announce of decided request ${o.id} failed: ${e instanceof Error ? e.message : String(e)}`);
         }

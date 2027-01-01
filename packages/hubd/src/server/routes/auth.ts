@@ -1,5 +1,5 @@
 import { HubError, v1Error } from "../errors.js";
-import { INSTALL_SCRIPT } from "../pages/install-script.js";
+import { installScript } from "../pages/install-script.js";
 import { pairPageHtml } from "../pages/pair-page.js";
 import { scopeOfRecord } from "../../services/auth/auth.js";
 import { IssueTokenRequestSchema, MintPairingCodeRequestSchema, PairRequestSchema } from "@wolfpack/protocol";
@@ -43,14 +43,15 @@ const routes: Record<AuthRouteName, Handler> = {
     });
     return void res.end(html);
   },
-  hubInstall: async (_ctx, { res }) => {
+  hubInstall: async (ctx, { res }) => {
+    const script = installScript(ctx.health!.self().channel);
     res.writeHead(200, {
       "Content-Type": "text/x-shellscript; charset=utf-8",
-      "Content-Length": Buffer.byteLength(INSTALL_SCRIPT),
+      "Content-Length": Buffer.byteLength(script),
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     });
-    return void res.end(INSTALL_SCRIPT);
+    return void res.end(script);
   },
   hubPair: async (ctx, { req, res }) => {
     const addr = req.socket.remoteAddress ?? "?"; // the socket peer; X-Forwarded-For is deliberately NOT trusted

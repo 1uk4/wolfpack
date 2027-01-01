@@ -11,7 +11,7 @@ describe("graph focus link", () => {
     assert.equal(focusParam("#/graph?focus="), null);
   });
 
-  it("flies the camera to the node and rings it when it is on the map, and does nothing when it is not", () => {
+  it("flies the camera to the node and rings it when it is on the map, and only drops the old label when it is not", () => {
     const calls: unknown[] = [];
     const onMap = new Set(["sec:s1"]);
     const r = {
@@ -20,6 +20,9 @@ describe("graph focus link", () => {
         calls.push(["focus", ids, k, animate]);
         return true;
       },
+      setSelectedNode: (id: string | null) => {
+        calls.push(["label", id]);
+      },
       setOverlayHighlight: (h: unknown) => {
         calls.push(["ring", h]);
       },
@@ -27,11 +30,12 @@ describe("graph focus link", () => {
     assert.equal(focusNode(r, "sec:s1", true), true);
     assert.deepEqual(calls, [
       ["focus", ["sec:s1"], 3, true],
+      ["label", "sec:s1"],
       ["ring", { nodeId: "sec:s1" }],
     ]);
     calls.length = 0;
     assert.equal(focusNode(r, "ent:missing", true), false);
-    assert.deepEqual(calls, []);
+    assert.deepEqual(calls, [["label", null]]);
   });
   it("dropping the focus link keeps the panel tab and other query", () => {
     assert.equal(hashWithoutParam("#/kb?tab=memory&focus=wolf%3Aalpha", "focus"), "#/kb?tab=memory");

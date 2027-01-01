@@ -68,6 +68,22 @@ describe("test cache key", () => {
     expect(key()).not.toBe(before);
   });
 
+  it.each(["é.ts", 'a "b".ts'])("sees a second edit to %s, untracked and then already edited", (name) => {
+    const edit = (text: string) => {
+      writeFileSync(join(repo, name), text);
+      return key();
+    };
+    expect(edit("1")).not.toBe(edit("2"));
+    git("add", ".");
+    git("commit", "-q", "-m", "named");
+    expect(edit("3")).not.toBe(edit("4"));
+  });
+
+  it("gives no key when a listed file is there but cannot be read", () => {
+    symlinkSync("nowhere", join(repo, "dangling"));
+    expect(() => key()).toThrow("ENOENT");
+  });
+
   it("changes with the lockfile, and a related run does not depend on the order of its files", () => {
     const k = key({ args: ["related", "a.ts", "b.ts"] });
     expect(key({ args: ["related", "b.ts", "a.ts"] })).toBe(k);
@@ -95,6 +111,14 @@ describe("test cache key by content", () => {
     w("src/unrelated.ts", "export const u = 2;\n");
     w("brand-new.ts", "x\n");
     expect(key({ args })).toBe(k);
+  });
+
+  it("changes when pnpm-lock.yaml changes", () => {
+    w("pnpm-lock.yaml", "a: 1\n");
+    const info = cacheKeyInfo({ root: repo, configDir: cfg, ...base, args });
+    expect(info.conservative).toBeUndefined();
+    w("pnpm-lock.yaml", "a: 2\n");
+    expect(key({ args })).not.toBe(info.key);
   });
 
   it("marks a run uncacheable when a selected test carries the no-cache marker", () => {
@@ -137,6 +161,18 @@ describe("test cache key and built output", () => {
     expect(key()).toBe(k);
     writeFileSync(join(repo, "packages", "p", "dist", "index.js"), "export const v = 2;\n");
     expect(key()).not.toBe(k);
+  });
+});
+
+describe("test cache key and built output that cannot be read", () => {
+  it("gives no key for an imported package whose built file is there but unreadable", () => {
+    mkdirSync(join(repo, "apps", "q", "dist"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "dist/\n");
+    writeFileSync(join(repo, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n');
+    writeFileSync(join(repo, "apps", "q", "package.json"), '{ "name": "@a/q", "main": "dist/index.js" }\n');
+    writeFileSync(join(repo, "apps", "q", "dist", "index.js"), "1", { mode: 0o000 });
+    writeFileSync(join(repo, "a.test.ts"), 'import "@a/q";\n');
+    expect(() => key()).toThrow("EACCES");
   });
 });
 

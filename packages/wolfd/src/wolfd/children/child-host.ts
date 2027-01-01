@@ -62,6 +62,7 @@ export function wireChildren(deps: SubagentHostDeps): Children | undefined {
             ?.drop(id)
             .catch(() => undefined);
           deps.threads.delete(id);
+          deps.registry.childSet?.dormant.delete(id);
           // A resumed child opens a fresh set; one it shared with its parent (same root) is the parent's to close.
           deps.ws.releaseSet(id);
           await t?.close();

@@ -14,12 +14,14 @@ function setup(
   fs.mkdirSync(bundle);
   fs.writeFileSync(path.join(bundle, "workerd.mjs"), "");
   const calls: string[] = [];
+  const envs: (NodeJS.ProcessEnv | undefined)[] = [];
   const logs: string[] = [];
   const cfg = path.join(home, "state", "workerd");
   const deps: JoinDeps = {
     platform,
     home,
-    env: { PATH: "/usr/bin", WORKERD_CONFIG_DIR: cfg },
+    env: { PATH: "/usr/bin", WORKERD_CONFIG_DIR: cfg, XDG_RUNTIME_DIR: "/run/user/501" },
+    runUserRoot: path.join(home, "run-user"),
     uid: 501,
     user: "me",
     node: "/n/node",
@@ -28,7 +30,8 @@ function setup(
       if (String(url).endsWith("/v1/link") && opts.tokenRejected) return new Response("no", { status: 401 });
       return new Response("{}");
     }) as typeof fetch,
-    run: (cmd, args): RunResult => {
+    run: (cmd, args, env): RunResult => {
+      if (cmd === "systemctl") envs.push(env);
       const line = [cmd, ...args].join(" ");
       calls.push(line);
       if (opts.fail?.some((f) => line.includes(f))) return { status: 1, stdout: "", stderr: "boom" };
@@ -45,7 +48,7 @@ function setup(
     log: (m) => logs.push(m),
     defaultWorkerd: () => path.join(bundle, "workerd.mjs"),
   };
-  return { home, cfg, deps, calls, logs };
+  return { home, cfg, deps, calls, logs, envs };
 }
 
 const UNIT = ".config/systemd/user/wolfpack-workerd.service";
@@ -153,6 +156,60 @@ describe("wolfpack join", () => {
   it("fails when the service is not active after the start", async () => {
     const s = setup("linux", { fail: ["is-active"] });
     await expect(join({ hub: "https://hub.ts.net", code: "c" }, s.deps)).rejects.toThrow(/did not start[\s\S]*journalctl/);
+  });
+
+  it("reaches the user service from a shell without a session by pointing systemctl at the lingering runtime dir and bus", async () => {
+    const s = setup("linux");
+    delete s.deps.env.XDG_RUNTIME_DIR;
+    const dir = path.join(s.home, "run-user", "501");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "bus"), "");
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.envs.length).toBeGreaterThan(0);
+    for (const env of s.envs) expect([env?.XDG_RUNTIME_DIR, env?.DBUS_SESSION_BUS_ADDRESS]).toEqual([dir, `unix:path=${dir}/bus`]);
+  });
+
+  it("gives the commands to run, one per line, when there is no user runtime dir at all", async () => {
+    const s = setup("linux");
+    delete s.deps.env.XDG_RUNTIME_DIR;
+    const err = await join({ hub: "https://hub.ts.net", code: "c" }, s.deps).catch((e: Error) => e);
+    const at = `XDG_RUNTIME_DIR=${path.join(s.home, "run-user", "501")} systemctl --user`;
+    expect((err as Error).message.split("\n")).toEqual(
+      expect.arrayContaining(["sudo loginctl enable-linger me", `${at} daemon-reload`, `${at} enable --now wolfpack-workerd`]),
+    );
+    expect(s.calls.filter((c) => c.startsWith("systemctl"))).toEqual([]);
+  });
+
+  it("retries on the lingering runtime dir when the shell's own XDG_RUNTIME_DIR does not reach systemd", async () => {
+    const s = setup("linux");
+    s.deps.env.XDG_RUNTIME_DIR = "/stale";
+    const dir = path.join(s.home, "run-user", "501");
+    fs.mkdirSync(dir, { recursive: true });
+    const run = s.deps.run;
+    s.deps.run = (cmd, args, env) => (cmd === "systemctl" && env?.XDG_RUNTIME_DIR !== dir ? { status: 1, stdout: "", stderr: "no bus" } : run(cmd, args, env));
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.calls).toContain("systemctl --user is-active wolfpack-workerd.service");
+  });
+
+  it.each(["enable --now", "is-active"])("gives the exact commands when %s still fails", async (step) => {
+    const s = setup("linux", { fail: [step] });
+    const err = (await join({ hub: "https://hub.ts.net", code: "c" }, s.deps).catch((e: Error) => e)) as Error;
+    const at = `XDG_RUNTIME_DIR=${path.join(s.home, "run-user", "501")} systemctl --user`;
+    expect(err.message.split("\n")).toEqual(
+      expect.arrayContaining(["sudo loginctl enable-linger me", `${at} daemon-reload`, `${at} enable --now wolfpack-workerd`]),
+    );
+  });
+
+  it("enables linger first, so a runtime dir that linger creates is used", async () => {
+    const s = setup("linux");
+    delete s.deps.env.XDG_RUNTIME_DIR;
+    const run = s.deps.run;
+    s.deps.run = (cmd, args, env) => {
+      if (cmd === "loginctl") fs.mkdirSync(path.join(s.home, "run-user", "501"), { recursive: true });
+      return run(cmd, args, env);
+    };
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.calls).toContain("systemctl --user is-active wolfpack-workerd.service");
   });
 
   it("only notes (does not fail) when linger cannot be enabled", async () => {

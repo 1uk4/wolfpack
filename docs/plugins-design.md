@@ -2,7 +2,7 @@
 
 Status: **Draft for owner review** · Feature: work-wolfpack-RGaz2E8 · Related: work-wolfpack-66JSDus (provider plug-ins), work-wolfpack-dcyQcRG (Claude bridge), work-wolfpack-X81Bly4 (GitHub), work-wolfpack-TfnlGbl (docs tree)
 
-Nothing here is built yet. Section 13 lists the tasks to create once this is approved. Decisions the owner has already made are stated as facts. Open questions are in section 12.
+Nothing here is built yet, except where marked "built". Section 13 lists the tasks to create once this is approved. Decisions the owner has already made are stated as facts. Open questions are in section 12.
 
 ## 1. Goals and non-goals
 
@@ -15,7 +15,7 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 
 **Non-goals (v1)**
 - Sandboxing or isolation. Plugins run in-process with full Node access. Permissions are declared and shown, not enforced.
-- Channels and sources as extension points (section 4.6). Telegram stays built in and untouched.
+- Channels and sources as extension points (section 4.6).
 - Plugin-supplied React or iframes in the console.
 - A registry or marketplace. Install is from npm by name or from a local folder.
 - Cross-machine install sync. Each host runs `wolfpack plugin add`.
@@ -24,14 +24,48 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 
 | Piece | Where | Behaviour |
 |---|---|---|
-| Provider plug-ins | `packages/wolfd/src/plugins.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
+| Provider plug-ins | `packages/engine/src/plugins/load.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
 | Plug-in dir | `pluginsDir()` | `$WOLFPACK_PLUGINS_DIR` or `<packStateDir>/plugins`. This is already per machine. |
 | Confinement | `loadOne` | The real folder and real entry must stay inside the plug-ins dir. Symlinks out are refused. |
-| Extension API | `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`) | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries Telegram types (`TelegramSharedState`, `TelegramButton` and others), `SweepManager`, and `ModelTable` from `@wolfpack/engine`. |
+| Extension API | `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`) | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries `SweepManager` and `ModelTable` from `@wolfpack/engine`. |
 | Extension loader | `packages/wolfd/src/loader.ts` | Loads `<wolfDen>/extensions/<name>/index.js`, with aliases `memory` → `wolfpack-memory` and others. A load error goes to `failed[]`. `wolfd/run.ts:loadConfiguredExtensions` throws on a broken one and only warns on a missing one. |
 | Built-in wiring | `packages/wolfd/src/wolfd/run.ts` | Ask (`extensions/ask.ts`, `createAskExtension`) and subagents (`wolfd/subagent-tools.ts`, `createSubagentExtension`) are always installed, not config-gated. Memory comes through the extension loader (wolf.yaml `extensions: [memory]`). |
 | Enable lists | `packages/wolfd/src/config.ts` | `extensions?: string[]` and `plugins?: string[]`, validated as string lists. |
 | Console | `apps/console/components/pack/*` (Pack panel) and `components/viewer/registry.tsx` | The Pack panel hosts settings sections. The viewer has a kind-to-renderer registry used by `show_view`. |
+
+### 2.1 Plan limits hook (built)
+
+A provider plug-in may export `limits` to report how much of its plan is used. It is optional and `apiVersion` stays 1.
+
+```ts
+limits?(ctx: { env: Record<string, string> }): Promise<LimitReading[]>;
+limitsProvider?: { provider: string; providerLabel: string };
+
+interface LimitReading {
+  provider: string;
+  providerLabel: string;
+  account?: string; // opaque id that tells two accounts apart
+  plan: string | null;
+  status: "ok" | "unavailable";
+  readAt: string; // ISO time of the reading
+  limits: Array<{
+    id: string;
+    label: string;
+    usedPercent: number | null; // 0 to 100
+    startsAt: string | null; // ISO
+    resetsAt: string | null; // ISO
+  }>;
+}
+```
+
+- `ctx.env` is the same narrowed env the plug-in's other exports get.
+- `account` must be opaque (an internal id or a hash), never an email or a name. A value with `@` makes the result invalid.
+- When the provider cannot say, answer `status: "unavailable"` (or `null` for the one unknown field). Do not guess or estimate.
+- A plug-in with nothing to report returns `[]`.
+- The host calls every hook in parallel, each with a 20 s timeout; a later answer is ignored. A call still running is not repeated; after 5 minutes it is abandoned and the next read calls the hook again.
+- A hook that throws, times out or returns invalid data gives one `unavailable` reading under `limitsProvider`, or, when the plug-in declares none, with the plug-in id as `provider` and its label as `providerLabel`. Declare `limitsProvider` with the same `provider` and `providerLabel` the good readings carry, or a failure shows as a second provider. An invalid declaration stops the plug-in loading. Other plug-ins are not affected. The log names the plug-in and the reason, never the returned data or the error text.
+
+The schema is `LimitReadingSchema` in `@wolfpack/protocol`; the host reads all hooks with `readPluginLimits()` from `@wolfpack/engine/plugins`, in a process that loaded the plug-ins.
 
 Two loaders and two enable lists exist today (`extensions:` and `plugins:`). This design merges them behind one manifest and one enable list (sections 5 and 7).
 
@@ -128,7 +162,7 @@ export interface PluginContext {
 }
 ```
 
-Left out on purpose: `telegram`, `sweep`, `modelTable`, and the full `wolfConfig`. **Decided:** the first-party memory plugin gets them through a private `@wolfpack/plugin-sdk/internal` entry. It is not part of the public API, has no semver guarantee, is excluded from the golden test, and third-party plugins must not use it.
+Left out on purpose: `sweep`, `modelTable`, and the full `wolfConfig`. **Decided:** the first-party memory plugin gets them through a private `@wolfpack/plugin-sdk/internal` entry. It is not part of the public API, has no semver guarantee, is excluded from the golden test, and third-party plugins must not use it.
 
 ### 4.3 Tools (extension point `tools`)
 
@@ -158,7 +192,7 @@ See section 8.3.
 
 ### 4.6 Future extension points (not in v1)
 
-`channels` (inbound/outbound message transports; Telegram will migrate to this) and `sources` (inputs that feed work items or the KB). Neither is in the v1 schema. `provides` and `PluginDefinition` ignore unknown keys only inside a minor SDK range, so adding these later is non-breaking.
+`channels` (inbound/outbound message transports) and `sources` (inputs that feed work items or the KB). Neither is in the v1 schema. `provides` and `PluginDefinition` ignore unknown keys only inside a minor SDK range, so adding these later is non-breaking.
 
 ## 5. Loading lifecycle and failure behaviour
 
@@ -215,7 +249,7 @@ plugins:
 
 - `plugins:` becomes a map from id to `true | false | { enabled?: boolean, config?: object }`. The list form (`plugins: [id, ...]`, today's schema validated in `config.ts`) is still accepted and means "enabled, no config". `loadWolfConfig` normalises both to the map.
 - First-party ids default to **on** when absent. `false` disables.
-- The old top-level `extensions:` list and per-extension blocks (`memory:` and others) are still read in the migration window. When both are present, `plugins:` wins. `extensions: [memory]` is treated as `plugins.memory: true`. Telegram (`extensions: [telegram]` plus the top-level `telegram:` block) is untouched.
+- The old top-level `extensions:` list and per-extension blocks (`memory:` and others) are still read in the migration window. When both are present, `plugins:` wins. `extensions: [memory]` is treated as `plugins.memory: true`.
 - `config` is validated by the plugin if it declares a `configSchema` (optional JSON Schema in the manifest).
 
 ## 8. Console: Plugins list, consent and panels
@@ -306,7 +340,7 @@ Each step ships alone and leaves the wolf working. Plugins are bundled with the 
 
 **Offline first run.** Bundled plugins are resolved from the install, never fetched. A test starts a wolf with no network and an empty plugins dir and asserts the four tool sets are present.
 
-**Legacy.** `wolfpack sync` today deploys extension bundles to `<den>/extensions/<name>/index.js` (see `packages/cli/src/bundle.ts` and the `AVAILABLE_EXTENSIONS` registry in `packages/cli/src/core/extensions.ts`). After step 4 the registry keeps only `telegram` and `browser`, and sync stops shipping memory as a den extension.
+**Legacy.** `wolfpack sync` today deploys extension bundles to `<den>/extensions/<name>/index.js` (see `packages/cli/src/bundle.ts` and the `AVAILABLE_EXTENSIONS` registry in `packages/cli/src/core/extensions.ts`). After step 4 the registry keeps only `browser`, and sync stops shipping memory as a den extension.
 
 **Outside the five.** A login-based provider (work-wolfpack-dcyQcRG) ships as an external provider plugin outside this repository (ADR 0124). GitHub (work-wolfpack-X81Bly4) ships as a tools-only plugin.
 
@@ -335,7 +369,6 @@ Decided by the owner (2026-11-28): (2) JSON Schema for tool parameters; (3) priv
 6. **Plugin-defined panel actions** run plugin code on a console click. They are authorised through the wolf's existing auth. Decide whether actions need confirmation for destructive operations.
 7. **Failure policy.** Keeping "throw on failure" for first-party plugins means one bad bundled plugin blocks boot. The recovery is `plugin disable`. Confirm that is acceptable for the phone-only user.
 8. **Version of the 0.x SDK.** Caret ranges on `0.x` do not behave like `1.x`. Plugin authors pin tightly until 1.0.
-9. **Telegram types** in `extension-api.ts` and `ExtensionContext.telegram` stay in the harness. Only the SDK copy omits them.
 
 ## 13. Task breakdown (after approval)
 

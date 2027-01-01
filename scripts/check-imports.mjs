@@ -8,7 +8,7 @@ import { isTestOnly, sourceFiles } from "./walk-source.mjs";
 
 /** Lowest layer first. Packages in one group must not import each other. */
 export const PACKAGE_LAYERS = [
-  ["work", "usage", "agents"],
+  ["work", "usage", "agents", "gateway"],
   ["protocol"],
   ["kb-core", "client", "workspaces"],
   ["engine"],
@@ -48,7 +48,7 @@ export function scanImports(root, layers = PACKAGE_LAYERS) {
   };
   const violations = [];
   const testOnly = [];
-  for (const file of sourceFiles(root, { includeTests: true })) {
+  for (const file of sourceFiles(root, { includeTests: true, everything: true })) {
     const pkg = file.split("/")[1];
     if (!rank.has(pkg)) continue;
     const text = readFileSync(`${root}/${file}`, "utf8");

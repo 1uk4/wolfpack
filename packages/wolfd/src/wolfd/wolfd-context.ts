@@ -2,6 +2,8 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
+import type { HandoffRows } from "./cards/handoff-rows.js";
+import type { WolfInbox } from "./wolf-messages/wolf-inbox.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   AnyThreadSummary,
@@ -25,7 +27,7 @@ import type { MemoryActions } from "../memory/actions.js";
 import type { MemoryEventBus } from "../memory/events.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { MemoryPort } from "./ports/memory.js";
-import type { UsagePort } from "./ports/usage.js";
+import type { PriceTable, UsagePort } from "./ports/usage.js";
 import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
 import type { Children } from "./children/children.js";
 import type { ThreadCostSource } from "./threads/thread-cost.js";
@@ -48,6 +50,7 @@ interface WolfdRouteOptions {
   promptBlocks?: readonly PromptBlock[];
   toolInfos?: readonly ToolInfo[];
   restart?: () => void;
+  applyCompactionStartAt?: (startAt: number | undefined) => void;
   restartMinUptimeMs?: number;
   uptimeMs?: () => number;
   tierModels?: Partial<Record<ThreadTier, string>>;
@@ -55,6 +58,7 @@ interface WolfdRouteOptions {
   den?: string;
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
+  usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void> };
   conversations?: { setTier?: unknown };
   capabilities?: { isolate?: boolean; status?: boolean };
   workspaceId?: string;
@@ -65,14 +69,17 @@ interface WolfdRouteOptions {
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
 interface ThreadOps {
-  all(): ThreadRuntime[];
+  /** Every thread's summary, dormant sub-agents included. */
+  summaries(): AnyThreadSummary[];
   home(): ThreadRuntime;
   subagents(): Children | undefined;
   gitInfo(): GitInfo;
   withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
-  workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
+  workspaceOf(t: Pick<ThreadRuntime, "summary">): Promise<ThreadWorkspace | undefined>;
   openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
   /** Start one loop run in its own thread (work-wolfpack-uQZeXFE). */
+  /** Load a thread that is not loaded yet (a saved loop run, a settled sub-agent) before a route looks it up. */
+  open(id: string): Promise<void>;
   startLoop(a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<WolfLoopRunResponse>;
   /** Draft a loop from a description; nothing is saved (work-wolfpack-z13FpiK). */
   draftLoop(a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }): Promise<LoopDraftResponse>;
@@ -123,7 +130,7 @@ interface GraduationOps {
   actions(): ReturnType<typeof graduationActionsFor> | undefined;
   failure(e: unknown): { code: ErrorCode; message: string };
   threadRunningReason(workItemId: string): string | undefined;
-  promoteOnce(itemId: string): Promise<"started" | "already">;
+  onGraduationCommand(itemId: string): Promise<"started" | "already">;
 }
 
 export interface WolfdContext {
@@ -139,6 +146,7 @@ export interface WolfdContext {
   settingsStore(): WolfSettingsStore | undefined;
   subagentCaps(): { perWolf: number; perHost: number } | undefined;
   wolfSummary(): WolfSummary;
+  runningThreads(): { title?: string; subagent?: true }[];
   /** Pending cards across every thread of this wolf. */
   pendingCards(): unknown[];
   checkThread(id: string): ThreadRuntime;
@@ -152,6 +160,8 @@ export interface WolfdContext {
   /** The wolf-level SSE streams; they write to `res` themselves. */
   streams: { activity(req: IncomingMessage, res: ServerResponse, url: URL): void; memory(req: IncomingMessage, res: ServerResponse): void };
   threads: ThreadOps;
+  /** Wolf messages from the hub (work-wolfpack-5lTvLWP). */
+  wolfInbox: WolfInbox;
   memoryOps: MemoryOps;
   graduation: GraduationOps;
   /** The KB roots; throws `kb_unavailable` when this wolf has none. */
@@ -165,5 +175,7 @@ export interface WolfdContext {
     defaultContext(): WsContext | undefined;
     viewRoot(root: string | null): void;
   };
+  /** The hand-off rows: the card routes answer them here. */
+  handoffRows: HandoffRows;
   answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

@@ -94,7 +94,7 @@ describe("New loop wizard", () => {
       document.dispatchEvent(Object.assign(new Ev("keydown", { bubbles: true }), { key: "Escape" }));
       await tick(15);
     });
-    assert.equal(doc.querySelector("[role=dialog]"), null, "Escape closes the sheet");
+    assert.ok(doc.querySelector("[role=dialog]") === null, "Escape closes the sheet");
     await act(async () => {
       [...m.host.querySelectorAll("button")].find((b) => b.textContent === "reopen")!.click();
       await tick(15);
@@ -103,5 +103,72 @@ describe("New loop wizard", () => {
     failPrompt = false;
     await click(button(doc, /Finish/));
     assert.equal(creates, 1);
+  });
+});
+
+describe("New loop wizard model", () => {
+  it("keeps the pick through a redraft into the created loop, and drops it when the wolf changes", async () => {
+    const created: { loop: { model?: unknown } }[] = [];
+    const work = {
+      postLoopDraft: async () => ({ title: "Digest", prompt: "P", repeat: "0 9 * * 1-5", whenBusy: "wait", ifOffline: "skip", durationMinutes: 15 }),
+      listLoops: async () => ({ timezone: "UTC", items: [] }),
+      list: async () => ({ items: [{ id: "work-init", domain: "personal", kind: "initiative", title: "Loops" }], next: null }),
+      get: async () => ({ item: { loop: { repeat: "0 9 * * 1-5" } }, etag: "e1" }),
+      create: async (a: { body: { loop: { model?: unknown } } }) => {
+        created.push(a.body);
+        throw new Error("hub said no");
+      },
+    };
+    const api = {
+      work,
+      wolves: {
+        list: async () => ({ items: ["atlas", "bravo"].map((name) => ({ name, status: "active" })) }),
+        settingsView: async () => ({ tierModels: { main: "large-1" }, tierProviders: { main: "acme" } }),
+      },
+      models: {
+        list: async () => ({
+          models: ["large", "small"].map((n) => ({ provider: "acme", id: `${n}-1`, label: `Acme ${n}`, kind: "chat", codingChat: true })),
+        }),
+      },
+    };
+    await mountView(<Host />, { hash: "#/loops", api });
+    const doc = document.body;
+    const act_ = async (fn: () => void) => {
+      await act(async () => {
+        fn();
+        await tick(30);
+      });
+    };
+    const trigger = () => doc.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!;
+    const submit = () => act_(() => void doc.querySelector("form")!.dispatchEvent(new Ev("submit", { bubbles: true, cancelable: true })));
+    const describeFor = async (name: string) => {
+      const [domain, wolf] = [...doc.querySelectorAll("select")];
+      await act_(() => set(domain!, "personal"));
+      await act_(() => set(wolf!, name));
+      await act_(() => set(doc.querySelector("textarea")!, "Write a digest", "input"));
+      await click(button(doc, /Next/));
+    };
+    const pickSmall = async () => {
+      await click(trigger());
+      await click(doc.querySelector<HTMLButtonElement>('[data-testid="model-row-small-1"]')!);
+    };
+
+    await describeFor("atlas");
+    await pickSmall();
+    await click(button(doc, /Redraft/));
+    assert.equal(trigger().textContent, "Acme small");
+    await submit();
+    await click(button(doc, /Create/));
+    assert.deepEqual(created.at(-1)!.loop.model, { provider: "acme", id: "small-1" });
+
+    await click(button(doc, /Back/));
+    await click(button(doc, /Back/));
+    await act_(() => set([...doc.querySelectorAll("select")][1]!, "bravo"));
+    await click(button(doc, /Next/));
+    await act_(() => {}); // Let the new wolf's settings load.
+    assert.equal(trigger().textContent, "Default · Acme large");
+    await submit();
+    await click(button(doc, /Create/));
+    assert.equal("model" in created.at(-1)!.loop, false);
   });
 });

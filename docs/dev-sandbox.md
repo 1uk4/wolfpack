@@ -133,8 +133,7 @@ bundles the checkout it lives in.
 
 **Desktop notifications.** The dev Electron app (`pnpm --filter @wolfpack/desktop dev`, by hand) is "Electron" in macOS: allow it under System Settings → Notifications →
 "Electron" (it only appears there after the first notification attempt). Every notification decision (received, rejected
-with the reason, shown, clicked) is written to the desktop main log; the renderer logs why it skipped one via
-`console.debug` ("needs-you: no notification ...").
+with the reason, shown, clicked) is written to the desktop main log.
 
 ### Debugging the live chat stream
 
@@ -143,6 +142,40 @@ Set `WOLFPACK_DEBUG_STREAM=1` in the environment of the wolf process (wolfd) to 
 `text_start` / `thinking_start` / `block` / `message` entries are the restream shapes that used to be dropped; if a reply
 looks truncated, grep the wolf's log for these lines. With the dev stack: `WOLFPACK_DEBUG_STREAM=1 on the workerd you start`.
 Off by default.
+
+## Services with a key, end to end
+
+A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP service with a made-up key. Linux only; needs `bwrap`, `unshare`, `nsenter`, `setpriv` and unprivileged user namespaces, and a built workspace (`pnpm build:packages`). The wolves and the service run in their own network namespaces, so the gateway's refusal of loopback addresses stays as it is. It uses its own temp folder and free ports.
+
+```sh
+e2e=packages/devtools/src/stack/service-e2e/run.mjs
+node $e2e check [--keep] [--only ask-0,ask-g]     # scripted cases, no model; --keep leaves the folder and logs
+node $e2e check-sign-in [--keep]                  # browser sign-in against a fake sign-in server; the check plays the owner's browser
+node $e2e check-google [--keep]                   # Google connection against a fake Google; needs openssl too
+node $e2e check-sign-in-console [--keep]          # the same sign-in, clicked through the real console in headless Chromium (1440 and 390 wide)
+node $e2e start [--console-port 3290] [--ask]     # the same stack with the console, to use by hand
+node $e2e status | stop | change-tool | restore-tool | hub-down | hub-up
+```
+
+`check-google` makes a certificate authority per run for the fake's HTTPS, gives the test wolves a network that leads Google's four names to the fake (code in `scripted-wolfd.mjs`; the product has no setting for it), and first proves from inside each wolf that neither a public address nor a name lookup works. Run it in one memory scope: `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 node $e2e check-google`.
+
+Its `invite` case can only prove that an invitation is refused and sends nothing, because nothing can ask the owner yet. When ask first is merged, add these steps to it: the call files a request and sends no write; the request shows every guest; after approval the invitation is sent exactly once, with `sendUpdates=all`; nothing is written after the owner declines, after the event changed, or after a disconnect. Step `h` then has to allow `sendUpdates=all` for that one approved write.
+
+`start` prints the sign-in link, the service address and the fake key. The model is scripted: a chat line ``!calls [["service_tools",{}]]`` runs those tools.
+
+**Ask first.** The `ask-*` cases count the `tools/call` requests the fake service got: approve, decline, repeat, forged approval or claim, switched off or changed before sending, wolf and hub restarts, disconnect, and what logs hold. `--only` takes name prefixes; the `ask-` cases need `ask-0`. By hand, `start --ask` leaves one call waiting in w1's home thread, and `hub-down` / `hub-up` make the hub fail and come back.
+
+**What the wolves can see.** workerd, wolfd and everything they start run under `bwrap` (needed as well) with their own process list: the system folders and this checkout read-only, and the stack's temp folder read-write, without the hub's data. No home folder, other temp folders, `/run` or `/var`. Check `q` proves it.
+
+**Real model.** `--real-model` starts the normal wolfd. It costs real usage.
+
+```sh
+node $e2e start --real-model [--model claude-haiku-5-5] [--second-model claude-sonnet-5-5] [--message-cap 12]
+```
+
+- Set one of `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` in the shell. No login file is read or shown to the wolves: they get a placeholder, and a proxy outside their view adds the real value. A login that only exists as a provider plug-in or a stored sign-in is not supported.
+- `w1` uses `--model`, `w2` uses `--second-model` (default: the same).
+- The proxy forwards only `POST /v1/messages` for those models, and at most `--message-cap` times per stack run, counted in `model-messages` in the stack folder.
 
 ## Updating the runtime checkout
 

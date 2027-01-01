@@ -1,5 +1,5 @@
 /**
- * wolfpack usage hub [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|machine|workspace|step|item|model|day] [--json]
+ * wolfpack usage hub [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|machine|workspace|step|item|model|day|project] [--json]
  *
  * The hub's daily summaries (every machine that posts them), read through the SDK (usage.stats). The default `wolfpack usage` is
  * the local ledger report and does not touch the hub.
@@ -46,7 +46,7 @@ export async function usageHubCmd(
     shortNumber(m.cacheWrite),
     ...costCells(m),
   ];
-  const rows = [...stats.groups.map((g) => cells(g.key, g)), cells("total", stats.total)];
+  const rows = [...stats.groups.map((g) => cells(g.title ?? g.key, g)), cells("total", stats.total)];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (r: string[]) => r.map((x, i) => (i === 0 ? x.padEnd(widths[i]!) : x.padStart(widths[i]!))).join("  ");
   const window = since ? `since ${sinceArg}` : "all time";

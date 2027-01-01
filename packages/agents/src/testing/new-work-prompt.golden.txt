@@ -49,7 +49,7 @@ Work in ROUNDS. The FRONTIER is every decision whose prerequisites are settled �
 
 ## Round format
 
-Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in Pi TUI and Telegram alike):
+Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in any client):
 
     Round N
     ---

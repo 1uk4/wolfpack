@@ -36,6 +36,9 @@
       "path": "../engine"
     },
     {
+      "path": "../gateway"
+    },
+    {
       "path": "../usage"
     },
     {

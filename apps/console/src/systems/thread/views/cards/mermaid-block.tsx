@@ -1,10 +1,11 @@
 "use client";
-// A fenced `mermaid` block in the transcript, drawn inline. A fence that is still streaming is never parsed.
+// A fenced `mermaid` block in the transcript, drawn inline; the transcript parses it as it arrives.
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Maximize2 } from "lucide-react";
-import { useIsCodeFenceIncomplete, type ExtraProps } from "streamdown";
+import type { ExtraProps } from "streamdown";
 import { BrailleSpinner } from "../../../../shared/ui/braille-spinner";
 import { CodeSpan, fenceText } from "../../../../shared/ui/markdown/blocks";
+import { useIsOpenFence } from "../../../../shared/ui/markdown/streaming-code";
 import { naturalSizeOf } from "../../model/pan-zoom";
 import { useOpenDiagram } from "./diagram-context";
 import { renderMermaid } from "./mermaid-render";
@@ -77,9 +78,10 @@ export function MermaidBlock({ source, streaming = false }: { source: string; st
 
 /** The transcript's `code` renderer: a mermaid fence becomes a diagram, everything else keeps the shared look. */
 export function TranscriptCode(props: ComponentProps<"code"> & ExtraProps): ReactNode {
-  const incomplete = useIsCodeFenceIncomplete();
+  const source = fenceText(props.children).replace(/\n$/, "");
+  const streaming = useIsOpenFence(source);
   if ("data-block" in props && /language-mermaid/.test(props.className ?? "")) {
-    return <MermaidBlock source={fenceText(props.children).replace(/\n$/, "")} streaming={incomplete} />;
+    return <MermaidBlock source={source} streaming={streaming} />;
   }
   return <CodeSpan {...props} />;
 }

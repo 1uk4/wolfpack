@@ -49,7 +49,7 @@ export function ViewCard({
       data-testid="view-card"
       title={label}
       onClick={open}
-      className="my-1 flex min-h-11 max-w-full items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-card-foreground hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+      className="my-1 flex min-h-11 max-w-full self-start items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-card-foreground hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
     >
       <Icon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
       <span className="truncate">Opened {label}</span>

@@ -30,6 +30,7 @@
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-read": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/gateway": "*",
     "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-store": "*",
     "@wolfpack/memory": "*",

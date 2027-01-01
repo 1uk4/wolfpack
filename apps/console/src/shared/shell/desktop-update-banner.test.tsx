@@ -61,13 +61,13 @@ afterEach(unmountView);
 describe("desktop update banner", () => {
   it("renders nothing in a browser (no bridge)", async () => {
     const { host } = await mountView(view(null), { hash: "#/", api: {} });
-    assert.equal(host.querySelector("[data-testid=update-banner]"), null);
+    assert.ok(host.querySelector("[data-testid=update-banner]") === null);
   });
 
   it("shows the version and installs on Restart when the downloaded push arrives", async () => {
     const { b, calls, emit } = bridge(null);
     const { host } = await mountView(view(b), { hash: "#/", api: {} });
-    assert.equal(host.querySelector("[data-testid=update-banner]"), null);
+    assert.ok(host.querySelector("[data-testid=update-banner]") === null);
     await emit({ type: "downloaded", status: "downloaded", version: "0.4.2" });
     assert.match(text(host), /Wolfpack 0\.4\.2 is ready, restart to update/);
     await click(host, "[data-testid=update-restart]");
@@ -79,12 +79,12 @@ describe("desktop update banner", () => {
     const first = await mountView(view(b), { hash: "#/", api: {} });
     assert.match(text(first.host), /0\.4\.2 is ready/);
     await click(first.host, "button[aria-label=Dismiss]");
-    assert.equal(first.host.querySelector("[data-testid=update-banner]"), null);
+    assert.ok(first.host.querySelector("[data-testid=update-banner]") === null);
     assert.equal(window.localStorage.getItem(BANNER_DISMISS_KEY), "0.4.2");
     unmountView();
     const again = bridge({ type: "downloaded", version: "0.4.2" });
     const second = await mountView(view(again.b), { hash: "#/", api: {} });
-    assert.equal(second.host.querySelector("[data-testid=update-banner]"), null);
+    assert.ok(second.host.querySelector("[data-testid=update-banner]") === null);
     await again.emit({ type: "downloaded", status: "downloaded", version: "0.4.3" });
     assert.match(text(second.host), /0\.4\.3 is ready/);
     void emit;

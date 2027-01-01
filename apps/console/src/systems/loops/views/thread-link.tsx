@@ -2,6 +2,7 @@
 // "Open thread" for a run: checks the thread still exists when clicked; a 404 (it was deleted) turns the link into muted "thread removed".
 import { useState, type ReactNode } from "react";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
+import { openRunInChat } from "../../../shared/chat-bar/run/run-open";
 import { Button } from "../../../shared/ui/button";
 import { useThreadRemoved } from "../hooks";
 
@@ -18,7 +19,10 @@ export function OpenThreadLink({ threadId, className }: { threadId: string; clas
       onClick={() =>
         void removedCheck(threadId).then((gone) => {
           if (gone) setRemoved(true);
-          else open(threadId);
+          else {
+            openRunInChat(threadId);
+            open(threadId);
+          }
         })
       }
     >

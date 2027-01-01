@@ -9,11 +9,11 @@ export interface Failure {
 }
 
 // oxlint-disable-next-line no-control-regex
-const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+const ANSI = /\u001b(?:\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)|[PX^_][^\u001b\n]*\u001b\\|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])/g;
 // oxlint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\u{e0000}-\u{e007f}]/gu;
 
-/** One printable line: no ANSI codes, control or bidi characters, at most 300 long. */
+/** One printable line: no terminal escape sequences, control or bidi characters, at most 300 long. */
 export const clean = (text: string): string => text.replace(ANSI, "").replace(CONTROL, " ").trim().slice(0, 300);
 
 /** The id a test goes by in the flake log and in PR markers. */
@@ -21,6 +21,7 @@ export const testId = (file: string, name: string): string => createHash("sha256
 
 const TIMESTAMP = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 const VITEST_FAIL = /^\s*FAIL\s+(?:\|([\w-]+)\|\s*|(default|slow|eval|live)\s+)?(\S+\.test\.[cm]?[tj]sx?)(.*)$/;
+const VITEST_FILE = /^\s*[✓✗×❯]\s+(?:\|[\w-]+\|\s*|(?:default|slow|eval|live)\s+)?(\S+\.test\.[cm]?[tj]sx?) \(\d+ tests?[^)]*\)\s+(\d+)ms/;
 const ERROR_LINE = /^\s*(?:[A-Z]\w*)?Error\b.*:/;
 const NODE_AT = /^\s*test at (.+?):\d+:\d+\s*$/;
 const NODE_FAIL = /^\s*✖ (.+?) \([\d.]+m?s\)/;
@@ -82,6 +83,15 @@ export function parseFailures(log: string, job: string): Failure[] {
   const lines = logLines(log);
   const all = [...vitestFailures(lines), ...(job.includes("console-tests") ? nodeFailures(lines) : [])];
   return [...new Map(all.map((f) => [`${f.file}\n${f.name}`, f])).values()];
+}
+
+/** How long vitest says the whole file took, from its result line; undefined when the log has none (node:test prints none). */
+export function fileDuration(log: string, file: string): number | undefined {
+  const times = logLines(log).flatMap((line) => {
+    const m = VITEST_FILE.exec(line);
+    return m?.[1] === file ? [Number(m[2])] : [];
+  });
+  return times.length ? Math.max(...times) : undefined;
 }
 
 const EXCERPT_LINES = 80;

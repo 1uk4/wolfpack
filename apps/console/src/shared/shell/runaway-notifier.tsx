@@ -1,14 +1,12 @@
 "use client";
-// OS notification when the runaway watchdog kills agent processes: a fresh `runaway-killed` activity event. Same gates as the reply notifier:
-// the desktop shell notifies itself; a browser needs granted permission, and claimOnce keeps several tabs to one notification.
-import { useEffect } from "react";
+// OS notification when the runaway watchdog kills agent processes: a fresh `runaway-killed` activity event. The desktop shell notifies itself; a browser needs granted permission, and claimOnce keeps several tabs to one notification.
 import type { ReactNode } from "react";
 import { parseActivityEvent } from "@wolfpack/protocol";
 import { useTopic } from "../events";
 import { linkFromFocused } from "../panes/pane-context";
 import { desktopBridge } from "./electron-chrome";
-import { claimOnce } from "./reply-notices";
-import type { TabLocks } from "./reply-notices";
+import { claimOnce } from "./tab-claim";
+import type { TabLocks } from "./tab-claim";
 import { rememberSeen, runawayNotice } from "./runaway-notice";
 
 const SEEN_KEY = "wolfpack.runaway.seen";
@@ -37,7 +35,7 @@ export function RunawayNotifier(): ReactNode {
     }
     const bridge = desktopBridge();
     if (bridge?.notify) {
-      bridge.notify({ key: n.key, title: n.title, body: n.body, href: `#${n.route ?? "/threads"}`, always: true });
+      bridge.notify({ key: n.key, title: n.title, body: n.body, href: `/#${n.route ?? "/threads"}`, always: true });
       return;
     }
     const deliver = () => {
@@ -49,13 +47,5 @@ export function RunawayNotifier(): ReactNode {
     };
     void claimOnce(typeof navigator === "undefined" ? undefined : (navigator.locks as TabLocks | undefined), n.key, deliver);
   });
-  // A click on the desktop notification: main focused the window and sends the href back; open it like a click on the thread.
-  useEffect(
-    () =>
-      desktopBridge()?.onNavigate?.((href) => {
-        if (href.startsWith("#/")) window.location.hash = href;
-      }),
-    [],
-  );
   return null;
 }

@@ -1,14 +1,15 @@
 /** The graph pane's Graduate (WK-16.5): when a node may graduate and why not, the guard's agreement with Work, and the button's states through the hook path. */
-import React from "react";
+import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { mountView, unmountView } from "../../../testing/mount-view.tsx";
+import { mountView, tick, unmountView } from "../../../testing/mount-view.tsx";
 import { featureThreadRunning, graduateState } from "../../graph/model/graduate.ts";
 import { graduateState as workGraduateState } from "./graduate.ts";
 import { featureThreadRunning as workThreadRunning } from "./threads.ts";
 import { GraduateButton } from "../../graph/views/graduate-button.tsx";
+import { GraphPane } from "../../graph/views/graph-pane.tsx";
 
 afterEach(unmountView);
 
@@ -68,7 +69,7 @@ describe("graph copy of the Work guard", () => {
     ];
     for (const [item, kids, parent] of cases)
       assert.deepEqual(graduateState(item, kids, parent), workGraduateState(item, kids as never, parent), JSON.stringify(cases.indexOf([item, kids, parent])));
-    const f = { id: "t1", kind: "feature", boundItem: "work-x-F", status: "busy" };
+    const f = { id: "t1", kind: "feature", boundWorkItem: "work-x-F", status: "busy" };
     const sets = [
       [f],
       [{ ...f, status: "idle" }],
@@ -84,7 +85,7 @@ describe("graph copy of the Work guard", () => {
 
 describe("thread guard", () => {
   it("a feature is running while its open thread is busy or has a live child thread (WK-16.6), and not for a closed or idle one", () => {
-    const f = { id: "t1", kind: "feature", boundItem: "work-x-F", status: "busy" };
+    const f = { id: "t1", kind: "feature", boundWorkItem: "work-x-F", status: "busy" };
     assert.equal(featureThreadRunning([f], "work-x-F"), true);
     assert.equal(featureThreadRunning([{ ...f, status: "idle" }], "work-x-F"), false);
     assert.equal(
@@ -99,6 +100,8 @@ describe("thread guard", () => {
     );
     assert.equal(featureThreadRunning([{ ...f, closed: true }], "work-x-F"), false);
     assert.equal(featureThreadRunning([f], "work-x-OTHER"), false);
+    const onTask = { ...f, boundItem: "work-x-Task" };
+    assert.equal(featureThreadRunning([onTask], "work-x-F"), true);
   });
 });
 
@@ -133,10 +136,43 @@ describe("graduate-button", () => {
     assert.equal(pill(m.host).disabled, true);
   });
 
-  it("stays disabled when the thread list failed to load", async () => {
+  it("says the thread check failed, and pressing it retries the list instead of graduating", async () => {
+    const calls: unknown[] = [];
+    let fail = true;
     const m = await mount(async () => {
-      throw new Error("down");
+      if (fail) throw new Error("down");
+      return { items: [], next: null };
+    }, calls);
+    assert.equal(pill(m.host).disabled, false);
+    assert.match(pill(m.host).getAttribute("aria-label") ?? "", /could not check running threads/i);
+    assert.match(pill(m.host).getAttribute("title") ?? "", /could not check running threads/i);
+    assert.match(pill(m.host).textContent ?? "", /Retry check/);
+    fail = false;
+    await act(async () => (pill(m.host).click(), await tick()));
+    assert.deepEqual(calls, []);
+    assert.equal(pill(m.host).getAttribute("aria-label"), null);
+    await act(async () => (pill(m.host).click(), await tick()));
+    assert.equal(calls.length, 1);
+  });
+
+  it("on a task in the graph pane does not wait for the thread list", async () => {
+    const card = { id: "work:work-x-F", kind: "work", title: "T", parent: null, dependencies: [], counts: {} } as never;
+    const nothing = () => {};
+    const m = await mountView(<GraphPane card={card} onClose={nothing} onFocus={nothing} onSelectNode={nothing} onOpen={nothing} />, {
+      hash: "#/graph",
+      settle: false,
+      api: {
+        threads: { list: () => new Promise(() => {}) },
+        work: {
+          getRecord: async ({ path }: { path: { id: string } }) =>
+            path.id === "work-x-F"
+              ? { id: path.id, title: "T", kind: "task", stage: "shipped", partOf: "work-x-Inbox", plan: "", record: "", log: [] }
+              : { id: path.id, title: "Inbox", kind: "initiative", stage: "plan", container: true, plan: "", record: "", log: [] },
+          graduationStatus: async () => ({ state: "none" }),
+        },
+      },
     });
-    assert.equal(pill(m.host).disabled, true);
+    await act(async () => tick(80, { settle: false }));
+    assert.equal(pill(m.host).disabled, false);
   });
 });

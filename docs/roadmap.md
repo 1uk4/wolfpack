@@ -4,6 +4,8 @@
 > knowledge base, without blocking day-to-day use.
 
 
+Telegram, named in phases 3 and 4 below, has since been removed.
+
 ## Status legend
 - ✅ built · 🟡 designed/partial · ⬜ to build
 

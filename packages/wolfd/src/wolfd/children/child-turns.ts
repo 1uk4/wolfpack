@@ -5,7 +5,8 @@ import { mainState } from "./isolation/child-git.js";
 import { CAUSE_TEXT, IDLE_RESUME_TEXT, formatElapsed, stepOf, type SilenceCause } from "./child-text.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "./store/subagent-store.js";
-import { STALL_ERROR_PREFIX, type ThreadRuntime } from "../threads/thread.js";
+import { type ThreadRuntime } from "../threads/thread.js";
+import { STALL_ERROR_PREFIX } from "../threads/stall-watchdog.js";
 import { type ChildCtx } from "./child-ctx.js";
 import { message } from "./child-spawn.js";
 import { start, stop } from "./child-start.js";
@@ -68,6 +69,7 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   // Already stopped (start() cancelled a turn it had just begun): the stop was recorded, nothing more to do.
   if (rec.state === "stopped" && rec.stopping) {
     delete rec.stopping;
+    ctx.persist();
     return;
   }
   // An owner steer cut a running tool: that abort was requested and the steer's own turn follows, so this one ends nothing.
@@ -84,7 +86,9 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
     const message = "an unrequested abort hit a run that continued after the result was delivered";
     ctx.log.append(rec.id, "system", "parent", "error", message);
     ctx.port.onError(new Error(`subagent ${rec.id}: ${message}`));
-    settle(ctx, rec, "done");
+    const asked = thread.askedQuestion();
+    if (asked === undefined) settle(ctx, rec, "done");
+    else waitFor(ctx, rec, asked, elapsed);
     return;
   }
   // The bridge killed a silent round (its 90 s idle timeout), or the thread's stall watchdog (120 s of silence, thread.ts
@@ -158,13 +162,7 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   }
   const question = thread.askedQuestion();
   if (question !== undefined) {
-    ctx.log.append(rec.id, "child", "parent", "question", question);
-    settle(
-      ctx,
-      rec,
-      "waiting",
-      `${subAgentHead(name, "asks")}${elapsed}):\n\n${question}\n\nReply with subagent_message({ name: "${name}", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.`,
-    );
+    waitFor(ctx, rec, question, elapsed);
     return;
   }
   const summary = thread.lastAssistantText() || "(no output)";
@@ -174,6 +172,16 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   const resolved = rec.resolves ? ctx.records.find((r) => r.id === rec.resolves) : undefined;
   if (resolved) void mergeRec(ctx, resolved).catch((e) => ctx.port.onError(e));
   else void mergeIfShipped(ctx, rec).catch((e) => ctx.port.onError(e));
+}
+
+function waitFor(ctx: ChildCtx, rec: ChildRecord, question: string, elapsed: string): void {
+  ctx.log.append(rec.id, "child", "parent", "question", question);
+  settle(
+    ctx,
+    rec,
+    "waiting",
+    `${subAgentHead(rec.name, "asks")}${elapsed}):\n\n${question}\n\nReply with subagent_message({ name: "${rec.name}", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.`,
+  );
 }
 
 export function finishStopped(ctx: ChildCtx, rec: ChildRecord, by: "parent" | "owner"): void {

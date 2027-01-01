@@ -18,9 +18,10 @@ import {
   type UsageSummaryBody,
   type UsageSummaryRow,
 } from "@wolfpack/protocol";
-import { readLedger, summarizeEvents } from "@wolfpack/usage";
+import { loadPriceOverride, readLedger, summarizeEvents, type PriceTable } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
+import { resolveProjects, type WorkItemsOf } from "./usage-projects.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
 const zero = (): Measures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });
@@ -43,6 +44,8 @@ export interface UsageStoreOptions {
   localLedgerDir?: string;
   /** Machine id for ledger rows with no `machine` stamp. Default "local". */
   localMachine?: string;
+  /** The pack's `usage.prices`, for restated local rows. */
+  localPrices?: () => Promise<unknown>;
 }
 
 /** One code-unit order for sorting and for the cursor comparison. */
@@ -70,7 +73,6 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       throw new Error("malformed usage day file");
     return parsed.machines ?? {};
   }
-  /** Read path: tolerant. A bad day file is skipped and logged. */
   async function readDay(day: string): Promise<DayMachines> {
     try {
       return await readDayStrict(day);
@@ -97,6 +99,15 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     (!f.item || r.item === f.item) &&
     (!f.step || r.step === f.step);
 
+  /** An unreadable pack or table means the shipped prices: the report still answers. */
+  async function localOverride(): Promise<PriceTable | undefined> {
+    try {
+      return loadPriceOverride(await opts.localPrices?.());
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Every row matching the filters: stored summaries, plus local ledger rows for (machine, day) pairs with no stored summary. */
   async function rows(f: UsageFilters): Promise<UsageSummaryRow[]> {
     const out: UsageSummaryRow[] = [];
@@ -109,7 +120,7 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     }
     if (opts.localLedgerDir) {
       const since = f.since ? new Date(`${f.since}T00:00:00Z`) : undefined;
-      const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
+      const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since, await localOverride()), localMachine);
       for (const r of local) if (!stored.has(`${r.machine}\u0001${r.day}`) && matches(r, f)) out.push(r);
     }
     return out.sort((a, b) => cmp(rowKey(a), rowKey(b)));
@@ -146,7 +157,6 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       });
     },
 
-    /** One page of rows, keyset-paged on the sort key. `cursor` is opaque. */
     async list(f: UsageFilters, limit: number, cursor?: string): Promise<{ items: UsageSummaryRow[]; next: string | null }> {
       let after: string | undefined;
       if (cursor !== undefined) {
@@ -159,12 +169,20 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       return { items, next };
     },
 
-    async stats(q: UsageStatsQuery): Promise<UsageStats> {
+    async stats(q: UsageStatsQuery, workItems: WorkItemsOf): Promise<UsageStats> {
       const { by, ...f } = q;
+      const matched = await rows(f);
+      const projects =
+        by === "project"
+          ? await resolveProjects(
+              matched.map((r) => r.item ?? ""),
+              workItems,
+            )
+          : undefined;
       const groups = new Map<string, Measures>();
       const total = zero();
-      for (const r of await rows(f)) {
-        const key = by === "day" ? r.day : (r[by] ?? NONE);
+      for (const r of matched) {
+        const key = by === "day" ? r.day : by === "project" ? (projects!.get(r.item ?? "")?.id ?? NONE) : (r[by] ?? NONE);
         let g = groups.get(key);
         if (!g) groups.set(key, (g = zero()));
         for (const m of Object.keys(total) as (keyof Measures)[]) {
@@ -172,7 +190,12 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
           total[m] += r[m];
         }
       }
-      return { by, groups: [...groups].sort(([a], [b]) => cmp(a, b)).map(([key, m]) => ({ key, ...m })), total };
+      const titles = projects && new Map([...projects.values()].map((p) => [p.id, p.title]));
+      return {
+        by,
+        groups: [...groups].sort(([a], [b]) => cmp(a, b)).map(([key, m]) => ({ key, ...(titles ? { title: titles.get(key) ?? null } : {}), ...m })),
+        total,
+      };
     },
   };
 }

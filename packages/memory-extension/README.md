@@ -12,7 +12,7 @@ The wolf-side extension for memory and work. It runs inside `wolfd` and connects
 - `unified.ts`: observation and consolidation hooks.
 - `unified-tasks.ts`: the task and work-item tools a wolf calls.
 - `unified-crawl.ts`: the history crawl.
-- `graduation.ts`, `ship-checklist.ts`: finishing work and promoting it to the KB.
+- `graduation.ts`: finishing work and promoting it to the KB.
 - `work-client.ts`, `work-copy.ts`: talking to the Work API and the local copy.
 - `wolf-home.ts`: where the wolf's den lives.
 

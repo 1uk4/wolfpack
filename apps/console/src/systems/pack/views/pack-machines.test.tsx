@@ -303,7 +303,7 @@ describe("Pack machine cards", () => {
     await act(async () => {
       await tick();
     });
-    assert.equal(m.host.querySelector("select[aria-label='Update channel for acme']"), null);
+    assert.ok(m.host.querySelector("select[aria-label='Update channel for acme']") === null);
     assert.match(text(m.host), /Updates are not managed on this machine/);
   });
 
@@ -435,6 +435,50 @@ describe("Pack machine cards", () => {
     assert.deepEqual(g.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.rollback", args: {} } }]);
   });
 
+  it("an update that stopped waiting says what was busy and that it retries, with no spinner", async () => {
+    const updateState = {
+      target: "pack",
+      host: "acme",
+      state: "available",
+      blocked: "retries",
+      waitingOn: [{ wolf: "wolfa", what: "build-check", subagent: true }],
+      current: "0.1.5",
+      latest: "0.1.6",
+      progress: null,
+      lastCheck: null,
+      channel: "stable",
+      auto: "off",
+    };
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState }).api });
+    await openAcme(m.host);
+    const area = m.host.querySelector("[data-testid='machine-update-acme']")!;
+    assert.match(area.textContent ?? "", /Not updated yet\. Still busy: wolfa: build-check \(sub-agent\)\. It retries by itself within 30 minutes\./);
+    assert.ok(area.querySelector("[data-spinner]") === null);
+  });
+
+  for (const [name, updateState, lines] of [
+    [
+      "one item keeps one sentence",
+      { state: "installing", phase: "waiting-idle", pendingIdle: true, waitingOn: [{ wolf: "wolfa", what: "build-ch…" }] },
+      ["Waiting for wolfa: build-ch… The update starts by itself when it finishes."],
+    ],
+    [
+      "several items get a line each",
+      { state: "available", blocked: "stays", waitingOn: [{ wolf: "wolfa" }, { wolf: "wolfb", what: "build-ch…" }], waitingMore: 2 },
+      ["Not updated yet. Still busy:", "wolfa", "wolfb: build-ch…", "and 2 more", "Press Update when they finish."],
+    ],
+  ] as const) {
+    it(`what an update waits for: ${name}`, async () => {
+      const full = { target: "pack", host: "acme", current: "0.1.5", latest: "0.1.6", progress: null, lastCheck: null, channel: "stable", auto: "off" };
+      const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState: { ...full, ...updateState } }).api });
+      await openAcme(m.host);
+      const status = m.host.querySelector("[data-testid='machine-update-acme'] [role='status']")!;
+      const paragraphs = [...status.querySelectorAll("p")].map((p) => p.textContent);
+      const text = status.firstElementChild!.textContent;
+      assert.deepEqual(paragraphs.length ? paragraphs : [text], [...lines]);
+    });
+  }
+
   it("switching a machine from main to stable warns about the downgrade before it sends update.run {channel}", async () => {
     const f = fakeApi({
       commands: ["update.run", "subscription.get", "subscription.set"],
@@ -504,7 +548,7 @@ describe("Pack machine cards", () => {
       button(m.host, /^confirm update/i)!.click();
       await tick();
     });
-    assert.equal(m.host.querySelector("[role='alert']"), null);
+    assert.ok(m.host.querySelector("[role='alert']") === null);
     assert.equal(f.calls.commands.length > 0, true);
     assert.doesNotMatch(text(m.host), /already running on that machine/);
   });
@@ -590,6 +634,6 @@ describe("Pack machine cards", () => {
     assert.equal(chip(m.host), null);
     await openAcme(m.host);
     assert.match(text(m.host), /No update progress reported yet/);
-    assert.equal(m.host.querySelector("[role='alert']"), null);
+    assert.ok(m.host.querySelector("[role='alert']") === null);
   });
 });

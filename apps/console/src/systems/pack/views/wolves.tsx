@@ -2,13 +2,13 @@
 import type { PromptView } from "@wolfpack/protocol";
 import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { MEMORY_MODEL_PROVIDERS } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
+import { Button, Chip, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
 import { tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
@@ -22,13 +22,31 @@ import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, 
 import { estimateTokens } from "../../../shared/ui/prompt-text";
 import { PromptReader, PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { filterByScope, PROMPT_SCOPES, promptScope, type PromptScope } from "../model/wolf-prompt-scopes";
-import { SettingsGroup } from "../../../shared/ui/settings-rows";
+import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
+import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
+import { connectionsHref } from "../model/connections";
+import { Connections } from "./connections/connections";
 import { Notice } from "./notice";
+import { SettingsActions } from "./settings-actions";
 
 const FIELD = "min-h-11 rounded-md border border-border bg-transparent px-2 text-sm";
 
 /** One wolf: restart bar, colour, pack entry, prompts, retire. `#/pack?section=wolves&wolf=<name>`. */
 export function WolfPage({ name, embedded = false }: { name: string; embedded?: boolean }): ReactNode {
+  return useHashQuery().has("connections") ? <Connections wolf={name} embedded={embedded} /> : <WolfSettings name={name} embedded={embedded} />;
+}
+
+function ConnectionsRow(): ReactNode {
+  const path = useHashPath();
+  const query = useHashQuery();
+  return (
+    <SettingsGroup>
+      <SettingsGoRow href={connectionsHref(path, query, { connections: "list" })}>Connections</SettingsGoRow>
+    </SettingsGroup>
+  );
+}
+
+function WolfSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
   const q = useWolf(name);
   return (
     <div className={embedded ? "flex flex-col gap-4 py-3" : "flex flex-col gap-4 px-4 py-3"}>
@@ -42,8 +60,9 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
         {(d) => (
           <>
             <RestartBar name={name} embedded={embedded} />
+            <ConnectionsRow />
             <EntryPanel name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
-            <HostSettings name={name} embedded={embedded} />
+            <HostSettings name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
             <PromptsPanel name={name} embedded={embedded} />
             <RetirePanel name={name} etag={d.etag} retired={d.wolf.status === "retired"} embedded={embedded} />
           </>
@@ -51,16 +70,6 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
       </QueryView>
     </div>
   );
-}
-
-/** In Settings the page's actions live in the header bar (data-slot="settings-actions"): render into it once it is mounted, else inline. */
-function Actions({ embedded, children }: { embedded: boolean; children: ReactNode }): ReactNode {
-  const [slot, setSlot] = useState<Element | null>(null);
-  useEffect(() => {
-    if (embedded) setSlot(document.querySelector('[data-slot="settings-actions"]'));
-  }, [embedded]);
-  if (!embedded) return <div className="flex flex-wrap items-center gap-2">{children}</div>;
-  return slot ? createPortal(children, slot) : null;
 }
 
 /** A titled inset card in Settings; the plain section elsewhere. */
@@ -86,22 +95,22 @@ function RestartBar({ name, embedded }: { name: string; embedded: boolean }): Re
   const restart = useNoticed(useRestartWolf());
   return (
     <>
-      <Actions embedded={embedded}>
+      <SettingsActions embedded={embedded}>
         <Button disabled={!writes || restart.busy} onClick={() => restart.run({ name }, `Restart sent to ${name}.`)}>
           <RefreshCw aria-hidden="true" className="size-4" /> Restart
         </Button>
         {embedded ? null : <Notice notice={restart.notice} />}
-      </Actions>
+      </SettingsActions>
       {embedded ? <Notice notice={restart.notice} /> : null}
     </>
   );
 }
 
 /** One inset row: label left, control right, the standard row height. */
-function FieldRow({ label, children }: { label: string; children: ReactNode }): ReactNode {
+function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (
     <div className="flex min-h-[42px] items-center gap-3 border-t border-border px-3.5 py-2 text-sm first:border-t-0">
-      <span className="min-w-0 flex-1">{label}</span>
+      <span className="flex-1">{label}</span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</span>
     </div>
   );
@@ -118,6 +127,24 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
     threads.status === "ready" ? threads.data.filter((t) => t.wolf === name) : undefined,
   );
   const pick = (key: string) => void update.run({ name, etag, body: colourPatch(persona, key) }, "Colour saved.");
+  const swatches = (
+    <span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
+      {colourSwatches().map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          role="radio"
+          aria-checked={s.key === current}
+          aria-label={s.key}
+          title={s.key}
+          disabled={!writes || update.busy}
+          onClick={() => pick(s.key)}
+          style={{ background: s.hex }}
+          className={`hit-area size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`}
+        />
+      ))}
+    </span>
+  );
   return (
     <Card embedded={embedded} title="Pack entry" label="Pack entry">
       <FieldRow label="Machine">
@@ -127,22 +154,7 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
         <span style={{ ...wolfColorStyle(current), color: "var(--wolf-accent)" }} className="inline-flex" aria-hidden="true">
           <WolfpackMark className="size-4" />
         </span>
-        <span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
-          {colourSwatches().map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="radio"
-              aria-checked={s.key === current}
-              aria-label={s.key}
-              title={s.key}
-              disabled={!writes || update.busy}
-              onClick={() => pick(s.key)}
-              style={{ background: s.hex }}
-              className={`hit-area size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`}
-            />
-          ))}
-        </span>
+        {swatches}
       </FieldRow>
       <Notice notice={update.notice} />
     </Card>
@@ -151,8 +163,71 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
 
 const TIERS = ["main", "smart", "fast"] as const;
 
-/** Settings and models: the model each tier uses, read from the wolf's settings and saved to wolf.yaml with the view's etag. */
-function HostSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
+/** The memory runtime's model, kept in the pack entry and saved with its etag. The memory runtime runs only MEMORY_MODEL_PROVIDERS. */
+function MemoryModelRow({ name, etag, wolf }: { name: string; etag: string; wolf: Record<string, unknown> }): ReactNode {
+  const writes = useWritesEnabled();
+  const update = useNoticed(useUpdateWolf());
+  const catalog = useModelCatalog(name);
+  const phone = !useIsWide();
+  const models = (catalog.data ?? []).filter((m) => (MEMORY_MODEL_PROVIDERS as readonly string[]).includes(m.provider));
+  const saved = (wolf.runtime as { memory?: { model?: unknown } } | undefined)?.memory?.model;
+  const current = typeof saved === "string" ? saved : undefined;
+  const off = !writes || update.busy;
+  const loadError =
+    catalog.error && !catalog.data ? (
+      <StateBlock kind="error" text={friendlyLoadError(catalog.error, "the model list")} onRetry={() => void catalog.refresh()} />
+    ) : null;
+  return (
+    <>
+      <FieldRow
+        label={
+          <>
+            Memory model<span className="block text-xs text-muted-foreground">Memory runs on Anthropic models.</span>
+          </>
+        }
+      >
+        {/* On a phone the error is too wide for the value column, so it goes under the row. */}
+        {loadError ? (
+          phone ? null : (
+            loadError
+          )
+        ) : (
+          <ModelPicker
+            models={models}
+            includeAll
+            providers={MEMORY_MODEL_PROVIDERS}
+            value={current !== undefined ? tierPick(models, current, undefined, MEMORY_MODEL_PROVIDERS[0]) : null}
+            onChange={async (m) => (m ? update.run({ name, etag, body: { runtime: { memory: { model: m.id } } } }, "Memory model saved.") : undefined)}
+            notice={
+              update.notice && !update.notice.ok ? (
+                <p role="alert" className="px-3.5 pt-2 font-ui text-xs text-destructive">
+                  {update.notice.text}
+                </p>
+              ) : undefined
+            }
+            phone={phone}
+            busy={update.busy}
+            disabled={!writes}
+            trigger={({ open, toggle }) => (
+              <ModelSelectTrigger
+                label="Memory model"
+                name={current !== undefined ? tierLabel(models, current) : "Default"}
+                open={open}
+                toggle={toggle}
+                disabled={off}
+              />
+            )}
+          />
+        )}
+      </FieldRow>
+      {phone ? loadError : null}
+      <Notice notice={update.notice} />
+    </>
+  );
+}
+
+/** Settings and models: the model each tier uses, read from the wolf's settings and saved to wolf.yaml with the view's etag, then the memory model. */
+function HostSettings({ name, etag, wolf, embedded }: { name: string; etag: string; wolf: Record<string, unknown>; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
   const q = useWolfSettings(name);
   const catalog = useModelCatalog(name);
@@ -223,6 +298,7 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
             );
           })
         : null}
+      <MemoryModelRow name={name} etag={etag} wolf={wolf} />
       <Notice notice={put.notice} />
       <Notice notice={restart.notice} />
     </Card>
@@ -316,9 +392,9 @@ function RetirePanel({ name, etag, retired, embedded }: { name: string; etag: st
       </div>
       <Notice notice={retire.notice} />
       {embedded ? (
-        <Actions embedded>
+        <SettingsActions embedded>
           <ConfirmButton label="Retire" disabled={!writes || retire.busy} onConfirm={doRetire} />
-        </Actions>
+        </SettingsActions>
       ) : null}
     </Card>
   );

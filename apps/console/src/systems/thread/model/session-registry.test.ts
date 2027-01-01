@@ -321,3 +321,24 @@ describe("a resume that goes quiet", () => {
     await settle();
   });
 });
+
+describe("a session's stream", () => {
+  it("states what it holds when it is reopened, so the server can send only the rest", async () => {
+    const asked: (string | undefined)[] = [];
+    const message = { id: "entry-1", role: "user", text: "hi", at: "2026-12-03T09:00:00.000Z" };
+    const api = {
+      snapshotFirst: true,
+      getThread: async () => detail,
+      watchThread: async function* (_id: string, o: { since?: () => string | undefined }) {
+        asked.push(o.since?.());
+        yield { type: "snapshot", id: 2, upToId: 2, thread: { ...detail, messages: [message] } };
+      },
+    } as never;
+    for (let i = 0; i < 2; i++) {
+      const lease = acquireSession(api, "howler/since");
+      await settle();
+      lease.release();
+    }
+    assert.deepEqual(asked, [undefined, "entry-1"]);
+  });
+});

@@ -18,8 +18,10 @@ import { children, closeChildrenOf, liveWorktrees } from "./child-views.js";
 import { abandonInfo, mergeByName, watchShips } from "./isolation/child-merge.js";
 import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./isolation/child-isolation.js";
 import { discard, list, message, spawn, stopByName } from "./child-spawn.js";
-import { abortFromOwner, canResend, keepPending, send, submitFromOwner } from "./child-start.js";
+import { abortFromOwner, canResend, keepPending, openChild, send, submitFromOwner } from "./child-start.js";
 import { releaseParent } from "./child-turns.js";
+import { HttpError } from "../http-error.js";
+import { holdDeliveries, releaseDeliveries } from "./child-delivery.js";
 import { recover } from "./child-recover.js";
 
 export interface Children {
@@ -27,7 +29,7 @@ export interface Children {
   readonly ctx: ChildCtx;
   caps(): { perWolf: number; perHost: number };
   close(): void;
-  /** Resolves once every worktree operation already running (a finished child's cleanup, a recreate) has ended; call after close(). */
+  /** Resolves once every worktree operation and thread load already running has ended; call after close(). */
   settled(): Promise<void>;
   children(parentThreadId: string): AnyThreadSummary[];
   liveWorktrees(parentThreadId: string): { threadId: string; name: string; branch: string; path: string }[];
@@ -38,9 +40,14 @@ export interface Children {
   stopByName(callerConversationId: string, name: string, abandon?: boolean, confirmed?: boolean): Promise<ToolOutcome>;
   submitFromOwner(threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck>;
   abortFromOwner(threadId: string): Promise<void>;
+  /** A thread was stopped, or got another turn: see Delivery.held. */
+  holdDeliveries(parentThreadId: string): void;
+  releaseDeliveries(parentThreadId: string): void;
   canResend(threadId: string): Promise<boolean>;
   keepPending(threadId: string, texts: readonly string[]): ReturnType<typeof keepPending>;
-  /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
+  /** Attach a settled child's thread before it is used; does nothing for any other id. */
+  open(threadId: string): Promise<void>;
+  /** Re-attach the persisted children (call after the feature threads, before the engine resumes). */
   recover(): Promise<void>;
   watchShips(thread: ThreadRuntime): void;
   releaseParent(parentThreadId: string): Promise<void>;
@@ -83,7 +90,7 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
       ctx.parentWatch.clear();
     },
     settled: async () => {
-      while (ctx.worktreeOps.size > 0) await Promise.all([...ctx.worktreeOps.values()]);
+      while (ctx.worktreeOps.size + ctx.opening.size > 0) await Promise.all([...ctx.worktreeOps.values(), ...ctx.opening.values()]);
     },
     children: (parent) => children(ctx, parent),
     liveWorktrees: (parent) => liveWorktrees(ctx, parent),
@@ -95,8 +102,14 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
     stopByName: (caller, name, abandon = false, confirmed = false) => stopByName(ctx, caller, name, abandon, confirmed),
     submitFromOwner: (id, text, whenBusy, refs) => submitFromOwner(ctx, id, text, whenBusy, refs),
     abortFromOwner: (id) => abortFromOwner(ctx, id),
+    holdDeliveries: (id) => holdDeliveries(ctx, id),
+    releaseDeliveries: (id) => releaseDeliveries(ctx, id),
     canResend: (id) => canResend(ctx, id),
     keepPending: (id, texts) => keepPending(ctx, id, texts),
+    open: async (id) => {
+      await openChild(ctx, id);
+      if (ctx.set.dormant.has(id)) throw new HttpError("engine_error", `thread ${id} could not be loaded: try again`);
+    },
     recover: () => recover(ctx),
     watchShips: (thread) => watchShips(ctx, thread),
     releaseParent: (id) => releaseParent(ctx, id),

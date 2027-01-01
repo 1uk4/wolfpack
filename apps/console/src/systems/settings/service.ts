@@ -4,7 +4,7 @@
 // names keep a device copy for offline reading; the hub config, prompts, a wolf's settings and the console pref never do.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import { parseSkillFrontmatter } from "@wolfpack/protocol";
+import { isTypedOnlySkill, parseSkillFrontmatter } from "@wolfpack/protocol";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -14,7 +14,6 @@ import type { ConsoleSettings } from "./model/console-settings";
 
 type Prefs = BrowserClient["prefs"];
 export type HubSettings = { settings: Answer<Api["settings"]["get"]> | null };
-export type WolfEntry = Answer<Api["wolves"]["get"]>;
 export type WolfTiers = Answer<Api["wolves"]["settingsView"]>;
 export type SystemMaps = Answer<Api["wolves"]["systemMaps"]>;
 export type PromptList = Answer<Api["wolves"]["listPrompts"]>;
@@ -24,7 +23,6 @@ export const keys = {
   hub: (): QueryKey => ["settings", "hub"],
   console: (): QueryKey => ["settings", "console"],
   wolves: (): QueryKey => ["settings", "wolves"],
-  wolf: (name: string): QueryKey => ["settings", "wolf", name],
   tiers: (name: string): QueryKey => ["settings", "tiers", name],
   maps: (name: string): QueryKey => ["settings", "system-maps", name],
   prompts: (name: string): QueryKey => ["settings", "prompts", name],
@@ -56,10 +54,6 @@ export const queries = {
       return { wolves: page ? page.items.map((w) => String((w as { name?: unknown }).name ?? "")).filter(Boolean) : null };
     },
     meta: { persist: true },
-  }),
-  wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
-    queryKey: keys.wolf(name),
-    queryFn: ({ signal }) => api.wolves.get({ path: { name } }, { signal }),
   }),
   tiers: (api: Api, name: string): QueryDef<WolfTiers> => ({
     queryKey: keys.tiers(name),
@@ -99,12 +93,6 @@ export const mutations = {
     invalidate: (v) => [keys.prompts(v.name)],
     invalidateOnError: (v, e) => (STALE.includes(e.code) ? [keys.prompts(v.name)] : []),
   }),
-  /** Changes a wolf's models, with the etag the wolf loaded. */
-  updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
-    mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
-    invalidate: (v) => [keys.wolf(v.name)],
-    invalidateOnError: (v, e) => (STALE.includes(e.code) ? [keys.wolf(v.name)] : []),
-  }),
 };
 
 // --- Settings > Skills: one shape over a wolf's own skills (etags) and the pack-wide store (revisions). `scope` "" is pack-wide, else a wolf's name.
@@ -115,7 +103,11 @@ export interface SkillRow {
   description: string;
   source: "wolf" | "pack";
   overridden?: boolean;
+  /** wolfd never loads it (only the chat field's "/" list reads this). */
+  notLoaded?: boolean;
   readOnly?: boolean;
+  /** Left out of the wolf's prompt. An older wolfd does not say. */
+  typedOnly?: boolean;
 }
 
 /** A wolf's skill is versioned by its etag, a pack skill by its revision. */
@@ -166,7 +158,7 @@ export const skillQueries = {
         setTypeSupported(EVENT, true);
         return res.skills.map((d) => {
           const fm = parseSkillFrontmatter(d.text ?? "");
-          return { id: d.name, name: fm.name || d.name, description: fm.description ?? "", source: "pack" as const };
+          return { id: d.name, name: fm.name || d.name, description: fm.description ?? "", source: "pack" as const, typedOnly: isTypedOnlySkill(d.text ?? "") };
         });
       } catch (e) {
         if ((e as { status?: number }).status === 404) setTypeSupported(EVENT, false);

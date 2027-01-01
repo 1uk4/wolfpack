@@ -1,12 +1,11 @@
-// boundary-allow: paths: <opsRoot> and <denLocal> ops-state files (sweep state, backoff, drain, progress, embed cache, work-link queue, plans, proposals, failure counters, lane heads and listings); never <kbBase>/domains entries or sections.
 /**
  * curator-state — the shared helpers for the curator's own operational state
  * (progress, drain, backoff, observability, park attempts, embed and split
  * caches, plan and proposal files, rebuild-recovery counters). This is NOT
  * knowledge storage: nothing here is read by anyone but the curator and its
- * status pages. Storage writes live in `../store`. Files that keep their own
- * ops-state or lane files with raw fs say so in a `boundary-allow` header; the
- * boundary test pins that list.
+ * status pages. Storage writes live in the store. Files that keep their own
+ * ops-state or lane files with raw fs are listed, with the paths they touch, in
+ * the lint tables of packages/lint-rules (decision 0008).
  */
 import {
   appendFileSync,

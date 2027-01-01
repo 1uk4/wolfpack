@@ -3,7 +3,7 @@ import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 
@@ -101,7 +101,7 @@ describe("thread-page", () => {
       release(detail);
       await tick();
     });
-    assert.equal(host.querySelector("[data-testid='thread-skeleton']"), null);
+    assert.ok(host.querySelector("[data-testid='thread-skeleton']") === null);
     assert.match(host.textContent ?? "", /Fix the lamp/);
     assert.match(host.textContent ?? "", /please fix it/);
   });
@@ -153,25 +153,70 @@ describe("thread-page", () => {
     assert.deepEqual(asked.slice(0, 2), [{ limit: 25 }, { limit: 25, before: "m2" }]);
     assert.match(host.querySelector("[data-testid='compaction-divider']")?.textContent ?? "", /Earlier conversation was summarised \(context full\)/);
     assert.match(host.textContent ?? "", /hello/);
-    assert.equal(host.querySelector("[data-testid='load-earlier']"), null); // nothing more
+    assert.ok(host.querySelector("[data-testid='load-earlier']") === null); // nothing more
   });
 
-  it("follows the page's top offset when a shell banner above it appears and goes away", async () => {
+  it("follows the page's top offset when a shell banner before it appears and goes away", async () => {
     const host = await show(apiWith(async () => detail as never));
     const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
-    let top = 45;
-    page.getBoundingClientRect = () => ({ top }) as DOMRect;
+    const banner = document.createElement("div");
+    page.getBoundingClientRect = () => ({ top: banner.parentNode ? 45 : 0 }) as DOMRect;
     await act(async () => {
-      await tick();
+      host.parentElement!.insertBefore(banner, host);
       await tick();
     });
     assert.equal(page.style.getPropertyValue("--thread-top"), "45px");
-    top = 0; // the banner left; body did not resize
     await act(async () => {
-      await tick();
+      banner.remove(); // body did not resize
       await tick();
     });
     assert.equal(page.style.getPropertyValue("--thread-top"), "0px");
+  });
+
+  it("re-reads the top offset once a second for a move nothing announces, and not while the window is away", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const doc = document as unknown as { hasFocus?: () => boolean };
+    let top = 0;
+    try {
+      const host = await show(apiWith(async () => detail as never));
+      const page = host.querySelector("[data-testid='thread-page']") as HTMLElement;
+      page.getBoundingClientRect = () => ({ top }) as DOMRect;
+      const after = async (px: number) => {
+        top = px;
+        await act(async () => mock.timers.tick(1000));
+        return page.style.getPropertyValue("--thread-top");
+      };
+      assert.equal(await after(30), "30px");
+      await act(async () => {
+        doc.hasFocus = () => false;
+        window.dispatchEvent(new dom.window.Event("blur"));
+      });
+      assert.equal(await after(60), "30px");
+    } finally {
+      act(() => root!.unmount());
+      root = null;
+      delete doc.hasFocus;
+      mock.timers.reset();
+    }
+  });
+
+  it("asks for no animation frame while the thread is at rest", async () => {
+    let frames = 0;
+    const g = globalThis as { requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown };
+    const prev = [g.requestAnimationFrame, g.cancelAnimationFrame];
+    g.requestAnimationFrame = (fn: () => void) => (frames++, setTimeout(fn, 1));
+    g.cancelAnimationFrame = clearTimeout;
+    try {
+      await show(apiWith(async () => detail as never));
+      await act(async () => void (await tick()));
+      frames = 0;
+      await act(async () => void (await tick()));
+      assert.equal(frames, 0);
+    } finally {
+      act(() => root!.unmount());
+      root = null;
+      [g.requestAnimationFrame, g.cancelAnimationFrame] = prev;
+    }
   });
 
   it("sets the colour variables on mount and clears them on unmount", async () => {

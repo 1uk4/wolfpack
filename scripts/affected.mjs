@@ -3,7 +3,7 @@
 //   node scripts/affected.mjs <base> <head> [--github-output]    prints JSON on stdout
 // Rules:
 //  - changed files come from `git diff --name-only <base> <head>`; a missing/zero/unknown base marks EVERYTHING.
-//  - root config (pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, .github/workflows/**) marks everything.
+//  - root config (pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, lint/format/knip config, .github/workflows/**) marks everything.
 //  - a file under a workspace dir marks that workspace; docs (*.md, docs/**, LICENSE) mark nothing.
 //  - affected packages = changed + everything that depends on them (dependencies/devDependencies/peer/optional, or the package.json `ci.affectedBy` list), transitively.
 import { execFileSync } from "node:child_process";
@@ -26,10 +26,13 @@ export const ROOT_CONFIG = [
   /^turbo\.json$/,
   /^\.github\/workflows\//,
   /^scripts\/affected\./,
+  /^\.oxlintrc\.json$/,
+  /^\.oxfmtrc\.json$/,
+  /^knip\.jsonc$/,
 ];
 // Markdown in packages/agents/{agents,standards,prompts} is agent profiles, standards and prompts: prompt input
 // (golden-tested in wolfd), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
-const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
+const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/|packages\/lint-rules\/rules\.md$).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
 const ZERO = /^0+$/;
 /** Above this many changed files the diff is a bulk/merge push: treat it as "everything" rather than carry the list. */
 export const MAX_CHANGED_FILES = 3000;
@@ -135,7 +138,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     !all && consoleTests
       ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot))
       : [];
-  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^packages\/devtools\/src\/preview\/(runtime-update|dev-stack-extensions)\./);
+  const scriptsTests = has(/^scripts\/[^/]*\.(test\.ts|mjs|json)$|^packages\/devtools\/src\/preview\/(runtime-update|dev-stack-extensions)\./);
   // the scripts suite loads these packages from dist, so build them too when it runs
   const scriptsDeps = !all && scriptsTests ? scriptsDist.filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const tsProjects = all ? ["."] : [...new Set([...dirs((w) => w.inTsRoot), ...consoleDeps, ...scriptsDeps])];

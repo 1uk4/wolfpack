@@ -45,6 +45,12 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
+  /** Raise the wolf message rows again, once the home thread is attached. */
+  restoreRows(): void;
+  /** Raise the hand-off rows again, once the feature threads are attached: an interrupted one is settled from its thread. */
+  restoreHandoffs(): void;
+  /** Stop the rows' timers. */
+  closeRows(): void;
 }
 
 /** Boot and shutdown: attaching the threads, listening on a port or a unix socket, and closing everything in order. */
@@ -72,6 +78,7 @@ export class Lifecycle {
   /** Attach every thread's watcher (home, then the persisted feature threads) and start pumping. Call before listen(). */
   async attach(): Promise<void> {
     await this.d.registry.home.attach();
+    this.d.restoreRows();
     this.d.settings.mirrorAutoShip(this.d.registry.home);
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.d.registry.setHomeCreated(this.d.registry.home.hadHistory);
@@ -83,10 +90,13 @@ export class Lifecycle {
     void workspace()
       .sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)])
       .catch((e) => this.d.opts.onError?.(e));
-    if (!conversations) return;
+    if (!conversations) return this.d.restoreHandoffs();
     this.d.loops.recoverSaved(rows); // a restart ended every loop run in flight
     for (const saved of rows) {
-      if (saved.kind === "loop") continue; // a run is one turn: its thread is never re-attached
+      if (saved.kind === "loop") {
+        if (Date.now() - Date.parse(saved.ownerRepliedAt ?? "") < 7 * 86_400_000) await this.d.loops.restore(saved.id);
+        continue;
+      }
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
       try {
         const conv = await conversations.get(saved.conversationId);
@@ -106,9 +116,11 @@ export class Lifecycle {
         };
         const t = this.d.registry.makeThread(summary, conv);
         this.d.settings.mirrorAutoShip(t);
-        const reason = saved.closedReason ?? (await this.d.grad.closedReasonOf(saved.workItemId, saved.id));
+        const check = saved.closedReason ? { reason: saved.closedReason } : await this.d.grad.checkClosed(saved.workItemId, saved.id);
+        const reason = check.reason;
         if (reason) this.d.grad.markClosed(t, reason, false);
-        else if (!this.d.focusStore.get(saved.id)) {
+        this.d.tap?.restored(t.summary);
+        if (!reason && !this.d.focusStore.get(saved.id)) {
           // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
           // domain is the middle part of `work-<domain>-<id>`, as the hub set it at create; no hub call at startup.
           const domain = /^work-([^-]+)-/.exec(saved.workItemId)?.[1];
@@ -121,10 +133,12 @@ export class Lifecycle {
           await t.close().catch(() => {});
           throw e;
         }
+        if (check.unanswered) this.d.grad.recheckLater(saved.id);
       } catch (e) {
         this.d.opts.onError?.(new Error(`thread ${saved.id} not attached: ${e instanceof Error ? e.message : String(e)}`));
       }
     }
+    this.d.restoreHandoffs();
     // Children last, after every parent attached: before that a parent is unattached (its outbox must be kept, resuming.at is unreadable).
     // makeThread's watchShips already saw the manager: server.ts builds the manager before any thread is made.
     await this.d.recoverChildren();
@@ -161,6 +175,8 @@ export class Lifecycle {
 
   async close(): Promise<void> {
     this.closing = true;
+    this.d.registry.childSet?.flush();
+    this.d.closeRows();
     this.d.ws.releaseHook();
     this.d.grad.stop();
     this.d.mem.stop();
@@ -174,7 +190,11 @@ export class Lifecycle {
     kids?.close();
     await kids?.settled(); // (a finished child's worktree cleanup must not outlive wolfd: it would run against a repo the caller removes next)
     this.d.ws.close();
-    for (const t of this.d.threads.values()) await t.close();
+    try {
+      for (const t of this.d.threads.values()) await t.close();
+    } finally {
+      this.d.registry.childSet?.close();
+    }
     this.d.mem.dispose();
   }
 }

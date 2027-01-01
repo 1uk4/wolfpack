@@ -80,8 +80,10 @@ function cmp(a, b) {
   return 0;
 }
 
+let stamps = 0;
+/** The time plus a running number: two names made in the same millisecond must differ. */
 function stamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-");
+  return `${new Date().toISOString().replace(/[:.]/g, "-")}-${++stamps}`;
 }
 
 /** mkdir -p with mode 0700 on every directory it creates. */

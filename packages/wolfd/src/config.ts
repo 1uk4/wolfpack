@@ -13,10 +13,6 @@ export interface WolfConfig {
   extensions?: string[];
   /** Provider plug-ins to load from the plugins folder (folder names). */
   plugins?: string[];
-  telegram?: {
-    tokenEnv?: string; // env var name for bot token (default: TELEGRAM_BOT_TOKEN)
-    ownerId: number; // allowed user id
-  };
   /** `sandbox: true` (dev root <wolf home>/sandbox) or `{root}` in wolf.yaml; loadWolfConfig normalizes it to `{root}`. */
   sandbox?: { root: string };
   memory?: {

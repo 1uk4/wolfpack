@@ -35,7 +35,7 @@ export function readEngineLog(file: string, wolf: string, priceOverride?: PriceT
     if (!line.trim()) continue;
     let e: UsageEvent | undefined;
     try {
-      e = parseUsageEvent(JSON.parse(line));
+      e = parseUsageEvent(JSON.parse(line), priceOverride);
     } catch {
       continue; // a torn line
     }

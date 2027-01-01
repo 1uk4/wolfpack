@@ -10,6 +10,7 @@ import { cpSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
+import { copyImageWasm } from "../../../scripts/install/copy-image-wasm.mjs";
 import { EXTERNALS } from "./runtime-externals.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,8 @@ for (const [name, entry] of Object.entries(entries)) {
   });
   console.log(`${bundleFile(name)} ${(statSync(path.join(out, bundleFile(name))).size / 1e6).toFixed(1)} MB`);
 }
+
+copyImageWasm(path.join(out, "wolfd"));
 
 for (const [from, to] of [
   ["prompts", "wolfd/prompts"],

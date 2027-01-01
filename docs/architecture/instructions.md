@@ -48,7 +48,7 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 
 - `pull [--dir]` writes `instructions.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
 - `push` sends changed files with the recorded revision as `basedOnRevision`. A file whose hub revision moved is skipped and a short diff is printed. It also mirrors `adapter.config.instructions` from `workspace.yaml` to `instructionsSource` when they differ.
-- `seed` reads the repo `AGENTS.md` and `packages/agents/standards/*.md` and writes them once, skipping names already on the hub.
+- `seed` reads the repo `AGENTS.md` and the standards named in `packages/agents/standards/*.md`, taking `.pi/standards/<name>.md` instead where the repo has one, and writes them once, skipping names already on the hub. A `.pi/standards` file with no shipped counterpart is not seeded.
 
 ## Console
 
@@ -65,10 +65,11 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 - Symlinks: a symlinked skill folder or `SKILL.md` is listed `readOnly` (only the linked `SKILL.md` loads into the prompt, not a linked folder), and reading or writing it by id is 403. A symlinked `<den>/skills` is listed and read with every skill `readOnly`, and writes are 403. The list still shows the name and description of a symlinked skill, read through the link; its text is never served by id.
 - Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
 - This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.
+- Typed only: `disable-model-invocation: true` (any case) leaves the skill out of the prompt's skills index, so the wolf never starts it itself and it costs no context; `/<skill>` still loads it, and it still hides a pack skill of the same name. With nothing left to list there is no Skills block. Console: Settings > Skills, "Only when I type it"; the list reports `typedOnly`.
 
 ## Running a skill with /
 
-An owner message that starts with `/<skill>` (console, Telegram, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
+An owner message that starts with `/<skill>` (console, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
 
 - **Match.** `/word` at the very start of what was typed, against a skill's id, then its frontmatter name (exact, then ignoring case), then its id ignoring case, over `effectiveSkills`. No match: the message goes unchanged, except that a skill folder that is not listed gets one line saying why (unreadable or too big, or a pack skill hidden by another with the same name; hidden skills do not run). Agent, system, hand-off and loop messages never invoke a skill.
 - **Read at send time**, also for steered and queued messages, so an edit applies to the next message with no restart. Only a regular file is read. A skill that cannot be read or is over 64 KB becomes one line telling the model so.

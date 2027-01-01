@@ -69,6 +69,17 @@ const WRITES: [string, string, unknown, string?][] = [
   ["POST", "/v1/work/requests/decide", { decisions: [{ id: "nope", action: "approve" }] }],
 ];
 
+const addMachine = async (token: string, name: string) => {
+  const tag = (await call(token, "GET", "/v1/pack")).headers.get("etag")!;
+  return fetch(hub.url + "/v1/machines", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "If-Match": tag },
+    body: JSON.stringify({ name }),
+  });
+};
+const machineNames = async (token: string) =>
+  ((await (await call(token, "GET", "/v1/machines")).json()) as { machines: { name: string }[] }).machines.map((m) => m.name);
+
 describe("owner-only routes", () => {
   it("a non-owner console token gets 403 'only an owner device can do this' on key ack, domain writes, approve and reject", async () => {
     const guest = consoleToken(false);
@@ -93,17 +104,6 @@ describe("owner-only routes", () => {
     expect(r.status).toBe(403);
     expect(((await r.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
   });
-
-  const addMachine = async (token: string, name: string) => {
-    const tag = (await call(token, "GET", "/v1/pack")).headers.get("etag")!;
-    return fetch(hub.url + "/v1/machines", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "If-Match": tag },
-      body: JSON.stringify({ name }),
-    });
-  };
-  const machineNames = async (token: string) =>
-    ((await (await call(token, "GET", "/v1/machines")).json()) as { machines: { name: string }[] }).machines.map((m) => m.name);
 
   it("an owner browser token can add a machine, and the machine shows in the list", async () => {
     const phone = browserToken(true);
@@ -133,25 +133,71 @@ describe("owner-only routes", () => {
   });
 });
 
-describe("wolf skills over the relay", () => {
-  it("refuses a non-owner device a skill write and lets the owner reach the wolf host", async () => {
-    const path = "/v1/wolves/ranger/skills/notes";
-    for (const method of ["PUT", "DELETE"]) {
-      const body = method === "PUT" ? { text: "t" } : undefined;
-      for (const t of [consoleToken(false), browserToken(false), { token: workerTokenFor("hA") }])
-        expect((await call(t.token, method, path, body)).status, method).toBe(403);
-      // No such wolf in this pack: the 404 comes from the relay, past the scope check.
-      expect((await call(consoleToken(true).token, method, path, body)).status, method).toBe(404);
+// Owner-only writes the hub relays to a wolf host.
+const RELAY_WRITES: [string, string, unknown?][] = [
+  ["PUT", "/v1/wolves/ranger/skills/notes", { text: "t" }],
+  ["DELETE", "/v1/wolves/ranger/skills/notes"],
+  ["PUT", "/v1/wolves/ranger/prompts/notes", { text: "t" }],
+  ["DELETE", "/v1/wolves/ranger/prompts/notes"],
+  ["PUT", "/v1/wolves/ranger/settings", { set: {} }],
+  ["POST", "/v1/wolves/ranger/settings/reveal", { source: "env", name: "X" }],
+  ["POST", "/v1/wolves/ranger/settings/restart", {}],
+];
+// Owner-only writes the hub answers itself. The ids do not exist and no If-Match is sent, so an allowed call changes nothing.
+const HUB_WRITES: [string, string, unknown, number][] = [
+  ["PUT", "/v1/pack", {}, 400],
+  ["PATCH", "/v1/pack", {}, 400],
+  ["POST", "/v1/machines", {}, 400],
+  ["PATCH", "/v1/machines/nope", {}, 428],
+  ["DELETE", "/v1/machines/nope", undefined, 428],
+  ["POST", "/v1/wolves", {}, 400],
+  ["PATCH", "/v1/wolves/nope", {}, 428],
+  ["DELETE", "/v1/wolves/nope", undefined, 428],
+  ["POST", "/v1/wolves/nope/retire", {}, 428],
+  ["POST", "/v1/kb/entries/retire", {}, 400],
+  ["POST", "/v1/hub/maintenance/kb-retire", {}, 400],
+  ["POST", "/v1/hub/maintenance/rebuild", {}, 400],
+];
+
+describe("owner-only writes by token kind", () => {
+  it("refuses wolf, machine and non-owner device tokens a relayed wolf write, and lets the owner reach the wolf host", async () => {
+    const store = createTokenStore(dir);
+    const others = {
+      "wolf-scoped token (the target wolf's own)": store.issue("wolf:ranger@acme", "wolf").token,
+      "machine-scoped token": store.issue("machine:acme", "machine").token,
+      "scope-less worker token": workerTokenFor("hA"),
+      "non-owner browser token": browserToken(false).token,
+      "non-owner console token": consoleToken(false).token,
+    };
+    const boss = consoleToken(true);
+    for (const [method, path, body] of RELAY_WRITES) {
+      for (const [kind, token] of Object.entries(others)) expect.soft((await call(token, method, path, body)).status, `${kind} ${method} ${path}`).toBe(403);
+      // No such wolf in this pack: the 404 comes from the relay, past the owner check.
+      expect((await call(boss.token, method, path, body)).status, `${method} ${path}`).toBe(404);
     }
   });
 
-  it("refuses a demoted device a skill write, though its token keeps the owner scope", async () => {
+  it("a console token without the owner flag cannot add a machine", async () => {
+    expect((await addMachine(consoleToken(false).token, "intruder")).status).toBe(403);
+    expect(await machineNames(consoleToken(true).token)).not.toContain("intruder");
+  });
+
+  it("refuses a demoted device every owner write, though its token was issued with the owner scope", async () => {
     const store = createTokenStore(dir);
     const boss = store.issue("owner", "boss");
-    const write = async (token: string, method: string) =>
-      (await call(token, method, "/v1/wolves/ranger/skills/notes", method === "PUT" ? { text: "t" } : undefined)).status;
-    for (const token of [boss.token, boss.signedToken]) expect(await write(token, "PUT")).toBe(404); // past the gates, no such wolf
+    // 404 for a relayed write: no such wolf in this pack, so the relay was reached.
+    const writes: [string, string, unknown, number][] = [
+      ...RELAY_WRITES.map(([method, path, body]): [string, string, unknown, number] => [method, path, body, 404]),
+      ...HUB_WRITES,
+    ];
+    const tokens = [
+      ["opaque", boss.token],
+      ["signed", boss.signedToken],
+    ] as const;
+    for (const [method, path, body, asOwner] of writes)
+      for (const [kind, token] of tokens) expect.soft((await call(token, method, path, body)).status, `${kind} ${method} ${path}`).toBe(asOwner);
     store.setOwner(boss.tokenId, false);
-    for (const method of ["PUT", "DELETE"]) for (const token of [boss.token, boss.signedToken]) expect(await write(token, method), method).toBe(403);
+    for (const [method, path, body] of writes)
+      for (const [kind, token] of tokens) expect.soft((await call(token, method, path, body)).status, `${kind} ${method} ${path}`).toBe(403);
   });
 });

@@ -43,6 +43,7 @@ Apps:
 
 Core:
 - `packages/protocol`, `packages/client`: wire schemas and the typed SDK for `/v1`.
+- `packages/gateway`: standalone MCP service access with a key: tool rules, a guarded fetch and the client.
 - `packages/work`, `packages/usage`, `packages/agents`: work-item types and rules, usage accounting, agent profiles and standards.
 - `packages/engine`, `packages/prompts`: the turn engine and the prompt catalog.
 
@@ -59,7 +60,7 @@ Knowledge and memory:
 Tools and extensions:
 - `packages/cli`: the `wolfpack` command.
 - `packages/devtools`: repo tooling (tests, PRs, releases).
-- `packages/telegram-extension`, `packages/browser-extension`: optional wolf extensions.
+- `packages/browser-extension`: optional wolf extension.
 
 Other: `deploy/` (host config for self-hosting), `docs/`, `scripts/` (repo checks).
 

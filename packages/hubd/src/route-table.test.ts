@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,19 +21,24 @@ import { PACK_SKILLS_ROUTE_NAMES } from "./server/routes/pack-skills.js";
 import { WORKSPACES_ROUTE_NAMES } from "./server/routes/workspaces.js";
 import { WORK_ROUTE_NAMES } from "./server/routes/work.js";
 import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
+import { MESSAGE_ROUTE_NAMES } from "./server/routes/messages.js";
 import { GRADUATION_ROUTE_NAMES } from "./server/routes/graduation.js";
 import { LOOPS_ROUTE_NAMES } from "./server/routes/loops.js";
 import { LOOP_RUN_ROUTE_NAMES } from "./server/routes/loop-runs.js";
 import { WORK_OBSERVATIONS_ROUTE_NAMES } from "./server/routes/work-observations.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
+import { CONNECTION_ROUTE_NAMES } from "./server/routes/connections.js";
+import { GOOGLE_CLIENT_ROUTE_NAMES } from "./server/routes/google-client.js";
 import { RELAY_ROUTE_NAMES } from "./server/routes/relay.js";
 import { UPDATES_ROUTE_NAMES } from "./server/routes/updates.js";
 import { SETTINGS_ROUTE_NAMES } from "./server/routes/settings.js";
+import { PUSH_ROUTE_NAMES } from "./server/routes/push/push.js";
 import { ACTIVITY_ROUTE_NAMES } from "./server/routes/activity.js";
 import { REBUILD_ROUTE_NAMES } from "./server/routes/rebuild.js";
 import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
 import { CONTRIBUTIONS_ROUTE_NAMES } from "./server/routes/contributions.js";
 import { KB_ROUTE_NAMES } from "./server/routes/kb.js";
+import { SEND_KEY_ROUTE_NAMES } from "./server/routes/send-keys.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -57,11 +63,15 @@ describe("route table (static)", () => {
     const registered: string[] = [
       ...AUTH_ROUTE_NAMES,
       ...PACK_ROUTE_NAMES,
+      ...CONNECTION_ROUTE_NAMES,
+      ...GOOGLE_CLIENT_ROUTE_NAMES,
       ...EVENTS_ROUTE_NAMES,
       ...WORKSPACES_ROUTE_NAMES,
       ...PACK_SKILLS_ROUTE_NAMES,
       ...WORK_ROUTE_NAMES,
       ...APPROVALS_ROUTE_NAMES,
+      ...MESSAGE_ROUTE_NAMES,
+      ...SEND_KEY_ROUTE_NAMES,
       ...GRADUATION_ROUTE_NAMES,
       ...WORK_OBSERVATIONS_ROUTE_NAMES,
       ...LOOP_RUN_ROUTE_NAMES,
@@ -72,6 +82,7 @@ describe("route table (static)", () => {
       ...REBUILD_ROUTE_NAMES,
       ...ACTIVITY_ROUTE_NAMES,
       ...SETTINGS_ROUTE_NAMES,
+      ...PUSH_ROUTE_NAMES,
       ...UPDATES_ROUTE_NAMES,
       ...RELAY_ROUTE_NAMES,
     ];
@@ -149,8 +160,20 @@ async function probe(base: string, r: { method: string; path: string }, headers:
   }
 }
 
+function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, {
+      headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" },
+    });
+    req.on("response", (res) => (res.resume(), resolve(res.statusCode!)));
+    req.on("upgrade", (_res, socket) => (socket.destroy(), resolve(101)));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 describe("route table (behaviour)", () => {
-  it("answers every V1_ROUTES entry the pinned way for no token, owner, browser, worker and a wolf-scoped token", async () => {
+  it("answers every V1_ROUTES entry the pinned way for no token, owner, browser, worker and a wolf-scoped token, and a send key", async () => {
     dir = mkdtempSync(join(tmpdir(), "hubd-routes-"));
     seedFixture(dir);
     await writePack(dir, pack(), { expectRevision: 0 });
@@ -174,8 +197,15 @@ describe("route table (behaviour)", () => {
       body: JSON.stringify({ scope: "wolf:alpha@demo-mac", label: "t" }),
     });
     const scoped = ((await issued.json()) as { signedToken: string }).signedToken;
+    const made = await fetch(hub.url + "/v1/send-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...OP },
+      body: JSON.stringify({ wolf: "alpha", label: "t" }),
+    });
+    const sendKey = { Authorization: `Bearer ${((await made.json()) as { key: string }).key}` };
     const kinds: Record<string, Record<string, string>> = {
       none: {},
+      sendKey,
       browser: { Authorization: "Bearer test-browser-token" },
       worker: workerHeaders("demo-mac"),
       wolfScoped: { Authorization: `Bearer ${scoped}` },
@@ -187,6 +217,12 @@ describe("route table (behaviour)", () => {
       for (const [k, h] of Object.entries(kinds)) row[k] = await probe(hub.url, r, h);
       table[key(r)] = row;
     }
+    const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send"]);
+    expect(Object.keys(table).filter((k) => !open.has(k) && !table[k]!.sendKey!.startsWith("401"))).toEqual([]);
+    expect(table["POST /v1/send"]!.sendKey).toBe("handler");
+    for (const path of ["/", "/v1/nope", "/v1/send/", "/v1/send-keys/x/y"])
+      expect(await probe(hub.url, { method: "GET", path }, sendKey)).toBe("401 unauthenticated");
+    expect(await upgradeStatus(hub.url + "/v1/link", sendKey)).toBe(401);
     if (process.env.UPDATE_ROUTE_TABLE) writeFileSync(SNAPSHOT, JSON.stringify(table, null, 2) + "\n");
     expect(table).toEqual(JSON.parse(readFileSync(SNAPSHOT, "utf8")));
   }, 60_000);

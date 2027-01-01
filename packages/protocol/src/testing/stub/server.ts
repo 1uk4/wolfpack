@@ -239,6 +239,14 @@ export class StubServer {
         this.wolf(params.name);
         return this.json(res, 200, { home: { threads: 0, bytes: 0 }, feature: { threads: 0, bytes: 0 }, subagent: { threads: 0, bytes: 0 } });
       }
+      case "getWolfUsage": {
+        this.wolf(params.name);
+        return this.json(res, 200, { machine: "stub", days: [] });
+      }
+      case "getWolfLimits": {
+        this.wolf(params.name);
+        return this.json(res, 200, { readings: [] });
+      }
       case "listChildren": {
         const parent = this.thread(params.id);
         return this.json(res, 200, {

@@ -23,7 +23,8 @@ import { subtreeLinkLength } from "./layout.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";
 import { featureProgress, type FeatureProgress } from "./feature-progress.ts";
-import type { GroupBy } from "./render-settings.ts";
+import type { GroupBy, LayoutMode } from "./render-settings.ts";
+import { planetsOf, type Planet } from "./planets.ts";
 import type { GraphGroups } from "./groups.ts";
 
 /** One entry of the payload's `domains` list. */
@@ -391,6 +392,7 @@ export interface KbCanvasData {
   groups: KbCanvasGroup[];
   /** Work node id -> completed share of its child work items (see feature-progress.ts); the live layer draws the feature wolf's green ring from it. */
   featureProgress: Map<string, FeatureProgress>;
+  planets?: Planet[] | undefined;
   /** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's Workspace node, folder on a folder workspace's dom: node. */
   glyphs?: KbCanvasGlyph[];
   /** Workspace trees (work-wolfpack-31ef7Ct): per workspace `ws:<name>`, its Workspace node plus every branch node. The live lean moves exactly these; never saved. */
@@ -487,7 +489,7 @@ function workLinkLengths(nodes: ReadonlyArray<Pick<KbGraphNode, "id" | "kind">>,
  *  topics): `partOf` mirrors it and `dependsOn` is a cross-link, shown on the
  *  detail card instead. Edges to missing endpoints and duplicates are
  *  dropped; edge direction is irrelevant on the canvas (no arrowheads). */
-export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups; work?: boolean }): KbCanvasData {
+export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups; work?: boolean; layoutMode?: LayoutMode }): KbCanvasData {
   const colors = domainColors(graph);
   const blocked = blockedWorkIds(graph);
   const ids = new Set<string>();
@@ -544,6 +546,7 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
     depths,
     groups: opts.groups ? canvasGroups(graph, opts.groups, colors) : [],
     featureProgress: featureProgress(graph.nodes, graph.edges),
+    ...(opts.layoutMode === "planets" && { planets: planetsOf(graph.nodes, nodes, edges, opts.groups) }),
   };
 }
 
@@ -566,6 +569,7 @@ export function rendererFeed(data: KbCanvasData, positions: ReadonlyMap<string, 
     wsHome: data.wsHome,
     depths: data.depths,
     featureProgress: data.featureProgress,
+    planets: data.planets,
   };
 }
 

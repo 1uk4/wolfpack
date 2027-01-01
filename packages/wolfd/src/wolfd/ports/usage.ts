@@ -11,6 +11,7 @@ import type {
   UsageIngestCall,
   UsageIngester,
   UsageIngesterOptions,
+  WolfUsage,
 } from "@wolfpack/usage";
 
 export type { PriceTable, StampRegistry, UsageBackfillSource, UsageEvent, UsageIngestCall };
@@ -28,7 +29,8 @@ export interface UsagePort {
   createConvThreadMap(o: { file: string }): ConvThreadMap;
   convThreadsFile(den: string): string;
   machineId(env?: NodeJS.ProcessEnv): string;
+  summarizeWolf(ledgerDir: string, o: { wolf: string; machine: string; ownMachine?: string; priceOverride?: PriceTable }): Promise<WolfUsage>;
   /** One parsed ledger line as an event, or undefined when it is not one. */
-  parseEvent(raw: unknown): UsageEvent | undefined;
+  parseEvent(raw: unknown, override?: PriceTable): UsageEvent | undefined;
   defaultLedgerDir(): string;
 }

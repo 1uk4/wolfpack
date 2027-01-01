@@ -68,13 +68,14 @@ describe("ThreadRuntime wiring of the frozen prompt sections", () => {
     return (ext.sections as unknown as Array<{ render(i: unknown, c: unknown): Promise<string | undefined> }>)[0]!;
   };
 
-  it("a subagent thread's sections render fresh each request (not frozen)", async () => {
+  it("a subagent thread's sections keep the shown text and announce nothing", async () => {
     thread("81", "subagent");
     const text = { v: "- a (1)" };
     const sec = kb(text);
     await sec.render({ conversationId: "81", shown: {} }, ctx);
     text.v = "- a (1)\n- b (1)";
-    expect(await sec.render({ conversationId: "81", shown: tagged("- a (1)") }, ctx)).toBe(text.v);
+    expect(await sec.render({ conversationId: "81", shown: tagged("- a (1)") }, ctx)).toBe("- a (1)");
+    expect((await pendingContextNotice("/den-wiring", "81")).text).toBe("");
   });
 
   it("closing a thread frees its context state", async () => {

@@ -368,7 +368,7 @@ describe("Usage tables on the Knowledge index", () => {
       ["s-kid", "2", "3", "50%"],
       ["__unplaced", "1", "0", "100%"],
     ]);
-    assert.equal(m.host.querySelector("[role=status]"), null);
+    assert.ok(m.host.querySelector("[role=status]") === null);
   });
   it("opens a section row to its own entries, each linking to the entry view", async () => {
     const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi().api });
@@ -397,7 +397,7 @@ describe("Usage tables on the Knowledge index", () => {
     for (const status of [404, 503]) {
       const m = await mountView(<KnowledgePage />, { hash: "#/kb?domain=alpha", api: fakeApi({ usageError: { status } }).api });
       assert.match(text(m.host), /Usage counts are not available on this hub yet/);
-      assert.equal(m.host.querySelector("tr[data-section]"), null);
+      assert.ok(m.host.querySelector("tr[data-section]") === null);
       unmountView();
     }
   });

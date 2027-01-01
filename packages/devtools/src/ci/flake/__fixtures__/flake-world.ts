@@ -42,7 +42,7 @@ export function flakeRepo() {
     });
 
 /** A committed repo and a ready run on it, the repo itself standing in for the worktree. */
-  function world(o: { name?: string; env?: Record<string, string>; minutes?: number; files?: Record<string, string> } = {}) {
+  function world(o: { name?: string; env?: Record<string, string>; minutes?: number; files?: Record<string, string>; fileMs?: number } = {}) {
     const files = { "package.json": '{"type":"module"}', ".gitignore": "node_modules\n", "lib.mjs": LIB, ...(o.files ?? { "a.test.mjs": TEST }) };
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(repo, file)), { recursive: true });
@@ -62,7 +62,7 @@ export function flakeRepo() {
     const state = {
       ...{ version: 1, id, file, name, worktree: repo, branch: "trunk", base: "trunk", baseSha: git(["rev-parse", "HEAD"]).trim() },
       ...{ createdAt: new Date(now).toISOString(), deadline: new Date(now + (o.minutes ?? 5) * 60_000).toISOString() },
-      ...{ status: "ready", env: { SEEN: seen, ...o.env }, pid: 1, pidStart: "gone" },
+      ...{ status: "ready", env: { SEEN: seen, ...o.env }, ...(o.fileMs && { fileMs: o.fileMs }), pid: 1, pidStart: "gone" },
     };
     writeFileSync(join(dir, "state.json"), JSON.stringify(state));
     const out: string[] = [];
@@ -75,6 +75,8 @@ export function flakeRepo() {
       queue: { dir: join(root, "queue"), slots: 1 },
       runs: { plain: 2, load: 2, delay: 7 },
       cpus: 2,
+      // One pass to fit: how fast this machine runs the fixture stops nothing. Tests of the early stop ask for more.
+      passes: { min: 1, max: 300 },
       signals,
       buildSteps: () => [],
       packageBuild: () => ({ cmd: "build", args: [] }),

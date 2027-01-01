@@ -23,6 +23,7 @@ import {
   GROUP_BYS,
   isGroupBy,
   parseSince,
+  priceOverrideFromEnv,
   readLedger,
   convThreadsFile,
   createConvThreadMap,
@@ -129,7 +130,18 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
     if (!maps.has(w)) maps.set(w, createConvThreadMap({ file: convThreadsFile(denOf(w)) }));
     return maps.get(w);
   };
-  const report = aggregate(resolveThreads(readLedger(ledgerDir, since), mapFor), by, { since, wolf, ...(opts.thread ? { thread: opts.thread } : {}) });
+  const report = aggregate(
+    resolveThreads(
+      readLedger(
+        ledgerDir,
+        since,
+        priceOverrideFromEnv(process.env, (l) => console.error(l)),
+      ),
+      mapFor,
+    ),
+    by,
+    { since, wolf, ...(opts.thread ? { thread: opts.thread } : {}) },
+  );
 
   if (opts.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");

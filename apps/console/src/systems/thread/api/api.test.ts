@@ -81,6 +81,18 @@ describe("watchThread on the SDK", () => {
     assert.equal("from" in first.opts, false);
   });
 
+  it("asks for the newest 200 messages while the reader holds nothing, and for what it holds once it does", async () => {
+    const v1 = fakeV1([{ frames: [], then: "end" }]);
+    const ctl = new AbortController();
+    const api = createSdkThreadApi(v1 as never, { sleep: async () => ctl.abort() });
+    let held: string | undefined;
+    for await (const _ of api.watchThread("t1", { signal: ctl.signal, since: () => held })) void _;
+    const { freshQuery } = v1.calls[0]!.opts as { freshQuery?: () => unknown };
+    assert.deepEqual(freshQuery?.(), { limit: 200 });
+    held = "entry-4";
+    assert.deepEqual(freshQuery?.(), { since: "entry-4" });
+  });
+
   it("reports an undefined cursor when the server answers a resume with a resync", async () => {
     const v1 = fakeV1([
       { frames: [{ id: "boot2:1", event: { type: "resync" } }], then: "end" },

@@ -46,7 +46,7 @@ describe("dropdown menu primitive", () => {
       await tick();
     });
     assert.equal(picked, 1);
-    assert.equal(document.body.querySelector('[role="menu"]'), null);
+    assert.ok(document.body.querySelector('[role="menu"]') === null);
   });
 
   it("Esc closes only the menu: a pane or sheet layer behind it does not hear it", async () => {
@@ -74,7 +74,7 @@ describe("dropdown menu primitive", () => {
       await tick();
     });
     pop();
-    assert.equal(document.body.querySelector('[role="menu"]'), null);
+    assert.ok(document.body.querySelector('[role="menu"]') === null);
     assert.equal(behind, 0);
   });
 });

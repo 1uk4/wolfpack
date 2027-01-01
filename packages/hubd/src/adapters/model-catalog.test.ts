@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InventoryEntry } from "@wolfpack/protocol";
 import { DEFAULT_PRICES } from "@wolfpack/usage";
 import { KNOWN_MODELS } from "@wolfpack/engine";
+import { LOOKUP_MODELS } from "@wolfpack/engine/providers";
 import { BUILTIN_MODELS, modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
 
 const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys }) as InventoryEntry;
@@ -23,6 +24,14 @@ describe("model catalog prices", () => {
     const rate = DEFAULT_PRICES.models["anthropic/claude-sonnet-5-5"]!;
     expect(sonnet.price).toEqual({ input: rate.input, output: rate.output });
     expect(BUILTIN_MODELS.find((m) => m.id === "nova-3")!.price).toBeUndefined();
+  });
+});
+
+describe("model catalog and engine", () => {
+  it("every selectable built-in Anthropic chat model resolves in the engine", () => {
+    const known = new Set(LOOKUP_MODELS.anthropic!({ cwd: "/w", env: {} }).map((m) => m.id));
+    const selectable = BUILTIN_MODELS.filter((m) => m.provider === "anthropic" && m.kind === "chat");
+    expect(selectable.map((m) => m.id).filter((id) => !known.has(id))).toEqual([]);
   });
 });
 

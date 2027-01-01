@@ -1,4 +1,4 @@
-/** WOLF ORBIT (pure): a saved-topic dot circles its own wolf, just outside the wolf's observation buffer arc, and follows it. Nothing here knows where Home is. */
+/** WOLF ORBIT (pure): a saved-topic dot circles its own wolf, just outside the wolf's observation buffer arc, and follows it. */
 import { orbitPhase, ringSlots, type Pt } from "./live-rings";
 
 /** The wolf a dot orbits: its centre and icon radius (world units). */

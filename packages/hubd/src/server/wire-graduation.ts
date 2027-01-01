@@ -11,6 +11,7 @@ import { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
+import type { WolfMessageStore } from "../services/messages/wolf-messages.js";
 import type { createEventBus } from "../services/events/events.js";
 import type { createRegistry } from "../services/registry/registry.js";
 import type { Relay } from "../services/relay/index.js";
@@ -20,10 +21,14 @@ import type { PendingPromotes } from "../services/curator/pending-promotes.js";
 import type { HubOptions } from "../server.js";
 
 export interface WireGraduationDeps {
+  connections(): import("../services/connections/connection-store.js").ConnectionStore;
   roots: KbRoots;
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   workObservations: ReturnType<typeof createWorkObservationStore>;
   approvals: ReturnType<typeof createApprovalStore>;
+  wolfMessages: WolfMessageStore;
+  /** A message was decided: send its machine commands. */
+  messageDecided: (id: string) => void;
   bus: ReturnType<typeof createEventBus>;
   itemDomain: (id: string) => string | undefined;
   workRev: { n: number };
@@ -34,6 +39,16 @@ export interface WireGraduationDeps {
   curator: () => Curator | undefined;
   pendingPromotes: () => PendingPromotes | undefined;
   loopAttention: () => { workId: string; runId: string; raisedAt: string; text: string }[];
+  loopRun: (workId: string, runId: string) => { wolf: string; threadId?: string } | undefined;
+}
+
+function toolAsks<T>(read: () => T, none: T): T {
+  try {
+    return read();
+  } catch (e) {
+    console.error(`hubd: needs-you without the waiting tool calls: ${e instanceof Error ? e.message : String(e)}`);
+    return none;
+  }
 }
 
 export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
@@ -64,13 +79,15 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : [];
   };
   const needsYou = createNeedsYou({
+    decidedMessages: () => d.wolfMessages.decidedIds(),
     readWolves: async () => {
-      const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
+      const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, `/v1/threads?wolf=${encodeURIComponent(w)}`]);
       const answers = new Map<string, { cards: unknown[]; threads: unknown[] }>();
       for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: threadList(b[1]) });
       return { answers, unavailable: r.unavailable, wolves: r.wolves };
     },
-    pendingRequests: () => approvals.list({ status: "pending" }),
+    pendingRequests: () => [...approvals.list({ status: "pending" }), ...toolAsks(() => d.connections().asks.requests("pending"), [])],
+    toolAskIds: () => toolAsks(() => d.connections().asks.cardKeys(), new Set<string>()),
     existing: (ids) => {
       try {
         const all = loadWorkState(roots);
@@ -93,6 +110,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       return out;
     },
     loopAttention: d.loopAttention,
+    loopRun: d.loopRun,
     now: opts.now,
   });
   /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */
@@ -219,10 +237,27 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
           );
       }
     }
+    const current = approvals.get(rid);
+    if (current.kind === "tool_call") throw new HubError("invalid_request", `request ${rid} is a tool call, which is decided in the ask store`);
+    if (current.kind === "message") {
+      // Approve and reject of a message request are the message's own decision (the one decision point).
+      if (current.status !== "pending") {
+        d.wolfMessages.reconcile(); // a message a crash left open behind its decided request
+        throw new HubError("invalid_request", `request ${rid} is already ${current.status}`);
+      }
+      d.wolfMessages.decideMessage(current.messageId, action === "approve" ? "sent" : "declined", by, reason);
+      return approvals.get(rid) as typeof current;
+    }
     return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }
   /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
   async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {
+    if (done.kind === "message") {
+      bus.emit({ type: "work-request-changed", requestId: done.id, kind: done.kind, status: done.status });
+      bus.requestDecided(done);
+      d.messageDecided(done.messageId);
+      return;
+    }
     bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
     const doneDomain = itemDomain(done.workId);
     bus.requestDecided(done, doneDomain);
@@ -236,7 +271,13 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
         doneDomain,
       );
   }
+  /** Events and commands after a direct send or decline. */
+  async function announceMessageDecided(out: { message: { id: string }; request?: ReturnType<typeof decideRequestOnce> }) {
+    if (out.request) await announceRequestDecided(out.request);
+    else d.messageDecided(out.message.id);
+  }
   return {
+    announceMessageDecided,
     announceGraduated,
     needsYou,
     flushObservations,

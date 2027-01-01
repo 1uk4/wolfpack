@@ -3,7 +3,7 @@ import { mergeChildren } from "../model/children";
 import type { V1Api } from "@wolfpack/client";
 import type { SubagentSummary, ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
-import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
+import { FIRST_PAGE_CAP, type ResyncSignal, type ThreadApi, type WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
 export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames" | "work">>;
@@ -21,8 +21,15 @@ export interface SdkOptions {
 /** A stream that closed sooner than this after opening is not a normal turn-end close: the reopen waits MIN_REOPEN_MS. */
 const SHORT_STREAM_MS = 1000;
 const MIN_REOPEN_MS = 250;
-/** How long approveGraduations keeps looking for the wolf's graduation requests. */
-const APPROVE_DEADLINE_MS = 120_000;
+/** How long approveGraduations keeps looking for the wolf's graduation requests: a queued answer, the wolf's turn, then one filing per pick. */
+const APPROVE_DEADLINE_MS = 30 * 60_000;
+/** Poll every 2 s for the first two minutes, then every 15 s. */
+const APPROVE_FAST_MS = 120_000;
+/**
+ * A request counts as answering a card only when the hub dated it this long after the wolf dated the card. The two clocks are
+ * different machines': a request older than the card must not pass on skew, and one too close to tell stays in Needs you.
+ */
+const CLOCK_SKEW_MS = 5000;
 
 export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
   const base = options.reopenDelayMs ?? 1000;
@@ -55,19 +62,28 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     compact: (id) => client.threads.compact({ path: { id }, body: {} }),
     getContext: (id) => client.threads.context({ path: { id } }),
     answerCard: (id, callId, answers) => client.threads.answerCard({ path: { id, callId }, body: { answers } }),
-    approveGraduations: async (ids, signal) => {
+    approveGraduations: async (ids, wolf, raisedAt, signal) => {
       const work = client.work;
-      if (!work) return;
+      const notBefore = Date.parse(raisedAt) + CLOCK_SKEW_MS;
+      if (!work || Number.isNaN(notBefore)) return;
       const left = new Set(ids);
       // The wolf files each request when it reconciles the answer: look for them until the deadline.
-      const deadline = now() + APPROVE_DEADLINE_MS;
+      const started = now();
+      const deadline = started + APPROVE_DEADLINE_MS;
+      const opts = signal ? { signal } : undefined; // each call also has the client's own request timeout
       while (left.size && !signal?.aborted && now() < deadline) {
         try {
-          const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId));
+          const open = (await work.listRequests(undefined, opts)).requests.filter(
+            (r) =>
+              r.status === "pending" && r.kind === "graduate" && r.requestedBy.wolf === wolf && left.has(r.workId!) && Date.parse(r.requestedAt) >= notBefore,
+          );
           if (open.length && !signal?.aborted) {
             try {
-              await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
-              for (const r of open) left.delete(r.workId);
+              const { results } = await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } }, opts);
+              // The call succeeds even when some decisions fail: only the `ok` ones are done.
+              const done = new Set(results.filter((x) => x.ok).map((x) => x.id));
+              for (const r of open) if (done.has(r.id)) left.delete(r.workId!);
+              if (done.size < open.length) console.warn("approveGraduations: the hub refused a graduation request; retrying");
             } catch {
               console.warn("approveGraduations: deciding the graduation requests failed; retrying");
             }
@@ -75,7 +91,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
         } catch {
           // a failed list is retried on the next pass
         }
-        if (left.size && !signal?.aborted) await sleep(2000, signal);
+        if (left.size && !signal?.aborted) await sleep(now() - started < APPROVE_FAST_MS ? 2000 : 15_000, signal);
       }
     },
     skipCard: (id, callId) => client.threads.skipCard({ path: { id, callId } }),
@@ -129,12 +145,18 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       : {}),
     /**
      * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is
-     * surfaced here, not retried. This wrapper only reopens from the cursor after a clean close ([DONE] at turn-end, or an idle close).
-     * No cursor on the first open: the server answers with a snapshot. A `resync` drops the cursor so the reopen gets one.
+     * surfaced here, not retried; only a clean close ([DONE] at turn-end, or idle) is reopened. A `resync` drops the cursor for a snapshot.
      */
     async *watchThread(id, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent | ResyncSignal> {
       let cursor = opts.cursor;
       let idle = 0;
+      const held = opts.since;
+      const freshQuery = held
+        ? () => {
+            const since = held();
+            return since ? { since } : { limit: FIRST_PAGE_CAP };
+          }
+        : undefined;
       while (!opts.signal?.aborted) {
         const openedAt = now();
         let frames = 0;
@@ -144,6 +166,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
           {
             ...(opts.signal ? { signal: opts.signal } : {}),
             ...(cursor !== undefined ? { lastEventId: cursor } : {}),
+            ...(freshQuery ? { freshQuery } : {}),
             onEventId: (c) => {
               cursor = c;
               opts.onCursor?.(c);

@@ -7,12 +7,11 @@ import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import {
-  CompactionEntry,
   ConversationBusy,
   createRegistry,
   Harness,
+  LiveDoc,
   ProviderDoc,
   watchEvents,
   type AgentChange,
@@ -23,7 +22,15 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { compactionSettings, contextTokens, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
+import {
+  compactionSettings,
+  contextTokens,
+  createCompactionHistory,
+  startAtRange,
+  thresholds,
+  type CompactionConfig,
+  type EngineContextStats,
+} from "./compaction.js";
 import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
@@ -32,6 +39,7 @@ import { engineVersion } from "./version.js";
 import { steerConversation, stopConversation } from "./interrupt.js";
 import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
+import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
 const ctx = BACKGROUND_CONTEXT;
 /** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
@@ -102,6 +110,8 @@ export interface SubmitOptions {
   cardAnswers?: CardAnswerData;
   /** Owner Steer: with whenBusy steer, cut the running tools at once instead of waiting for the tool round. Other steers (handoffs, subagent briefs) keep waiting. */
   interrupt?: boolean;
+  /** Deduplication key, saved in the same commit as the submission: a repeat returns the first one and adds nothing. */
+  requestId?: string;
 }
 
 export interface SubmitResult {
@@ -121,6 +131,7 @@ export interface EngineWatch {
 export interface EngineConversation {
   readonly id: string;
   submit(opts: SubmitOptions): Promise<SubmitResult>;
+  hasRequest(requestId: string): Promise<boolean>;
   /**
    * Remove a submission that is still queued (pi-durable `Submission.abort`: its inbox item goes and it settles unanswered, so
    * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
@@ -167,6 +178,7 @@ export interface WolfEngine {
   readonly harness: Harness;
   /** Names of every tool the installed extensions register (what a conversation with no `tools` selection is offered). */
   toolNames(): string[];
+  setCompactionStartAt(startAt: number | undefined): void;
   /** Continue interrupted work. Call on every start. */
   resume(): void;
   close(): Promise<void>;
@@ -225,6 +237,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
   const storage = await openNodeSqliteStorage(storagePath);
   const defaultCwd = opts.cwd ?? process.cwd();
+  let compaction = opts.compaction;
+  let compactionNow = compactionSettings(models, compaction);
   const harness = await Harness.open(
     storage,
     {
@@ -232,10 +246,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       registry,
       env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? defaultCwd }),
       onReport: opts.onReport,
-      ...((): { settings?: { compaction: NonNullable<ReturnType<typeof compactionSettings>> } } => {
-        const c = compactionSettings(models, opts.compaction);
-        return c ? { settings: { compaction: c } } : {};
-      })(),
+      settings: () => (compactionNow ? { compaction: compactionNow } : {}),
     },
     ctx,
   );
@@ -260,7 +271,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   });
 
   const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
-  const statsCache = new Map<string, { head: string; count: number; lastAt: number | undefined }>();
+  const compactionHistory = createCompactionHistory();
 
   const wrap = (conv: Conversation): EngineConversation => {
     /** The running Stop final step: the owner's next message cancels it and gets the tools back before anything is submitted. */
@@ -297,7 +308,6 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           )
           .then((r) => {
             manual.delete(id);
-            statsCache.delete(id);
             return r;
           });
         const entry = { taskId: String(taskId), done };
@@ -308,54 +318,33 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async contextStats() {
         const id = String(conv.id);
         const view = await conv.context(ctx);
-        // Compaction history: cached on the newest entry id; the history only grows when an entry is appended.
-        // A compaction's head marker may carry a higher id than the kept tail, so key on both.
-        const head = `${view.head?.id ?? -1}:${view.entries.reduce((m, e) => Math.max(m, e.id as number), -1)}`;
-        let hist = statsCache.get(id);
-        if (!hist || hist.head !== head) {
-          let count = 0;
-          let lastAt: number | undefined;
-          let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
-          do {
-            const page = await conv.entries({ order: "descending" }, 200, cursor, ctx);
-            for (const e of page.items) {
-              if (!CompactionEntry.is(e)) continue;
-              count++;
-              if (lastAt === undefined) lastAt = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-            }
-            cursor = page.next;
-          } while (cursor);
-          hist = { head, count, lastAt };
-          statsCache.set(id, hist);
-        }
         let window: number | undefined;
         const ref = (await conv.agent(ctx)).model;
         if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
-        // Live compactions (manual or automatic) live in the conversation's snapshot.
+        // Live document, not a watch (which builds a snapshot); read before the history, so a compaction finishing between the two is counted.
         let compacting = manual.has(id);
-        if (!compacting) {
-          const stream = await watchEvents(harness, conv.id, ctx);
-          try {
-            compacting = stream.snapshot.compactions.length > 0;
-          } finally {
-            await stream.stop().catch(() => {});
-          }
-        }
+        compacting ||= ((await harness.snapshot(LiveDoc, conv.id, ctx))?.compactions?.length ?? 0) > 0;
+        const hist = await compactionHistory(conv);
         return {
           tokens: contextTokens(view),
-          ...(window ? { window, ...thresholds(window, opts.compaction) } : {}),
+          ...(window ? { window, ...thresholds(window, compaction), ...startAtRange(window, compaction) } : {}),
           compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
           compacting,
         };
       },
 
-      async submit({ input, whenBusy, cardAnswers, interrupt }) {
+      async hasRequest(requestId) {
+        return (await harness.commit((tx) => tx.submissionByRequest(conv.id, requestId), ctx)) !== undefined;
+      },
+
+      async submit({ input, whenBusy, cardAnswers, interrupt, requestId }) {
         const inStopFinal = stopFinal !== undefined;
         await endStopFinal(); // tools back on before any owner input starts a turn
         const send = async (busy: WhenBusy) => {
           let sub;
           try {
-            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}) }, ctx);
+            const extra = { ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}), ...(requestId !== undefined ? { requestId } : {}) };
+            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...extra }, ctx);
           } catch (err) {
             if (err instanceof ConversationBusy) throw new EngineBusyError();
             throw err;
@@ -513,6 +502,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         .snapshot()
         .tools()
         .map((t) => t.tool.name),
+    setCompactionStartAt(startAt) {
+      const { startAt: _old, ...rest } = compaction ?? {};
+      compaction = { ...rest, ...(startAt !== undefined ? { startAt } : {}) };
+      compactionNow = compactionSettings(models, compaction);
+    },
     resume: () => harness.resume(),
     close: async () => {
       detachReader();
@@ -523,6 +517,6 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
 function defaultModels(): Models {
   const models = createModels();
-  models.setProvider(anthropicProvider());
+  models.setProvider(anthropicWithAddedModels());
   return models;
 }

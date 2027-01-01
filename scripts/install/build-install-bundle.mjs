@@ -4,11 +4,12 @@
  * (GET /v1/install on the hub) unpacks, so a fresh machine needs no git, pnpm or build.
  *   node scripts/install/build-install-bundle.mjs [--out DIR] [--channel stable|main] [--version X] [--ref R]     (run after `pnpm build:packages`; default out: dist-release)
  * Writes <out>/wolfpack-bundle-<version>.tar.gz, a copy <out>/wolfpack-bundle.tar.gz (the fixed name the installer downloads) and a .sha256 beside each.
- * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
+ * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs (with photon_rs_bg.wasm beside it), hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
  * workerd/updater-root-core.mjs + workerd/wolfd-unit.sh + wolfd/launch.sh (the root host's updater, wolfd command and wolfd launcher, deploy/update/bundle/),
  * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
- * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den).
+ * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den) and
+ * LICENSE, NOTICE and licenses/ (the licence texts).
  * Native modules: none are bundled. ws, onnxruntime and the like are optional and left external (ws falls back to plain JS).
  */
 import { execFileSync } from "node:child_process";
@@ -18,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
+import { copyImageWasm } from "./copy-image-wasm.mjs";
 import { bundleFileName, defaultBundleVersion, engineVersionDefine, versionsFromCheckout } from "./bundle-versions.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
 import { AVAILABLE_EXTENSIONS } from "../../packages/cli/dist/core/extensions.js";
@@ -26,7 +28,7 @@ import { readPiDurableVersion } from "../../packages/engine/dist/turn/version.js
 /** The shipped defaults the bundled wolfd resolves beside its own dir (bundledPromptsDir, bundledAgentsDir, bundledStandardsDir). */
 const BUNDLE_ASSET_DIRS = ["prompts", "agents", "standards"];
 /** The repo extensions every bundle carries (registry keys, packages/cli/src/core/extensions.ts). */
-const BUNDLE_EXTENSIONS = ["memory", "browser", "telegram"];
+const BUNDLE_EXTENSIONS = ["memory", "browser"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const arg = (n) => {
@@ -62,6 +64,7 @@ for (const [entry, file] of [
 ]) {
   await esbuild.build({ ...common, entryPoints: [path.join(root, entry)], outfile: path.join(top, file) });
 }
+copyImageWasm(path.join(top, "wolfd"));
 // What a root host needs beyond the entry points (deploy/update/setup.sh, units/): the root updater core, workerd's wolfd command and wolfd's launcher.
 mkdirSync(path.join(top, "workerd"), { recursive: true });
 await esbuild.build({
@@ -74,6 +77,7 @@ cpSync(path.join(root, "deploy/update/bundle/launch.sh"), path.join(top, "wolfd/
 chmodSync(path.join(top, "workerd/wolfd-unit.sh"), 0o755);
 chmodSync(path.join(top, "wolfd/launch.sh"), 0o755);
 for (const dir of BUNDLE_ASSET_DIRS) cpSync(path.join(root, "packages", "agents", dir), path.join(top, dir), { recursive: true });
+for (const f of ["LICENSE", "NOTICE", "licenses"]) cpSync(path.join(root, f), path.join(top, f), { recursive: true });
 const builtKeys = [];
 for (const key of BUNDLE_EXTENSIONS) {
   if (await buildDurableExtension(key, path.join(top, "extensions"))) builtKeys.push(key);

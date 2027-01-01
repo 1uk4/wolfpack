@@ -102,6 +102,9 @@ export const ThreadContextSchema = z.object({
   startAt: z.number().int().nonnegative().optional(),
   /** A generation waits for a compaction past this (window - reserveTokens). */
   waitAt: z.number().int().nonnegative().optional(),
+  /** The `compaction.startAt` sizes that apply unclamped to this thread's model; when max is below min, none does. */
+  minStartAt: z.number().int().nonnegative().optional(),
+  maxStartAt: z.number().int().nonnegative().optional(),
   compactions: z.object({ count: z.number().int().nonnegative(), /** ISO time of the newest one. */ lastAt: z.string().optional() }),
   /** A compaction started by this wolf is in flight. */
   compacting: z.boolean(),

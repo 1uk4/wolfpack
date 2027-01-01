@@ -12,6 +12,22 @@ import { Notice } from "./notice";
 
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
 
+function WaitingText({ one, many, on, more, tail }: { one: string; many: string; on: string[]; more?: number; tail: string }): ReactNode {
+  if (on.length === 1 && !more) return `${one} ${on[0]}${on[0]!.endsWith("…") ? "" : "."} ${tail}`;
+  return (
+    <>
+      <p>{many}</p>
+      {on.map((item, i) => (
+        <p key={i}>{item}</p>
+      ))}
+      {more ? <p>{`and ${more} more`}</p> : null}
+      <p>{tail}</p>
+    </>
+  );
+}
+
+const waitText = "min-w-0 flex-1 basis-64 break-words";
+
 export function MachineUpdateArea({
   machine,
   input,
@@ -49,6 +65,9 @@ export function MachineUpdateArea({
       Updating…
     </Button>
   );
+  const restartNow = (
+    <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `Restart now sent to ${machine}.`)} />
+  );
   return (
     <div id={`machine-update-${machine}`} data-testid={`machine-update-${machine}`} className={focused ? "ring-2 ring-primary" : undefined}>
       {area.kind === "unsupported" ? (
@@ -77,9 +96,47 @@ export function MachineUpdateArea({
         </p>
       ) : area.kind === "waiting" ? (
         <div role="status" className={line}>
-          <Loader2 data-spinner className="size-3 animate-spin" aria-hidden="true" />
-          <span>{area.wolves > 0 ? `Waiting for ${area.wolves} wolf${area.wolves === 1 ? "" : "es"} to go idle` : "Waiting for wolves to go idle"}</span>
-          <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `Restart now sent to ${machine}.`)} />
+          <div className={`${waitText} flex items-start gap-2`}>
+            <Loader2 data-spinner className="mt-1 size-3 shrink-0 animate-spin" aria-hidden="true" />
+            <div className="min-w-0">
+              {area.on ? (
+                <WaitingText
+                  one="Waiting for"
+                  many="Waiting for:"
+                  on={area.on}
+                  more={area.more}
+                  tail={`The update starts by itself when ${area.on.length > 1 ? "they finish" : "it finishes"}.`}
+                />
+              ) : area.wolves > 0 ? (
+                `Waiting for ${area.wolves} wolf${area.wolves === 1 ? "" : "es"} to go idle`
+              ) : (
+                "Waiting for wolves to go idle"
+              )}
+            </div>
+          </div>
+          {restartNow}
+        </div>
+      ) : area.kind === "blocked" ? (
+        <div role="status" className={line}>
+          <div className={waitText}>
+            {area.on ? (
+              <WaitingText
+                one="Not updated yet. Still busy:"
+                many="Not updated yet. Still busy:"
+                on={area.on}
+                more={area.more}
+                tail={area.retries ? "It retries by itself within 30 minutes." : `Press Update when ${area.on.length > 1 ? "they finish" : "it finishes"}.`}
+              />
+            ) : (
+              `Not updated yet. Wolves stayed busy. ${area.retries ? "It retries by itself within 30 minutes." : "Press Update when they finish."}`
+            )}
+          </div>
+          {area.retries ? null : locked ? (
+            updating
+          ) : (
+            <ConfirmButton label="Update" disabled={off} onConfirm={() => send({}, `Update started on ${machine}.`)} />
+          )}
+          {restartNow}
         </div>
       ) : area.kind === "failed" ? (
         <div className={line}>

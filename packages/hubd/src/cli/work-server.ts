@@ -58,6 +58,20 @@ export async function workServerMain(argv: string[]): Promise<void> {
   console.log = console.error; // the hub logs progress with console.log; stdout carries the one JSON line only
   let lock: ReturnType<typeof acquireWorkWriterLock> | undefined;
   let hub: Awaited<ReturnType<typeof createHubServer>> | undefined;
+  let closing = false;
+  const stop = async () => {
+    if (closing) return;
+    closing = true;
+    let status = 0;
+    try {
+      await hub!.close();
+    } catch (e) {
+      console.error(e);
+      status = 1;
+    }
+    lock!.release();
+    process.exit(status);
+  };
   try {
     const args = parseWorkServerArgs(argv);
     linkWorkBase(args.ledgerDir);
@@ -67,6 +81,8 @@ export async function workServerMain(argv: string[]): Promise<void> {
     const minted = store.redeem(store.mintPairingCode({ kind: "console" }).code, SANDBOX_TOKEN_LABEL, "console");
     store.setOwner(minted.tokenId, true);
     hub = await createHubServer({ dataDir: args.ledgerDir, writerLock: lock, host: args.host, port: args.port });
+    process.on("SIGTERM", () => void stop());
+    process.on("SIGINT", () => void stop());
     lock.publish({ url: hub.url, token: minted.token });
     out({ url: hub.url, token: minted.token, pid: process.pid });
   } catch (e) {
@@ -82,22 +98,6 @@ export async function workServerMain(argv: string[]): Promise<void> {
     out({ error: { code, message } });
     process.exit(1);
   }
-  let closing = false;
-  const stop = async () => {
-    if (closing) return;
-    closing = true;
-    let status = 0;
-    try {
-      await hub!.close();
-    } catch (e) {
-      console.error(e);
-      status = 1;
-    }
-    lock!.release();
-    process.exit(status);
-  };
-  process.on("SIGTERM", () => void stop());
-  process.on("SIGINT", () => void stop());
   process.stdin.on("end", () => void stop()); // the parent died or closed the pipe
   process.stdin.on("close", () => void stop());
   process.stdin.resume();

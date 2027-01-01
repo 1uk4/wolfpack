@@ -1,13 +1,14 @@
 "use client";
+import { useAdvertiseThread } from "../../../shared/chat-bar/switcher/thread-below";
 import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { WorkingShimmer } from "../../../shared/ui/working-shimmer";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
-import { isHandoff } from "../model/handoff";
+import { isHandoffCard } from "../../../shared/chat-bar/rows/handoff";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { colorLabel, threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
@@ -26,8 +27,10 @@ import { SubagentModalProvider } from "./subagent-modal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { StatusPanel } from "./status-panel";
+import { CompactionSize } from "./compaction-size";
 import { ThreadGitRow } from "./thread-git-row";
 import { useThreadContext } from "./use-thread-context";
+import { useRefreshOnWolfSettings } from "../../../shared/query/frame-hooks";
 import { objectBlocks } from "../model/pins";
 import { recordFrame } from "../../../shared/chat-bar/frame-badges";
 import { parseFrameDescriptor } from "../../../shared/viewer/view-descriptor";
@@ -65,7 +68,8 @@ import { Transcript, type ToolRenderItem } from "./transcript";
 import { SettledAsk } from "./ask/settled-ask";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
-import { usePanelOpen } from "./panel-host";
+import { PanePanelProvider, usePanelOpen, usePanePanel } from "./panel-host";
+import { useTopOffset } from "../../../shared/panes/use-top-offset";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const leaveToList = (): void => goTo("#/threads");
@@ -74,33 +78,6 @@ const isNotFound = (e: unknown): boolean => {
   const x = e as { status?: unknown; code?: unknown } | null;
   return x?.status === 404 || x?.code === "not_found";
 };
-
-/**
- * How far the page root sits below the top of the document: a banner the shell shows above the page ("Reconnecting to the hub…")
- * pushes it down, and a height of the whole viewport would then overflow behind the phone tab bar. Measured, not assumed,
- * because the shell is not ours to read; re-measured when the body resizes (a banner appears or goes) and on window resize.
- */
-function useTopOffset(active: boolean): [(el: HTMLElement | null) => void, number] {
-  const [top, setTop] = useState(0);
-  const [el, setEl] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (!el || !active) return;
-    // The shell's top banner appears and goes away without resizing body, so no observer reliably sees it.
-    // Read the root's top once per frame (one rect read); setState bails out when the value is unchanged.
-    const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
-    measure();
-    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
-    const caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : (h: number) => clearTimeout(h);
-    let handle = 0;
-    const loop = () => {
-      measure();
-      handle = raf(loop);
-    };
-    handle = raf(loop);
-    return () => caf(handle);
-  }, [el, active]);
-  return [setEl, top];
-}
 
 /**
  * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).
@@ -153,6 +130,7 @@ function ThreadPageBody({
   revealSeq,
 }: ThreadPageProps): ReactNode {
   const { session, snapshot, retry } = useSharedThreadSession(api, id);
+  useAdvertiseThread(id, active);
   // TH-01.31: no fade above the dock while an ask sheet covers it.
   const askCovers = useAskSheetOpen(id);
   const dragging = usePageDrop((files) => {
@@ -170,7 +148,7 @@ function ThreadPageBody({
   const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
   // One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
-  const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
+  const setRowOpen = useCallback((key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open })), []);
 
   // A settled ask is its own transcript item, never folded into a tool group.
   const standalone = useMemo(() => new Set(Object.keys(snapshot.settled)), [snapshot.settled]);
@@ -192,7 +170,7 @@ function ThreadPageBody({
   // The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
   const [hiddenTick, setHiddenTick] = useState(0);
   const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // oxlint-disable-line react-hooks/exhaustive-deps
-  const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true && !isHandoff(c));
+  const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true && !isHandoffCard(c));
   const turnState = snapshot.status;
   useThreadPageEffects({
     id,
@@ -217,7 +195,15 @@ function ThreadPageBody({
   };
   // Viz mode (TH-01.36): the transcript, composer and status panel hide while the viewer fills the width. The Aside publishes the mode for the bar.
   const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
-  const [rootRef, top] = useTopOffset(active);
+  const [topRef, top] = useTopOffset(active);
+  const [panePanel, paneRef] = usePanePanel(id);
+  const rootRef = useCallback(
+    (el: HTMLElement | null) => {
+      topRef(el);
+      paneRef(el);
+    },
+    [topRef, paneRef],
+  );
   // Close and reopen. The stream has no closed event: the detail is read again after each write.
   const write = useWrite();
   const closeInfo = snapshot.thread as { closed?: boolean; closedReason?: string } | null;
@@ -313,6 +299,7 @@ function ThreadPageBody({
     id,
     `${turnRunning ? "run" : "idle"}:${snapshot.connection}:${snapshot.contextRev}`,
   );
+  useRefreshOnWolfSettings(wolfName, refreshContext);
   const statusPanel =
     loaded && !viz ? (
       <StatusPanel
@@ -330,6 +317,7 @@ function ThreadPageBody({
         }}
         onOpenWork={openTask}
         turnRunning={turnRunning}
+        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} /> } : {})}
         {...(api.compact
           ? {
               onCompact: async () => {
@@ -360,7 +348,7 @@ function ThreadPageBody({
         color={setColor}
       />
     ) : null;
-  const [panelOpen, setPanelOpenState] = usePanelOpen();
+  const [panelOpen, setPanelOpenState] = usePanelOpen(panePanel);
   const panelItems: PaneAction[] = loaded
     ? [{ id: "side-panel", label: "Side panel", icon: PanelRight, checked: panelOpen, onSelect: () => setPanelOpenState(!panelOpen) }]
     : [];
@@ -397,24 +385,34 @@ function ThreadPageBody({
   );
 
   // The page draws the tool rows: it owns their expand state (R3).
-  const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
-    const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
-      const key = `${m.id}:${t.key}`;
-      // A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
-      const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
-      if (settled) return <SettledAsk key={key} call={settled} {...(api.diagramUrl ? { diagramUrl: (d: string) => api.diagramUrl!(id, d) } : {})} />;
+  const renderTool = useCallback(
+    (m: { id: string }, item: ToolRenderItem): ReactNode => {
+      const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
+        const key = `${m.id}:${t.key}`;
+        // A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
+        const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
+        if (settled) return <SettledAsk key={key} call={settled} {...(api.diagramUrl ? { diagramUrl: (d: string) => api.diagramUrl!(id, d) } : {})} />;
+        return (
+          <ToolRow
+            key={key}
+            threadId={id}
+            entry={toolEntryOf(t.part)}
+            open={runOpen(openRows, key)}
+            onOpenChange={(o) => setRowOpen(key, o)}
+            artifact={richArtifact(t.part)}
+          />
+        );
+      };
+      if (item.kind === "tool") return tool(item);
+      const key = `${m.id}:${item.key}`;
       return (
-        <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />
+        <ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
+          {item.items.map(tool)}
+        </ToolGroup>
       );
-    };
-    if (item.kind === "tool") return tool(item);
-    const key = `${m.id}:${item.key}`;
-    return (
-      <ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
-        {item.items.map(tool)}
-      </ToolGroup>
-    );
-  };
+    },
+    [openRows, snapshot.settled, api, id, setRowOpen],
+  );
 
   let body: ReactNode;
   if (!loaded && loadError) {
@@ -473,95 +471,97 @@ function ThreadPageBody({
 
   return (
     <DiagramProvider>
-      <section
-        ref={rootRef}
-        data-testid="thread-page"
-        style={style}
-        data-dragging={dragging || undefined}
-        className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
-      >
-        {!inPane && (
-          <ThreadHeader
-            title={headTitle}
-            leading={lead}
-            working={working}
-            state={snapshot.connection}
-            timer={<TurnTimer ctx={ctx} />}
-            {...(loaded
-              ? {
-                  actions: (
-                    <>
-                      <HeaderExtras ctx={ctx} />
-                      {menu}
-                    </>
-                  ),
-                }
-              : {})}
-          />
-        )}
-        {api.remove && (
-          <RemoveThreadDialog
-            open={removing}
-            wolf={snapshot.thread?.wolf}
-            title={snapshot.thread?.title ?? ""}
-            remove={() => api.remove!(id)}
-            onCancel={() => setRemoving(false)}
-            onRemoved={() => {
-              setRemoving(false);
-              onRemoved();
-            }}
-          />
-        )}
-        {write.error && (
-          <p role="alert" className="px-4 py-1 text-sm text-destructive">
-            {write.error}
-          </p>
-        )}
-        {find.open && (
-          <FindBar
-            query={find.query}
-            onQuery={find.setQuery}
-            count={find.count}
-            index={find.index}
-            onStep={find.step}
-            onClose={find.close}
-            inputRef={find.inputRef}
-          />
-        )}
-        <div className="flex min-h-0 flex-1">
-          <div
-            data-testid="thread-column"
-            onClickCapture={openLinkInViewer}
-            hidden={viz}
-            className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"}
-          >
-            {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+      <PanePanelProvider value={panePanel}>
+        <section
+          ref={rootRef}
+          data-testid="thread-page"
+          style={style}
+          data-dragging={dragging || undefined}
+          className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
+        >
+          {!inPane && (
+            <ThreadHeader
+              title={headTitle}
+              leading={lead}
+              working={working}
+              state={snapshot.connection}
+              timer={<TurnTimer ctx={ctx} />}
+              {...(loaded
+                ? {
+                    actions: (
+                      <>
+                        <HeaderExtras ctx={ctx} />
+                        {menu}
+                      </>
+                    ),
+                  }
+                : {})}
+            />
+          )}
+          {api.remove && (
+            <RemoveThreadDialog
+              open={removing}
+              wolf={snapshot.thread?.wolf}
+              title={snapshot.thread?.title ?? ""}
+              remove={() => api.remove!(id)}
+              onCancel={() => setRemoving(false)}
+              onRemoved={() => {
+                setRemoving(false);
+                onRemoved();
+              }}
+            />
+          )}
+          {write.error && (
+            <p role="alert" className="px-4 py-1 text-sm text-destructive">
+              {write.error}
+            </p>
+          )}
+          {find.open && (
+            <FindBar
+              query={find.query}
+              onQuery={find.setQuery}
+              count={find.count}
+              index={find.index}
+              onStep={find.step}
+              onClose={find.close}
+              inputRef={find.inputRef}
+            />
+          )}
+          <div className="flex min-h-0 flex-1">
             <div
-              className="relative flex min-h-0 flex-1 flex-col overflow-clip"
-              style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
+              data-testid="thread-column"
+              onClickCapture={openLinkInViewer}
+              hidden={viz}
+              className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"}
             >
-              {statusPanel && (
-                <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">
-                  {statusPanel}
-                </div>
-              )}
-              {body}
+              {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+              <div
+                className="relative flex min-h-0 flex-1 flex-col overflow-clip"
+                style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
+              >
+                {statusPanel && (
+                  <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">
+                    {statusPanel}
+                  </div>
+                )}
+                {body}
+              </div>
+              <div
+                data-testid="thread-dock"
+                data-fade={askCovers ? "none" : "4rem"}
+                className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
+              >
+                <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
+                <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
+                <DockStack ctx={ctx} />
+                <div ref={dockRef} data-testid="thread-dock-slot" />
+              </div>
             </div>
-            <div
-              data-testid="thread-dock"
-              data-fade={askCovers ? "none" : "4rem"}
-              className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
-            >
-              <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
-              <CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
-              <DockStack ctx={ctx} />
-              <div ref={dockRef} data-testid="thread-dock-slot" />
-            </div>
+            <Aside ctx={ctx} />
           </div>
-          <Aside ctx={ctx} />
-        </div>
-        <Overlay ctx={ctx} />
-      </section>
+          <Overlay ctx={ctx} />
+        </section>
+      </PanePanelProvider>
     </DiagramProvider>
   );
 }

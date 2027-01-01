@@ -16,13 +16,22 @@ import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { buildSwitcher, loadMinimized, saveAttached, saveMinimized } from "../thread/chat-bar";
 import { hasPagePendingAsk, subscribePagePending } from "../thread/page-pending";
 import { pickHomeThread } from "../thread/home-thread";
+import { isFinishedRun, isLoopRunId } from "../thread/loop-run";
+import { isSettled, type SubagentState } from "../thread/subagents";
 import { threadSlug } from "../thread/thread-adapter";
 import type { AttachedRef, BarThread, KeyValueStore, SwitcherGroup, ThreadsByWolf, WolfLite } from "../thread/chat-bar";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { useBarThread } from "../panes/bar-thread";
+import { useLayoutOptional } from "../panes/pane-context";
+import { useSystems } from "../shell/systems-context";
+import { focusedThread } from "./chat-bar-io";
+import { useLoopRun, type LoopRunLookup } from "../../systems/loops/hooks";
+import { useRunReturn } from "./run/run-open";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 
 const CLOSED_PLAIN = "This thread is closed";
+/** Never the owner-closed reason, so no Reopen is offered for a subagent. */
+const SUBAGENT_FINISHED = "This subagent has finished";
 
 export interface AttachedThreadApi {
   attached: AttachedRef | null;
@@ -43,13 +52,14 @@ export interface AttachedThreadApi {
   attachedThread: BarThread | undefined;
   /** A turn is running on the attached thread. */
   working: boolean;
-  /** Why the attached thread is closed (undefined while open): the bar is read-only and shows this, with Stop while a turn still runs and Reopen when the owner closed it. */
+  /** Why the bar is read-only (undefined otherwise, a finished loop run included): shown with Stop while a turn runs, and Reopen when the owner closed it. */
   closedReason: string | undefined;
   /** The bar just sent: show "working" until the wolf reports the turn's status. */
   markSent: () => void;
   /** A send failed: drop the optimistic "working". */
   clearSent: () => void;
   attach: (ref: { wolf: string; threadId: string; slug?: string }) => void;
+  back: AttachedRef | null;
   /** Clear the attached thread (its draft stays in the draft store). */
   detach: () => void;
   refresh: () => void;
@@ -77,6 +87,7 @@ export function barThreadOf(t: AnyThreadSummary): BarThread {
     ...((t as { state?: string }).state ? { state: (t as { state?: string }).state } : {}),
     ...(t.taskId ? { taskId: t.taskId } : {}),
     ...(t.openerThreadId ? { openerThreadId: t.openerThreadId } : {}),
+    ...(t.lastActiveAt ? { lastActiveAt: t.lastActiveAt } : {}),
     ...(t.settings && "color" in t.settings && typeof (t.settings as { color?: unknown }).color === "string"
       ? { settings: { color: (t.settings as { color: string }).color } }
       : {}),
@@ -101,6 +112,9 @@ const browserStore = (): KeyValueStore | null => {
   }
 };
 
+const NO_RUN: LoopRunLookup = { thread: undefined, gone: false };
+const useNoRun = (): LoopRunLookup => NO_RUN;
+
 /** The provider over the frame's data. */
 export function AttachedThreadProvider({ children }: { children: ReactNode }): ReactNode {
   const presence = useFramePresence();
@@ -118,7 +132,15 @@ export function AttachedThreadProvider({ children }: { children: ReactNode }): R
   const loadState =
     presence.load.status === "error" || threads.load.status === "error" ? "error" : all !== undefined && presence.load.status === "ready" ? "ready" : "loading";
   return (
-    <AttachedThreadState wolves={wolves} threads={all ?? {}} loaded={all !== undefined} loadState={loadState} reload={reload} closedReasons={closedReasons}>
+    <AttachedThreadState
+      wolves={wolves}
+      threads={all ?? {}}
+      loaded={all !== undefined}
+      loadState={loadState}
+      reload={reload}
+      closedReasons={closedReasons}
+      useRun={useLoopRun}
+    >
       {children}
     </AttachedThreadState>
   );
@@ -134,6 +156,7 @@ export function AttachedThreadState({
   reload,
   closedReasons,
   storage,
+  useRun = useNoRun,
   children,
 }: {
   wolves: readonly WolfLite[];
@@ -145,12 +168,15 @@ export function AttachedThreadState({
   /** Why a closed thread closed, by thread id (the summary's `closedReason`). */
   closedReasons?: Readonly<Record<string, string | undefined>>;
   storage?: KeyValueStore | null;
+  useRun?: (threadId: string | null) => LoopRunLookup;
   children: ReactNode;
 }): ReactNode {
   const store = storage === undefined ? browserStore() : storage;
   const storeRef = useRef(store);
   storeRef.current = store;
   const barThread = useBarThread();
+  const layout = useLayoutOptional()?.layout ?? null;
+  const { systems } = useSystems();
   const [ready, setReady] = useState(false);
   const [minimized, setMinimizedState] = useState(false);
   // A deliberate attach: wins until the panes show another thread (`from` is the bar thread it was made over).
@@ -177,10 +203,12 @@ export function AttachedThreadState({
   const droppedLive = dropped && dropped.from === barThread ? dropped : null;
   const candidate = manualLive?.id ?? barThread;
 
-  const row = candidate ? threads[wolfOf(candidate)]?.find((t) => t.id === candidate) : undefined;
+  const listedRow = candidate ? threads[wolfOf(candidate)]?.find((t) => t.id === candidate) : undefined;
+  const run = useRun(listedRow ? null : candidate);
+  const row = listedRow ?? (run.thread ? barThreadOf(run.thread) : undefined);
   const list = candidate ? threads[wolfOf(candidate)] : undefined;
   // A thread that is gone (deleted, on a wolf whose list is known) detaches. A closed or archived one stays attached, read-only: the bar shows why and Reopen.
-  const gone = !!candidate && loaded && !!list && !row;
+  const gone = !!candidate && loaded && !!list && !row && (!isLoopRunId(candidate) || run.gone);
   const attachedId = !candidate || droppedLive?.id === candidate || gone ? null : candidate;
   const wolf = attachedId ? wolfOf(attachedId) : "";
   const attached = useMemo<AttachedRef | null>(
@@ -188,7 +216,18 @@ export function AttachedThreadState({
     [attachedId, wolf],
   );
   const attachedThread = attachedId ? row : undefined;
-  const closedReason = row?.closed && attachedId ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN)) : undefined;
+  // Over another page, a settled subagent is read-only like a closed thread: the bar must not quietly send to a finished child.
+  // On the child's own page the bar is the composer, and a message there resumes it. Read from the focused pane: `barThread` outlives the page.
+  const onOwnPage = !!layout && focusedThread(layout, systems) === candidate;
+  const child = !!row && (row.kind === "subagent" || !!row.parentThreadId);
+  const finished = child && (row.closed || (!onOwnPage && isSettled(row as { state?: SubagentState })));
+  const closedReason = !attachedId
+    ? undefined
+    : finished
+      ? SUBAGENT_FINISHED
+      : row?.closed && !isFinishedRun(row)
+        ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN))
+        : undefined;
 
   const attach = useCallback<AttachedThreadApi["attach"]>(
     (ref) => {
@@ -206,6 +245,8 @@ export function AttachedThreadState({
     if (candidate) setDropped({ id: candidate, from: barThread });
     saveAttached(storeRef.current, null);
   }, [barThread, candidate]);
+
+  const back = useRunReturn(attached, attach);
 
   // Auto-attach: once the lists have loaded with nothing to attach to, the owner's own wolf's home thread is attached, once per session.
   const autoDecided = useRef(false);
@@ -264,6 +305,7 @@ export function AttachedThreadState({
       markSent,
       clearSent,
       attach,
+      back,
       detach,
       refresh: reload,
     }),
@@ -284,6 +326,7 @@ export function AttachedThreadState({
       markSent,
       clearSent,
       attach,
+      back,
       detach,
       reload,
     ],

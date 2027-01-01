@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  balancePoint,
-  featureSaveId,
-  floatStep,
-  keepApart,
-  keepClear,
-  layoutCentre,
-  newFloatBody,
-  pullWeight,
-  releaseDrag,
-  restPoint,
-  wolfSaveId,
-} from "./live-wolf-float.ts";
+import { balancePoint, featureSaveId, floatStep, keepApart, newFloatBody, pullWeight, releaseDrag, wolfSaveId } from "./live-wolf-float.ts";
 
 describe("wolf float: where the pulls balance", () => {
   it("sits at the weighted middle of the pulls, nearer the heavier one", () => {
@@ -57,10 +45,6 @@ describe("wolf float: the damped glide", () => {
 });
 
 describe("wolf float: spacing", () => {
-  it("keeps a point at least the minimum distance from the den, along the way it lies", () => {
-    assert.deepEqual(keepClear({ x: 10, y: 0 }, { x: 0, y: 0 }, 50), { x: 50, y: 0 });
-    assert.deepEqual(keepClear({ x: 80, y: 0 }, { x: 0, y: 0 }, 50), { x: 80, y: 0 });
-  });
   it("pushes two wolves that are too close apart, evenly, and leaves far ones alone", () => {
     const pts = [
       { x: 0, y: 0 },
@@ -87,18 +71,5 @@ describe("wolf float: drag and saved ids", () => {
     releaseDrag(b);
     floatStep(b, { x: 0, y: 0 }, 1 / 60, 1.2, false);
     assert.ok(b.x < 300 && b.x > 290, `starts gliding from the drop (${b.x})`);
-  });
-});
-
-describe("with Home off nothing anchors to the hidden home", () => {
-  it("with Home off a pull-less wolf rests at its last ring slot, never drifting with its current spot", () => {
-    assert.deepEqual(restPoint(false, { x: 100, y: 0 }, { x: 7, y: 9 }), { x: 7, y: 9 });
-    assert.ok(Number.isFinite(restPoint(false, { x: 100, y: 0 }, { x: 100, y: 0 }).x));
-    assert.deepEqual(restPoint(true, { x: 100, y: 0 }, { x: 7, y: 9 }), { x: 100, y: 0 });
-  });
-
-  it("a stale den pin does not move the layout centre while Home is off", () => {
-    assert.deepEqual(layoutCentre(false, { x: 500, y: 500 }, { x: 1, y: 2 }), { x: 1, y: 2 });
-    assert.deepEqual(layoutCentre(true, { x: 500, y: 500 }, { x: 1, y: 2 }), { x: 500, y: 500 });
   });
 });

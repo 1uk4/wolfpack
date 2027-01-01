@@ -20,6 +20,28 @@ const OWNER_WOLF: ScopeKind[] = ["owner", "wolf"];
 
 /** Route name -> the scope kinds allowed to call it. Pack, machine and wolf reads: everyone paired; pack, machine, wolf and token writes: the owner. */
 export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
+  hubListConnections: OWNER,
+  hubCreateConnection: OWNER,
+  hubGetConnection: OWNER,
+  hubReplaceConnectionKey: OWNER,
+  hubStartConnectionSignIn: OWNER,
+  hubFinishConnectionSignIn: OWNER,
+  hubSignOutConnection: OWNER,
+  hubDeleteConnection: OWNER,
+  hubPutConnectionRules: OWNER,
+  hubGetGoogleClient: OWNER,
+  hubPutGoogleClient: OWNER,
+  hubDeleteGoogleClient: OWNER,
+  hubPutConnectionKey: ["machine", "wolf"],
+  hubListConnectionChanges: ["machine", "wolf"],
+  hubAckConnectionChange: ["machine", "wolf"],
+  hubPutConnectionStatus: ["machine", "wolf"],
+  hubPutConnectionCatalogue: ["machine", "wolf"],
+  hubConnectionRules: ["machine", "wolf"],
+  hubFileToolAsk: ["machine", "wolf"],
+  hubListToolAsks: ["machine", "wolf"],
+  hubClaimToolAsk: ["machine", "wolf"],
+  hubToolAskResult: ["machine", "wolf"],
   hubGetPack: READERS,
   hubListMachines: READERS,
   hubGetMachine: READERS,
@@ -32,6 +54,10 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPackHealth: READERS, // the same presence store graded; names and states only, no work ids
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubPutPresenceWatch: ["owner", "device"], // a console lease, keyed by its token
+  hubGetPush: ["owner", "device"],
+  hubPutPushSubscription: ["owner", "device"],
+  hubDeletePushSubscription: ["owner", "device"],
+  hubPostPushActive: ["owner", "device"],
   hubDeletePresenceWatch: ["owner", "device"],
   hubListPackSkills: READERS, // every wolf loads them
   hubGetPackSkill: READERS,
@@ -49,6 +75,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPatchWorkspace: OWNER, // label, color and the hub-owned gates (roles are derived from pack.yaml, not settable)
   hubDeleteWorkspace: OWNER,
   hubPutWorkspaceShape: OWNER, // a shape push
+  hubListMessages: OWNER, // wolf messages: the owner reads and decides them (handlers: ownerCaller)
+  hubSendMessage: OWNER,
+  hubDeclineMessage: OWNER,
+  hubListSendKeys: OWNER,
+  hubCreateSendKey: OWNER,
+  hubDeleteSendKey: OWNER,
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
@@ -92,9 +124,17 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   // a wolf's own skills, relayed to its host: writes are the owner's (work-wolfpack-1bFhZVj)
   putSkill: OWNER,
   deleteSkill: OWNER,
+  // the same for a wolf's prompts and settings (work-wolfpack-hK7Q3FY)
+  putPrompt: OWNER,
+  resetPrompt: OWNER,
+  putWolfSettings: OWNER,
+  revealWolfSetting: OWNER,
+  restartWolf: OWNER,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
+  hubLimits: DEVICE_WOLF,
+  hubLimitsPost: ["machine"],
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
   hubMachineKeysOf: DEVICE_UP,
@@ -164,10 +204,18 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
 };
 
 /**
- * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, and a token keeps its "owner"
- * scope after its owner flag is cleared, so ROUTE_SCOPES alone would still admit it (work-wolfpack-1bFhZVj). Add a relayed owner write here.
+ * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, so this is a second layer behind
+ * ROUTE_SCOPES (which already reads a cleared owner flag as "device"): the owner flag itself is checked (work-wolfpack-1bFhZVj). Add a relayed owner write here.
  */
-export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set(["putSkill", "deleteSkill"]);
+export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set([
+  "putSkill",
+  "deleteSkill",
+  "putPrompt",
+  "resetPrompt",
+  "putWolfSettings",
+  "revealWolfSetting",
+  "restartWolf",
+]);
 
 /**
  * Wolf-token verb table (F14-5). EVERY non-public hub route has an entry: `allow` (a wolf token reaches the handler, which still makes it act as
@@ -181,11 +229,39 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubDecideApprovals: "owner-only",
   hubRejectApproval: "owner-only",
   hubListApprovals: "owner-only",
+  hubListMessages: "owner-only",
+  hubListSendKeys: "owner-only",
+  hubCreateSendKey: "owner-only",
+  hubDeleteSendKey: "owner-only",
+  hubSendMessage: "owner-only",
+  hubDeclineMessage: "owner-only",
   hubIssueToken: "owner-only",
   hubGateToken: "owner-only",
   hubMintPairingCode: "owner-only",
   hubRevokeDevice: "owner-only",
   hubListDevices: "owner-only",
+  hubListConnections: "owner-only",
+  hubCreateConnection: "owner-only",
+  hubGetConnection: "owner-only",
+  hubReplaceConnectionKey: "owner-only",
+  hubStartConnectionSignIn: "owner-only",
+  hubFinishConnectionSignIn: "owner-only",
+  hubSignOutConnection: "owner-only",
+  hubDeleteConnection: "owner-only",
+  hubPutConnectionRules: "owner-only",
+  hubGetGoogleClient: "owner-only",
+  hubPutGoogleClient: "owner-only",
+  hubDeleteGoogleClient: "owner-only",
+  hubPutConnectionKey: "allow",
+  hubListConnectionChanges: "allow",
+  hubAckConnectionChange: "allow",
+  hubPutConnectionStatus: "allow",
+  hubPutConnectionCatalogue: "allow",
+  hubConnectionRules: "allow",
+  hubFileToolAsk: "allow",
+  hubListToolAsks: "allow",
+  hubClaimToolAsk: "allow",
+  hubToolAskResult: "allow",
   // pack edits
   hubPutPack: "owner-only",
   hubPatchPack: "owner-only",
@@ -243,6 +319,10 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubPutKeyUses: "owner-only",
   hubPutConsolePresence: "owner-only",
   hubPutPresenceWatch: "owner-only",
+  hubGetPush: "owner-only",
+  hubPutPushSubscription: "owner-only",
+  hubDeletePushSubscription: "owner-only",
+  hubPostPushActive: "owner-only",
   hubDeletePresenceWatch: "owner-only",
   hubActivityPresence: "owner-only",
 
@@ -267,6 +347,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubClearLoopAttention: "allow",
   hubGetWorkObservations: "allow",
   hubCreateApproval: "allow",
+  hubPostWolfMessage: "allow",
+  hubPromoteMessage: "allow",
   hubGetApproval: "allow",
   submitContribution: "allow",
   hubContributions: "allow",
@@ -311,6 +393,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubUsagePost: "allow",
   hubUsage: "allow",
   hubUsageStats: "allow",
+  hubLimits: "allow",
+  hubLimitsPost: "allow",
   hubKbHistory: "allow",
   hubKbActivity: "allow",
   hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)
@@ -349,6 +433,8 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubClearLoopAttention",
   "hubGetWorkObservations",
   "hubCreateApproval",
+  "hubPostWolfMessage",
+  "hubPromoteMessage",
   "hubGetApproval",
   "hubKbGraph",
   "hubGraph",
@@ -388,8 +474,15 @@ export function isStaticPublicPath(method: string, pathname: string): boolean {
   return (method === "GET" || method === "HEAD") && pathname !== "/v1" && !pathname.startsWith("/v1/");
 }
 
-/** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
-const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
+/** Token, pairing, device and Google client writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
+const GATE_DENIED: ReadonlySet<string> = new Set([
+  "hubMintPairingCode",
+  "hubIssueToken",
+  "hubGateToken",
+  "hubRevokeDevice",
+  "hubPutGoogleClient",
+  "hubDeleteGoogleClient",
+]);
 
 /** 403 unless the identity's scope kind is in `allowed`. */
 function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {

@@ -1,4 +1,3 @@
-// boundary-allow: paths: <opsRoot>/inbox/<wolf>/ to <opsRoot>/parked/<wolf>/ (lane moves, receipts); never <kbBase>/domains.
 /**
  * park — keep one bad contribution from blocking the sweep.
  *

@@ -73,10 +73,10 @@ export function workRoutes(): RouteDef[] {
       key: "POST /v1/wolves/:name/work/graduation/promote",
       wolfScoped: true,
       handler: async (c) => {
-        // F9d: workerd's graduation.promote command lands here: the item graduated while this machine was away. Once per item (the live event shares the ledger).
+        // F9d: workerd's graduation.promote command lands here: the item graduated while this machine was away. Closes its threads as the live event does; promotes once per item.
         const pb = WolfGraduationPromoteBodySchema.safeParse(await c.body());
         if (!pb.success) throw new HttpError("invalid_request", "body must be {workId}");
-        return c.json(200, { status: await c.svc.graduation.promoteOnce(pb.data.workId) });
+        return c.json(200, { status: await c.svc.graduation.onGraduationCommand(pb.data.workId) });
       },
     },
   ];

@@ -8,6 +8,7 @@
  */
 import { WOLF_ROLES } from "@wolfpack/work";
 import { z } from "zod";
+import { BLOCKS_MAX, ServiceBlockSchema } from "../connections/connections.js";
 
 export const PACK_VERSION = 1;
 
@@ -162,6 +163,8 @@ export const PackFileSchema = z
     /** Pack-level usage settings. `prices`: the owner's price override (ADR 0017); entries replace the shipped table. */
     usage: z.object({ prices: PackPriceTableSchema.optional() }).strict().optional(),
     wolves: z.record(z.string(), PackWolfSchema).default({}),
+    /** Services and tools no wolf may use, over any allow. */
+    serviceBlocks: z.array(ServiceBlockSchema).max(BLOCKS_MAX).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {

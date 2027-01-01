@@ -1,6 +1,6 @@
 /**
  * FLOATING WOLVES (pure; work-wolfpack-tsASHFR): a wolf is not fixed. Everything it is connected to pulls it with a weight per link
- * (the Den, its feature wolves, its sub-agents, the graph nodes it recently touched) and it settles toward the weighted middle of those
+ * (its feature wolves, its sub-agents, the graph nodes it recently touched) and it settles toward the weighted middle of those
  * pulls on a critically damped spring, so it glides and never jitters. A grabbed wolf is pinned to the pointer; on release the forces
  * resume from where it was dropped. Saved positions use stable ids (`home:<wolf>`, `feature:<workId>`).
  */
@@ -66,16 +66,6 @@ export function releaseDrag(b: FloatBody): void {
   b.vy = 0;
 }
 
-/** `p` pushed out radially to at least `minDist` from `c` (a point on `c` goes out to the right). */
-export function keepClear(p: Pt, c: Pt, minDist: number): Pt {
-  const dx = p.x - c.x;
-  const dy = p.y - c.y;
-  const d = Math.hypot(dx, dy);
-  if (d >= minDist) return { x: p.x, y: p.y };
-  if (d < 1e-6) return { x: c.x + minDist, y: c.y };
-  return { x: c.x + (dx / d) * minDist, y: c.y + (dy / d) * minDist };
-}
-
 /** Pairs closer than `minDist` are pushed apart evenly (in place). */
 export function keepApart(pts: Pt[], minDist: number): void {
   for (let i = 0; i < pts.length; i++) {
@@ -100,13 +90,3 @@ export function keepApart(pts: Pt[], minDist: number): void {
 /** Saved-position ids: the home wolf by name, a feature wolf by its work id. */
 export const wolfSaveId = (wolf: string): string => `home:${wolf}`;
 export const featureSaveId = (workId: string): string => `feature:${workId}`;
-
-/** A wolf's rest point for the pull-less case: its slot on the home ring, or (Home off) its last ring slot, so it stays on screen near where it was. */
-export function restPoint(home: boolean, ringSlot: Pt, anchor: Pt): Pt {
-  return home ? ringSlot : anchor;
-}
-
-/** The layout centre: the owner's den pin only counts while Home is shown. */
-export function layoutCentre(home: boolean, pin: Pt | null, good: Pt): Pt {
-  return home && pin ? pin : good;
-}

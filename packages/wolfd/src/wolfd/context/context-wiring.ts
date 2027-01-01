@@ -3,6 +3,7 @@
  */
 import { type ThreadColor, type WolfSummary } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
+import type { HandoffRows } from "../cards/handoff-rows.js";
 import type { WolfdContext } from "../wolfd-context.js";
 import { graduationActionsFor } from "../../memory/actions.js";
 import { memory } from "../adapters/memory.js";
@@ -22,6 +23,7 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusOps } from "../focus/focus-ops.js";
 import type { SettingsOps } from "../lifecycle/settings-ops.js";
 import { CLOSED_BY_OWNER, type GraduationHost } from "../graduation/graduation-ops.js";
+import { createWolfInbox } from "../wolf-messages/wolf-inbox.js";
 import type { LoopThreads } from "../loops/loop-thread.js";
 import type { FeatureHandoff } from "../threads/feature-handoff.js";
 import type { ClassifierOps } from "../focus/classifier-ops.js";
@@ -47,6 +49,7 @@ export interface ContextModules {
   mem: MemoryHost;
   ws: WorkspaceWiring;
   checkWolf(name: string): void;
+  handoffRows: HandoffRows;
 }
 
 /** What the route modules see of this wolfd: the ports plus the module objects, as the WolfdContext the router passes to every handler. */
@@ -78,10 +81,15 @@ export function buildContext(m: ContextModules): WolfdContext {
         ...(color ? { color } : {}),
       };
     },
+    runningThreads: () =>
+      [...threads.values()]
+        .filter((t) => t.isRunning)
+        .map((t) => ({ ...(t.summary.kind === "home" ? {} : { title: t.summary.title }), ...(t.isChild ? { subagent: true as const } : {}) })),
     pendingCards: () => [...threads.values()].flatMap((t) => t.cards.pendingAll()),
     checkThread: (id) => registry.checkThread(id),
     assertOpen: (t) => grad.assertOpen(t),
     answerClassifierCard: (t, callId, answers, tool) => cls.answerClassifierCard(t, callId, answers, tool),
+    handoffRows: m.handoffRows,
     checkWolf: m.checkWolf,
     boot: events.boot,
     parallelFolderNotice: (t) => registry.parallelFolderNotice(t),
@@ -93,18 +101,29 @@ export function buildContext(m: ContextModules): WolfdContext {
       actions: () => (opts.den ? graduationActionsFor(opts.den) : undefined),
       failure: (e) => grad.graduationFailure(e),
       threadRunningReason: (id) => grad.threadRunningReason(id),
-      promoteOnce: (id) => grad.promoteOnce(id),
+      onGraduationCommand: (id) => grad.onGraduationCommand(id),
     },
     streams: { activity: (req, res, url) => events.activityStream(req, res, url), memory: (req, res) => mem.stream(req, res) },
     ws: m.ws,
+    wolfInbox: createWolfInbox({
+      den: opts.den,
+      // "followUp": after the running turn, never cutting it. origin "agent": held while a card is open.
+      submitHome: (text) => registry.home.submit(text, "followUp", [], { origin: "agent" }),
+      onError: (e) => opts.onError?.(e),
+    }),
     threads: {
-      all: () => [...threads.values()],
       home: () => registry.home,
       subagents: () => m.subagents,
       gitInfo: () => m.gitInfo,
       withWorkspace: (summary) => registry.withWorkspace(summary),
       workspaceOf: (t) => registry.workspaceOf(t),
       openFeature: (id) => handoff.openFeatureThread(id),
+      summaries: () => registry.summaries(),
+      // Before a thread is used: restore a saved loop run's, or attach a dormant sub-agent's.
+      open: async (id) => {
+        await m.subagents?.open(id);
+        await loops.restore(id);
+      },
       startLoop: (a) => loops.start(a),
       draftLoop: (a) => {
         if (!opts.loopDraft) throw new HttpError("engine_error", "this wolf cannot draft loops");

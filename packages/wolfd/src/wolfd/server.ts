@@ -18,7 +18,7 @@ import { allRouteDefs } from "./routes/index.js";
 import { Router } from "./routes/router.js";
 import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
-import { postStartRejectionCount } from "../crash-guard.js";
+import { postStartRejectionCount } from "@wolfpack/engine/crash-guard";
 import { HttpError } from "./http-error.js";
 import { ActivityTap } from "./activity/activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
@@ -40,6 +40,8 @@ import { FeatureHandoff } from "./threads/feature-handoff.js";
 import { ClassifierOps } from "./focus/classifier-ops.js";
 import { wireChildren } from "./children/child-host.js";
 import { buildContext } from "./context/context-wiring.js";
+import { createHandoffRows } from "./cards/handoff-rows.js";
+import { createMessageRows } from "./wolf-messages/message-rows.js";
 import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();
 const { baseHealth, stampedVersion } = hubPort();
@@ -80,16 +82,20 @@ export class WolfServer {
         )
       : undefined;
     tap?.startWolfBeat(name);
-    const events = new WolfEvents({ name, threads, tap });
+    // Settled sub-agents with no thread yet. Read lazily: the registry is built below.
+    const dormant = (): ReadonlyMap<string, { closed: boolean }> => registry.childSet?.dormant ?? new Map();
+    const events = new WolfEvents({ name, threads, tap, dormant });
     const emit = (d: WolfEventDraft) => events.emit(d);
     const mem = new MemoryHost({ name, opts });
     const ws = new WorkspaceWiring({
       name,
       opts,
       threads,
+      dormant,
       boot: events.boot,
       subagents: () => this.subagents,
       recordOf: (id) => registry.recordOf(id),
+      records: () => registry.childSet?.records ?? [],
       locate: (t) => registry.locate(t),
     });
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
@@ -109,7 +115,7 @@ export class WolfServer {
       gitInfo,
       ws,
     });
-    const focus = new FocusOps({ name, opts, threads, emit, focusStore });
+    const focus = new FocusOps({ name, opts, threads, dormant, emit, focusStore });
     const settings = new SettingsOps({ name, opts });
     const grad = new GraduationHost({
       name,
@@ -123,7 +129,17 @@ export class WolfServer {
       dropChangeSets: (ids) => ws.dropChangeSets(ids),
     });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
-    const loops = new LoopThreads({ name, opts, threads, homeId, registry, focusStore, emit, close: (t, reason) => void grad.markClosed(t, reason) });
+    const loops = new LoopThreads({
+      name,
+      opts,
+      threads,
+      homeId,
+      registry,
+      focusStore,
+      emit,
+      close: (t, reason) => void grad.markClosed(t, reason),
+      effectiveModel: (t, stored) => settings.effectiveModelView(t, stored),
+    });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();
@@ -134,29 +150,53 @@ export class WolfServer {
     const checkWolf = (n: string): void => {
       if (n !== name) throw new HttpError("not_found", `wolf ${n}`);
     };
+    const messageRows = createMessageRows({
+      den: opts.den,
+      wolf: name,
+      hub: () => hubPort().work(opts.work ?? {}, 8000, name),
+      home: () => registry.home,
+      onError: (e) => opts.onError?.(e),
+    });
+    const handoffRows = createHandoffRows({
+      den: opts.den,
+      homeId,
+      home: () => registry.home,
+      opener: () => opts.threadBridge!.host!,
+      refusal: (workId, item) => opts.threadBridge!.refusal?.(workId, item),
+      opened: (workId, message) => tap?.onToolEnd(homeId, "thread_open", { workId }, message, false),
+      onError: (e) => opts.onError?.(e),
+    });
+    if (opts.threadBridge) {
+      opts.threadBridge.messages = messageRows;
+      opts.threadBridge.handoffs = handoffRows;
+    }
+    const svc = buildContext({
+      focusStore,
+      settings,
+      name,
+      host: opts.host ?? "local",
+      opts,
+      threads,
+      subagents: this.subagents,
+      gitInfo,
+      events,
+      registry,
+      focus,
+      grad,
+      handoff,
+      loops,
+      cls,
+      mem,
+      ws,
+      checkWolf,
+      handoffRows,
+    });
+    svc.wolfInbox.onDecided(messageRows.decided);
     const router = new Router({
       defs: allRouteDefs({ ...(opts.env ? { env: opts.env } : {}), ...(opts.keysFetch ? { keysFetch: opts.keysFetch } : {}) }),
-      svc: buildContext({
-        focusStore,
-        settings,
-        name,
-        host: opts.host ?? "local",
-        opts,
-        threads,
-        subagents: this.subagents,
-        gitInfo,
-        events,
-        registry,
-        focus,
-        grad,
-        handoff,
-        loops,
-        cls,
-        mem,
-        ws,
-        checkWolf,
-      }),
+      svc,
       checkWolf,
+      unixSocket: () => typeof http.address() === "string",
       health: () => ({
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,
@@ -192,7 +232,16 @@ export class WolfServer {
       mem,
       ws,
       subagents: () => this.subagents,
-      recoverChildren: async () => void (await this.subagents?.recover()),
+      restoreRows: () => messageRows.restore(),
+      restoreHandoffs: () => void (opts.threadBridge && handoffRows.restore()),
+      closeRows: () => {
+        handoffRows.close();
+        messageRows.close();
+      },
+      recoverChildren: async () => {
+        registry.markRestored();
+        await this.subagents?.recover();
+      },
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->
     // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.

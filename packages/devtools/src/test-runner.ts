@@ -4,11 +4,11 @@
  * the cache. Vitest is resolved from the repo and run with node, never through npx or a package manager, so it works
  * under npm and pnpm alike.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { setPriority, tmpdir } from "node:os";
+import { homedir, setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 /** True when the repo's vitest config (or a workspace file) defines projects, so `--project default` can match. */
 export function configDefinesProjects(root: string): boolean {
@@ -20,7 +20,8 @@ export function configDefinesProjects(root: string): boolean {
   return false;
 }
 import { openCache, cacheKeyInfo } from "./test-cache.js";
-import { consoleTestFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
+import { consoleTestFiles, openResolver, relatedTests } from "./test-closure.js";
+import { type MemoryWatch, overLine, recordPeaks, watchMemory } from "./test-memory.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
 const EXIT_QUEUE_TIMEOUT = 75;
@@ -36,6 +37,8 @@ const SIGNUM: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 export interface TestSettings {
   slots: number;
   workersPerRun: number;
+  /** Memory limit of one test file with its child processes, in MB. WOLFPACK_TEST_MEMORY_MB overrides tests.memoryPerFileMb. */
+  memoryPerFileMb?: number;
   /** A stored failure older than this is rerun instead of replayed (it may have been flaky). */
   failureTtlMs?: number;
   /** A console related run that selects more files than this prints the count (it still runs, in one queued run). */
@@ -43,6 +46,7 @@ export interface TestSettings {
 }
 const DEFAULT_FAILURE_TTL_MS = 30 * 60_000;
 const DEFAULT_RELATED_WARN_AT = 40;
+const DEFAULT_MEMORY_PER_FILE_MB = 2048;
 
 function positiveInt(name: string, v: unknown): number {
   const n = typeof v === "string" ? (/^\d+$/.test(v.trim()) ? Number(v) : NaN) : v;
@@ -50,18 +54,20 @@ function positiveInt(name: string, v: unknown): number {
   return n;
 }
 
-/** tests.slots / tests.workersPerRun from ~/.wolfpack/config.yaml, overridden by WOLFPACK_TEST_SLOTS / WOLFPACK_TEST_WORKERS. */
+/** tests.slots / workersPerRun / memoryPerFileMb from ~/.wolfpack/config.yaml, overridden by WOLFPACK_TEST_SLOTS / _WORKERS / _MEMORY_MB. */
 export function testSettings(
-  cfg: { tests?: { slots?: unknown; workersPerRun?: unknown; failureTtlMinutes?: unknown; relatedWarnAt?: unknown } },
+  cfg: { tests?: { slots?: unknown; workersPerRun?: unknown; memoryPerFileMb?: unknown; failureTtlMinutes?: unknown; relatedWarnAt?: unknown } },
   env: NodeJS.ProcessEnv,
 ): TestSettings {
   const slots = env.WOLFPACK_TEST_SLOTS ?? cfg.tests?.slots ?? 2;
   const workers = env.WOLFPACK_TEST_WORKERS ?? cfg.tests?.workersPerRun ?? 2;
+  const memory = env.WOLFPACK_TEST_MEMORY_MB ?? cfg.tests?.memoryPerFileMb ?? DEFAULT_MEMORY_PER_FILE_MB;
   const ttl = cfg.tests?.failureTtlMinutes;
   const warnAt = cfg.tests?.relatedWarnAt;
   return {
     slots: positiveInt("tests.slots", slots),
     workersPerRun: positiveInt("tests.workersPerRun", workers),
+    memoryPerFileMb: positiveInt("tests.memoryPerFileMb", memory),
     failureTtlMs: ttl === undefined ? DEFAULT_FAILURE_TTL_MS : positiveInt("tests.failureTtlMinutes", ttl) * 60_000,
     relatedWarnAt: warnAt === undefined ? DEFAULT_RELATED_WARN_AT : positiveInt("tests.relatedWarnAt", warnAt),
   };
@@ -159,9 +165,10 @@ type Plan =
 const MAX_AGENT_CONSOLE_FILES = 5;
 /** How long a finished test process's output pipe may keep draining before the group is killed and the pipe destroyed. */
 const DRAIN_MS = 500;
+const SAY_AFTER_MS = 2000;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
-function planFor(args: string[], root: string, agent: boolean, resolver: Resolver): Plan {
+function planFor(args: string[], root: string, agent: boolean, tick: () => void): Plan {
   const paths: string[] = [];
   let namePattern: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -173,7 +180,7 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   if (args[0] === "related") {
     // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
-    const tests = relatedTests(root, paths, consoleTestFiles(root), resolver).tests;
+    const tests = relatedTests(root, paths, consoleTestFiles(root, false), openResolver(root, tick)).tests;
     return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
   }
   for (const p of paths) {
@@ -187,6 +194,15 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES)
     return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
+}
+
+function isCheckout(root: string): boolean {
+  try {
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: root, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** `related a.ts --flag` → `run <selected tests> --flag`: vitest runs exactly the files the cache key covers. */
@@ -245,8 +261,16 @@ export async function runTests(o: RunOptions): Promise<number> {
   const signals = o.signals ?? process;
   const now = o.now ?? Date.now;
   const grace = o.killGraceMs ?? KILL_GRACE_MS;
-  const resolver = openResolver(o.root);
-  const plan = planFor(o.args, o.root, isAgentRun(env), resolver);
+  const sayIfSlow = (doing: string) => {
+    const started = now();
+    let told = false;
+    return () => {
+      if (told || now() - started <= SAY_AFTER_MS) return;
+      told = true;
+      log(`wolfpack test: working out ${doing}`);
+    };
+  };
+  const plan = planFor(o.args, o.root, isAgentRun(env), sayIfSlow("which console tests to run"));
   if (plan.kind === "refused") {
     log(`wolfpack test: ${plan.why}`);
     return EXIT_REFUSED;
@@ -316,9 +340,15 @@ export async function runTests(o: RunOptions): Promise<number> {
   let said = false;
   let selected: string[] | undefined;
   const keyNow = (first = false) => {
+    const tick = sayIfSlow(`the cache key ${first ? "before the run (what these tests depend on)" : "again (did anything change during the run?)"}`);
     try {
-      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, resolver });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, tick });
       if (first) selected = info.tests;
+      // console tests are picked before the key is made: a key that lists others covers tests this run would not execute
+      if (plan.kind === "console" && o.args[0] === "related" && String(info.tests ?? info.conservativeTests) !== String(plan.files)) {
+        log("wolfpack test: the cache key lists other tests than this run picked; this run skips the cache");
+        return undefined;
+      }
       if (info.uncacheable) {
         if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");
         return undefined;
@@ -328,8 +358,9 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);
       }
       return info.key;
-    } catch {
-      return undefined; // not a git checkout: no cache
+    } catch (e) {
+      if (isCheckout(o.root)) log(`wolfpack test: could not work out the cache key (${(e as Error).message.split("\n")[0]}); this run skips the cache`);
+      return undefined; // no key, no cache
     }
   };
   const key = cache ? keyNow(true) : undefined;
@@ -355,6 +386,8 @@ export async function runTests(o: RunOptions): Promise<number> {
   let ticket: Ticket | undefined;
   const report = mkdtempSync(join(tmpdir(), "wolfpack-test-"));
   const reportFile = join(report, "report.json");
+  const cacheHome = o.cacheDir ? dirname(o.cacheDir) : join(homedir(), ".cache", "wolfpack");
+  let memory: MemoryWatch | undefined;
   try {
     // 2. Agents wait their turn.
     if (queue) {
@@ -414,18 +447,23 @@ export async function runTests(o: RunOptions): Promise<number> {
                 : ["--project", "default"]
               : []),
             `--maxWorkers=${o.settings.workersPerRun}`,
-            ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : []),
+            // (the report also says whether test files ran, for the "no memory limit" warning)
+            "--reporter=default",
+            "--reporter=json",
+            `--outputFile.json=${reportFile}`,
           ];
+    const limitMb = o.settings.memoryPerFileMb ?? DEFAULT_MEMORY_PER_FILE_MB;
+    memory = watchMemory({ dir: report, hookDir: cacheHome, root: o.root, limitMb, env, log });
     const child =
       plan.kind === "console"
         ? spawn(...keepRoot(args), {
             cwd: join(o.root, CONSOLE),
-            env: { ...env, NODE_ENV: "test" },
+            env: { ...memory.env, NODE_ENV: "test" },
             stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"],
             detached: true,
           })
-        : spawn(...keepRoot(args), { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
-    if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
+        : spawn(...keepRoot(args), { cwd: o.root, env: { ...memory.env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
+    if (child.pid) memory.start(child.pid);
     const killGroup = (sig: NodeJS.Signals) => {
       try {
         process.kill(-child.pid!, sig);
@@ -433,8 +471,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* gone */
       }
     };
-    // The console's output is piped (node then prints TAP) and passed on, so a file that hit the limit can be named.
-    // Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
+    // Piped console output is TAP: it names a file that hit the per-file limit (a top-level `not ok`
+    // followed by testTimeoutFailure).
     // testTimeoutFailure names a file that ran out of time.
     const timedOutFiles: string[] = [];
     const tapFailures: string[] = [];
@@ -455,27 +493,13 @@ export async function runTests(o: RunOptions): Promise<number> {
       }
     });
     if (o.stdio !== "ignore") child.stdout?.pipe(process.stdout, { end: false }); // (pipe keeps backpressure)
-    let exited = false;
-    let hardKill: NodeJS.Timeout | undefined;
-    // SIGTERM now, SIGKILL if the group is still there after the grace period
-    const stop = (sig: NodeJS.Signals) => {
-      killGroup(sig);
-      hardKill ??= setTimeout(() => !exited && killGroup("SIGKILL"), grace);
-    };
-    let timedOut = false;
-    onInterrupt = (s) => stop(s as NodeJS.Signals);
-    if (interrupted) stop(interrupted as NodeJS.Signals);
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop("SIGTERM");
-    }, o.runTimeoutMs ?? RUN_TIMEOUT_MS);
-    const code = await new Promise<number>((res) => {
+    // every listener is attached before the next await: a child that exits during it must still be seen
+    const exit = new Promise<number>((res) => {
       child.on("error", (e) => {
         log(`wolfpack test: could not start the test runner: ${e.message}`);
         res(1);
       });
-      // Settle on the process's exit, not on its pipe closing: a grandchild that inherited the pipe would hold the run open.
-      // After a short drain the group is killed and the pipe destroyed.
+      // Exit, not pipe close: a grandchild that inherited the pipe would hold the run open.
       child.on("exit", (c, sig) => {
         const result = c ?? (sig ? 128 + (SIGNUM[sig] ?? 1) : 1);
         const out = child.stdout;
@@ -494,7 +518,35 @@ export async function runTests(o: RunOptions): Promise<number> {
         out.once("close", fin);
       });
     });
+    if (ticket && child.pid) {
+      await queue?.setChild(ticket, { pgid: child.pid }).catch((e: unknown) => {
+        killGroup("SIGKILL");
+        throw e;
+      });
+    }
+    let exited = false;
+    let hardKill: NodeJS.Timeout | undefined;
+    // SIGTERM now, SIGKILL if the group is still there after the grace period
+    const stop = (sig: NodeJS.Signals) => {
+      killGroup(sig);
+      hardKill ??= setTimeout(() => !exited && killGroup("SIGKILL"), grace);
+    };
+    let timedOut = false;
+    onInterrupt = (s) => stop(s as NodeJS.Signals);
+    if (interrupted) stop(interrupted as NodeJS.Signals);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop("SIGTERM");
+    }, o.runTimeoutMs ?? RUN_TIMEOUT_MS);
+    let code = await exit;
     exited = true;
+    const { over, peaks, recorded } = memory.stop();
+    recordPeaks(join(cacheHome, "test-memory-peaks.json"), peaks);
+    const ranFiles = plan.kind === "console" ? consoleFiles.length > 0 : reportedFiles(reportFile).length > 0;
+    if (!recorded && ranFiles && !interrupted && !timedOut) {
+      log("wolfpack test: THIS RUN HAD NO MEMORY LIMIT: test files ran, but no process said which file it ran (see docs/testing.md)");
+    }
+    if (over.length) code ||= 1;
     for (const f of timedOutFiles) {
       log(`wolfpack test: ${f} ran longer than ${Math.round((o.fileTimeoutMs ?? CONSOLE_FILE_TIMEOUT_MS) / 1000)} s and was stopped`);
     }
@@ -509,18 +561,19 @@ export async function runTests(o: RunOptions): Promise<number> {
 
     // 4. Remember a pass, together with the test files that actually ran, but only if the tree is exactly what it was
     // when the key was made (it may have been edited while we waited or ran).
-    if (cache && key && code === 0 && keyNow() === key && plan.kind === "console") {
+    // (a run stopped for memory is never stored: the limit is not part of the cache key)
+    const unchanged = cache && key && (code === 0 || !over.length) && keyNow() === key;
+    if (unchanged && code === 0 && plan.kind === "console") {
       if (consoleFiles.length) cache.store(key, { status: "pass", files: consoleFiles, args: o.args });
-    } else if (cache && key && code === 0 && keyNow() === key) {
+    } else if (unchanged && code === 0) {
       try {
-        const rep = JSON.parse(readFileSync(reportFile, "utf8")) as { testResults?: Array<{ name: string }> };
-        const files = (rep.testResults ?? []).map((r) => r.name);
+        const files = reportedFiles(reportFile);
         if (files.length) cache.store(key, { status: "pass", files, args: o.args });
       } catch {
-        /* no report: nothing to remember */
+        /* nothing to remember */
       }
     }
-    if (cache && key && code !== 0 && keyNow() === key) {
+    if (unchanged && code !== 0) {
       const files = plan.kind === "console" ? consoleFiles : readFailedFiles(reportFile);
       cache.store(key, {
         status: "fail",
@@ -529,11 +582,22 @@ export async function runTests(o: RunOptions): Promise<number> {
         summary: plan.kind === "console" ? tapFailures.slice(0, 20).join("\n") : failureSummary(reportFile),
       });
     }
+    for (const f of over) log(overLine(f, limitMb));
     return code;
   } finally {
+    memory?.stop();
     if (ticket) await queue?.release(ticket);
     cleanupHandlers();
     rmSync(report, { recursive: true, force: true });
+  }
+}
+
+function reportedFiles(reportFile: string): string[] {
+  try {
+    const rep = JSON.parse(readFileSync(reportFile, "utf8")) as { testResults?: Array<{ name: string }> };
+    return (rep.testResults ?? []).map((r) => r.name);
+  } catch {
+    return [];
   }
 }
 

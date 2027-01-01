@@ -1,4 +1,4 @@
-/** A wolf body never stays non-finite or flies off the map: Home's centre (the node bbox) can be NaN or far away for a frame while the sim rebuilds. */
+/** A wolf body never stays non-finite or flies off the map: the layout centre (the node bbox) can be NaN or far away for a frame while the sim rebuilds. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LiveOverlay, type OverlayHost } from "./live-overlay.ts";
@@ -35,12 +35,12 @@ function run(centreAt: (i: number) => { x: number; y: number }, frames: number) 
   }
 }
 
-test("a Home centre that is NaN for two frames does not leave a wolf NaN for good", () => {
+test("a layout centre that is NaN for two frames does not leave a wolf NaN for good", () => {
   const { w } = run((i) => (i >= 300 && i < 302 ? { x: Number.NaN, y: Number.NaN } : { x: 0, y: 0 }), 600);
   assert.ok(Number.isFinite(w.x) && Number.isFinite(w.y), `wolf at ${w.x},${w.y}`);
 });
 
-test("a Home centre that jumps a million units away for a few seconds never gets a wolf saved out there", () => {
+test("a layout centre that jumps a million units away for a few seconds never gets a wolf saved out there", () => {
   const { saved } = run((i) => (i >= 700 && i < 1300 ? { x: -667450, y: 858122 } : { x: 0, y: 0 }), 1500);
   for (const b of saved) for (const p of Object.values(b)) assert.ok(Math.abs(p.x) <= 1e5 && Math.abs(p.y) <= 1e5, `saved ${p.x},${p.y}`);
 });

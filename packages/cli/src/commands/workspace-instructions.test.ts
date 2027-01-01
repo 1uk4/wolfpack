@@ -130,6 +130,23 @@ describe("workspace instructions", () => {
     expect(out.join("")).toContain("testing: already on the hub, skipped");
   });
 
+  it("seed takes a project standard over the shipped one, and the shipped one when the project has none", async () => {
+    const { d } = hub({});
+    const texts: Record<string, string> = {};
+    (d.client.workspaces as { instructionsPut: unknown }).instructionsPut = async (a: { path: { name: string }; body: { text: string } }) => {
+      texts[a.path.name] = a.body.text;
+      return { revision: 1 };
+    };
+    const root = tmp();
+    mkdirSync(join(root, "packages", "agents", "standards"), { recursive: true });
+    mkdirSync(join(root, ".pi", "standards"), { recursive: true });
+    writeFileSync(join(root, "packages", "agents", "standards", "verify-ui.md"), "shipped ui");
+    writeFileSync(join(root, "packages", "agents", "standards", "git.md"), "shipped git");
+    writeFileSync(join(root, ".pi", "standards", "verify-ui.md"), "project ui");
+    await instructionsSeed(d, io, "ws", root);
+    expect(texts).toEqual({ "verify-ui": "project ui", git: "shipped git" });
+  });
+
   it("push skips symlinked docs with a warning", async () => {
     const { d, puts, out } = hub({});
     const dir = tmp();

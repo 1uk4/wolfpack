@@ -45,6 +45,24 @@ function Harness({ start }: { start: boolean }) {
   return status(w);
 }
 
+describe("ThreadStatus away", () => {
+  it("holds the status text still while the window is not in use", async () => {
+    const doc = document as unknown as { hasFocus?: () => boolean };
+    const { api } = fakeApi();
+    const m = await mountView(status(true), { hash: "#/", api });
+    const style = () => m.host.querySelector("[data-testid=thread-working]")!.getAttribute("style") ?? "";
+    try {
+      await act(async () => {
+        doc.hasFocus = () => false;
+        window.dispatchEvent(new window.Event("blur"));
+      });
+      assert.match(style(), /animation-play-state:\s*paused/);
+    } finally {
+      delete doc.hasFocus;
+    }
+  });
+});
+
 describe("ThreadStatus turn timer", () => {
   it("puts the turn timer right after the Working text, before the cost and the badge", async () => {
     const { api } = fakeApi();
@@ -61,7 +79,7 @@ describe("ThreadStatus cost", () => {
   it("shows the cost in dollars with counts, and no git row", async () => {
     const { api } = fakeApi();
     const m = await mountView(status(), { hash: "#/", api });
-    assert.equal(m.host.querySelector("[data-testid=thread-git]"), null);
+    assert.ok(m.host.querySelector("[data-testid=thread-git]") === null);
     assert.match(text(m.host), /\$0\.43/);
     assert.match(text(m.host), /7 calls/);
   });
@@ -76,7 +94,7 @@ describe("ThreadStatus cost", () => {
   it("draws no cost when the server does not know it", async () => {
     const { api } = fakeApi({ cost: notFound() });
     const m = await mountView(status(), { hash: "#/", api });
-    assert.equal(m.host.querySelector("[data-testid=thread-cost]"), null);
+    assert.ok(m.host.querySelector("[data-testid=thread-cost]") === null);
   });
 
   it("reads the cost when the turn ends, and the cost once more 6 s later", async () => {
@@ -101,7 +119,7 @@ describe("ThreadStatus working cue", () => {
     const { api } = fakeApi();
     const busy = await mountView(status(true), { hash: "#/", api });
     assert.match(text(busy.host), /Working/);
-    assert.equal(busy.host.querySelector("svg[viewBox='0 0 64 64']"), null);
+    assert.ok(busy.host.querySelector("svg[viewBox='0 0 64 64']") === null);
     unmountView();
     const idle = await mountView(status(false), { hash: "#/", api });
     assert.match(text(idle.host), /Idle/);

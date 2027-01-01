@@ -121,6 +121,37 @@ describe("summarizeEvents", () => {
     ]);
   });
 
+  it("labels every ledger source value as main thread, sub-agent or memory, and leaves the unknown as other", () => {
+    const stepFor = (o: Partial<UsageEvent>) => summarizeEvents([ev(o)], "alpha")[0]!.step;
+    const cases: [use: string, stored: UsageEvent["step"], step: string][] = [
+      ["main", undefined, "chat"],
+      ["subagent", undefined, "subagent"],
+      ["subagent:worker", undefined, "subagent"],
+      ["subagent:unknown", undefined, "subagent"],
+      ["step:classify", undefined, "observe"],
+      ["step:consolidate", undefined, "consolidate"],
+      ["step:distill", undefined, "distill"],
+      ["step:workRecord", undefined, "consolidate"],
+      ["step:workDistill", undefined, "graduation"],
+      ["step:workTidy", undefined, "tidy"],
+      ["step:workLog", undefined, "consolidate"],
+      ["step:workLog", "other", "consolidate"],
+      ["step:workCompact", "other", "consolidate"],
+      ["step:produce", undefined, "curate"],
+      ["step:contradict", undefined, "curate"],
+      ["step:classifyToSection", undefined, "curate"],
+      ["step:matchSubject", undefined, "curate"],
+      ["step:confirmSubject", undefined, "curate"],
+      ["step:sectionSummary", undefined, "curate"],
+      ["step:labelSection", undefined, "curate"],
+      ["step:splitSection", undefined, "curate"],
+      ["step:observe", undefined, "observe"],
+      ["step:constructor", undefined, "other"],
+      ["estimate", undefined, "other"],
+    ];
+    for (const [use, step, want] of cases) expect([use, stepFor({ use, step })]).toEqual([use, want]);
+  });
+
   it("keeps a machine's own days, counting unstamped rows as that machine and leaving other machines out", () => {
     const days = summarizeMachineDays([ev({ id: "1" }), ev({ id: "2", machine: "alpha" }), ev({ id: "3", machine: "bravo" })], "alpha");
     expect([...days.keys()]).toEqual(["2026-12-01"]);

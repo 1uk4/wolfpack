@@ -9,10 +9,14 @@ import { z } from "zod";
 import { PackGraphNodeKindSchema } from "../graph/schema.js";
 import { MachineLoadSchema } from "../schema/pack/inventory.js";
 import { LoopRunSchema } from "../schema/work/loop-run.js";
+import { WolfMessageStatusSchema } from "../schema/work/wolf-messages.js";
 
 const Id = z.string().min(1);
 
 /** Who caused the event. `system` is for hub-originated events (timers, curator). */
+/** Every request is about a work item, except a `message` request. */
+const hasItemUnlessMessage = (p: { itemId?: unknown; kind: string }): boolean => p.kind === "message" || p.itemId !== undefined;
+
 export const EventActorSchema = z.object({ kind: z.enum(["owner", "device", "wolf", "machine", "system"]), id: Id }).strict();
 export type EventActor = z.infer<typeof EventActorSchema>;
 
@@ -39,9 +43,13 @@ const DATA = {
   "loop.run.waiting": z.object({ workId: Id, run: LoopRunSchema }).strict(),
   "loop.run.finished": z.object({ workId: Id, run: LoopRunSchema }).strict(),
   // request
+  // A `message` request has no work item, so no `itemId`.
   // F7-7: `itemId` and `kind` (graduate | archive | reassign | conflict) let a consumer route without a refetch (the wolf-side graduation hook).
-  "request.created": z.object({ requestId: Id, itemId: Id, kind: Id }).strict(),
-  "request.decided": z.object({ requestId: Id, itemId: Id, kind: Id, decision: z.enum(["approved", "rejected"]) }).strict(),
+  "request.created": z.object({ requestId: Id, itemId: Id.optional(), kind: Id }).strict().refine(hasItemUnlessMessage, { message: "itemId is required" }),
+  "request.decided": z
+    .object({ requestId: Id, itemId: Id.optional(), kind: Id, decision: z.enum(["approved", "rejected"]) })
+    .strict()
+    .refine(hasItemUnlessMessage, { message: "itemId is required" }),
   // thread. `work.bound` / `work.unbound` are gone: focus lives on the thread. itemId is null when focus is cleared.
   // Something on the thread changed (a turn started or ended, a message was stored, status or card changed, it closed). Content-light and coalesced per thread: refetch what shows it.
   "thread.changed": z.object({ wolf: Id, threadId: Id, kind: z.enum(["status", "turn", "message", "closed", "updated"]) }).strict(),
@@ -107,6 +115,8 @@ const DATA = {
   "graph.changed": z.object({ kinds: z.array(PackGraphNodeKindSchema).min(1), revision: z.number().int().nonnegative().optional() }).strict(),
   // needs-you (decision 0072): something that waits for the owner changed. Payload-less on purpose: refetch GET /v1/needs-you.
   "needs-you.changed": z.object({}).strict(),
+  // A wolf-to-wolf message was posted, promoted, decided or delivered (pack-wide). Ids and status only, never the text: refetch GET /v1/messages. Owner and device scopes only.
+  "message.changed": z.object({ messageId: Id, status: WolfMessageStatusSchema }).strict(),
   // stream
   "stream.resync": z.object({ reason: z.string().optional() }).strict(),
 } as const;

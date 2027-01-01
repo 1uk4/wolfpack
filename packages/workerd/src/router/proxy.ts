@@ -1,6 +1,7 @@
 import { request as httpRequest, createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
+import { postStartRejectionCount } from "@wolfpack/engine/crash-guard";
 import {
   ERROR_HTTP_STATUS,
   PROTOCOL_VERSION,
@@ -12,7 +13,7 @@ import {
   type ErrorCode,
   type WolfSummary,
 } from "@wolfpack/protocol";
-import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/client/node";
+import { baseHealth, createLagMonitor, localRequestRefusal, stampedVersion, type LagMonitor } from "@wolfpack/client/node";
 import type { WolfRegistry } from "../adapters/registry.js";
 import { getJson, socketOf } from "../adapters/socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
@@ -63,8 +64,22 @@ export const VERSION = stampedVersion(
   { component: "workerd" },
 );
 
+/** wolfd's routes that put a hub-delivered message into a thread: wolf messages and send keys. */
+const MESSAGE_RELEASE_ROUTES = new Set(["POST /v1/wolves/:name/messages/inbound", "POST /v1/wolves/:name/messages/decided", "POST /v1/wolves/:name/send"]);
+
+/** Whether a card route's call id names a hand-off row (wolfd's `handoff-<workId>-<ms>`), however it is encoded. */
+function isHandoffCard(callId: string | undefined): boolean {
+  if (callId === undefined) return false;
+  try {
+    return decodeURIComponent(callId).startsWith("handoff-");
+  } catch {
+    return false; // wolfd cannot decode it either
+  }
+}
+
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
 export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));
+
 /** Headers a proxy adds: their presence means the loopback peer is a relay for someone else. */
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded", "via"];
 
@@ -147,6 +162,8 @@ export function wolfForRoute(params: Record<string, string>, query?: URLSearchPa
 export class WorkerdServer {
   private readonly http: Server;
   private baseUrl = "";
+  /** The configured listen host: a name this server is legitimately reached by. */
+  private host: string | undefined;
   /** Started once listening succeeds (a failed start leaves nothing running); stopped in close(). */
   private lag: LagMonitor | undefined;
 
@@ -165,6 +182,7 @@ export class WorkerdServer {
       this.http.once("error", reject);
       this.http.listen(port, host, () => resolve());
     });
+    this.host = host;
     this.lag ??= createLagMonitor();
     this.baseUrl = `http://${host}:${(this.http.address() as AddressInfo).port}`;
     return this.baseUrl;
@@ -179,12 +197,16 @@ export class WorkerdServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://workerd");
     const method = req.method ?? "GET";
+    // Before any route, /healthz and streams included. The local address covers a wildcard bind.
+    const refusal = localRequestRefusal(req, { names: [this.host, req.socket.localAddress] });
+    if (refusal) return sendError(res, "forbidden", refusal);
     if (url.pathname === "/healthz" && method === "GET") {
       // Deliberately unauthenticated and deliberately rich: the pack-health wolves light (work-wolfpack-LUQ7C2B) needs per-wolf state.
       // workerd listens on loopback or the tailnet only, and publicHealth() keeps it to names, states and restart counts (no secrets, no paths).
       const extra = this.opts.health?.();
       const body = JSON.stringify({
         ...baseHealth("workerd", (this.lag ??= createLagMonitor()), VERSION),
+        postStartRejections: postStartRejectionCount(),
         ...(this.opts.bundle?.() ? { bundle: this.opts.bundle() } : {}),
         ...(extra && typeof extra === "object" ? publicHealth(extra as Record<string, unknown>) : {}),
       }); // base fields first: an existing `ok`/`wolves` body keeps winning
@@ -256,6 +278,12 @@ export class WorkerdServer {
       if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name))
         return sendError(res, "forbidden", "a device token cannot change wolf configuration");
       if (s?.kind !== "owner" && OWNER_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "only the owner can do this");
+      // A hand-off is the owner's to decide: no wolf or machine credential may write to its card.
+      if ((s?.kind === "machine" || s?.kind === "wolf") && method !== "GET" && method !== "HEAD" && isHandoffCard(m.params.callId))
+        return sendError(res, "forbidden", "only the owner can answer a hand-off");
+      // Only the hub delivers these, over its link: none of these credentials may fake one here.
+      if ((s?.kind === "machine" || s?.kind === "wolf") && MESSAGE_RELEASE_ROUTES.has(m.name))
+        return sendError(res, "forbidden", "only the hub delivers messages");
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "GET /v1/wolves") return this.listWolves(res, only);
@@ -279,7 +307,9 @@ export class WorkerdServer {
     const sock = socketOf(upstream);
     const target = new URL(path, sock ? "http://wolf" : upstream);
     const where = sock ? { socketPath: sock } : { hostname: target.hostname, port: target.port };
-    const up = httpRequest({ ...where, path: target.pathname + target.search, method: req.method, headers: forwardHeaders(req.headers) }, (ur) => {
+    const headers = forwardHeaders(req.headers);
+    delete headers.origin; // vetted here; wolfd does not know the configured --host name
+    const up = httpRequest({ ...where, path: target.pathname + target.search, method: req.method, headers }, (ur) => {
       if (settingsSave && (ur.statusCode ?? 0) >= 200 && (ur.statusCode ?? 0) < 300) {
         // The file is written before wolfd answers: announce once the whole 2xx answer has arrived and our response is done (finished, or the client left after a complete upstream answer).
         let announced = false;

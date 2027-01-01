@@ -1,10 +1,12 @@
-import { mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 
 const { LoopsView } = await import("./loops-view.tsx");
+const { LoopPanel } = await import("./loop-panel.tsx");
+const { useLoops } = await import("../hooks.ts");
 
 afterEach(unmountView);
 
@@ -141,5 +143,48 @@ describe("New loop wizard domains", () => {
       await tick(15);
     });
     assert.deepEqual(opts(), ["Pick a domain", "personal", "wolfpack"]);
+  });
+});
+
+describe("Loop editor after a failed save", () => {
+  it("does not write an untouched prompt over a newer one on the retry", async () => {
+    let prompt = "Old.";
+    let fail = true;
+    const writes: string[] = [];
+    const api = {
+      work: {
+        listLoops: async () => ({ timezone: "UTC", items: [{ ...loop("a", "Sweep"), prompt, capMinutes: 10 }], next: null }),
+        listLoopRuns: async () => ({ items: [] }),
+        get: async () => ({ item: { loop: loop("a", "").loop }, etag: "e", body: `## Prompt\n\n${prompt}\n` }),
+        update: async (a: { body: object }) => {
+          if (fail) throw new Error("hub said no");
+          writes.push(...Object.keys(a.body));
+          return {};
+        },
+      },
+    };
+    function Panel() {
+      const item = useLoops().data?.items[0];
+      return item ? <LoopPanel loop={item} tz="UTC" onClose={() => {}} onToggle={() => {}} /> : null;
+    }
+    const m = await mountView(<Panel />, { hash: "#/loops", api });
+    const click = (name: RegExp) =>
+      act(async () => {
+        button(m.host, name)!.click();
+        await tick();
+      });
+    const submit = () =>
+      act(async () => {
+        m.host.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+        await tick();
+      });
+    await click(/^Edit$/);
+    await click(/^Retry$/);
+    prompt = "Newer.";
+    await submit();
+    assert.match(text(m.host), /Saving the loop settings failed: hub said no/);
+    fail = false;
+    await submit();
+    assert.deepEqual(writes, ["loop"]);
   });
 });

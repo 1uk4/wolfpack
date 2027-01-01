@@ -6,15 +6,12 @@
  *     (server-side, behind /api/graph/positions). Keyed by the KB graph's
  *     node ids, so a layout survives refetches, layer toggles and restarts.
  *   - camera: {k, x, y} in localStorage (per-device view state).
- *
- * This module only validates, merges and seeds; reading/writing bytes is
- * src/server/kb/graph-positions.ts and graph-view.tsx.
  */
 
-// Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { Position } from "./geometry.ts";
 import { isOverlayNode } from "./force-sim.ts";
-import { incrementalLayout } from "./layout.ts";
+import { incrementalLayout, seedNewcomers } from "./layout.ts";
+import type { Planet } from "./planets.ts";
 
 /** Max |x| or |y| accepted: NaN, Infinity and anything beyond are DROPPED (a runaway body must never be saved or reloaded). */
 export const MAX_COORD = 1e5;
@@ -31,7 +28,20 @@ export type PositionMap = Record<string, Position>;
  *  prefixed. Nothing in this namespace can alias a prototype key. */
 export const NODE_ID_PATTERN = /^(dom|sec|ent|work|den):.+/;
 /** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`, its children `facw:` and `facs:`) and floating wolves (`home:<wolf>`, `feature:<workId>`). */
-const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|facw|facs|br|home|homeden|homedenpin|feature):.+/;
+const STORABLE_ID_PATTERN = /^(planets\/)?(dom|sec|ent|work|den|fac|facw|facs|br|home|feature):.+/;
+const PLANETS_PREFIX = "planets/";
+
+export function layoutPositions(all: ReadonlyMap<string, Position>, planets: boolean): Map<string, Position> {
+  const out = new Map<string, Position>();
+  for (const [key, p] of all) {
+    if (key.startsWith(PLANETS_PREFIX) === planets) out.set(planets ? key.slice(PLANETS_PREFIX.length) : key, p);
+  }
+  return out;
+}
+
+export function storedPositions(positions: PositionMap, planets: boolean): PositionMap {
+  return planets ? Object.fromEntries(Object.entries(positions).map(([id, p]) => [PLANETS_PREFIX + id, p])) : { ...positions };
+}
 
 function isStorableId(id: string): boolean {
   return id.length <= MAX_ID_LENGTH && STORABLE_ID_PATTERN.test(id);
@@ -76,18 +86,21 @@ export function mergePositions(stored: PositionMap, incoming: PositionMap, max =
   return Object.fromEntries(merged);
 }
 
+/** Past this many nodes the synchronous settle is cut to FIRST_SETTLE_TICKS and the result is flagged `capped`: the caller shows it, then lets the live simulation finish it frame by frame and saves only the settled rest state. */
+export const LARGE_GRAPH_NODES = 500;
+export const FIRST_SETTLE_TICKS = 60;
+/** "A few" new nodes: at most one for every this many that already have a place. */
+const KNOWN_PER_NEW = 10;
+
 /**
  * Positions for the nodes on screen. Known positions (live or stored) are
  * kept EXACTLY; nodes with none are laid out by the same d3-force engine
  * the live physics runs, warm-started from the known ones (new nodes seed
  * beside their positioned neighbours, the rest on the rim). `added` lists
  * the freshly placed ids — the caller commits them so the layout is
- * remembered. Deterministic for a given input.
+ * remembered. A few new ones in a large graph are only seeded: the live sim does the rest.
+ * Deterministic for a given input.
  */
-/** Past this many nodes the synchronous settle is cut to FIRST_SETTLE_TICKS and the result is flagged `capped`: the caller shows it, then lets the live simulation finish it frame by frame and saves only the settled rest state. */
-export const LARGE_GRAPH_NODES = 500;
-export const FIRST_SETTLE_TICKS = 60;
-
 export function resolvePositions(
   nodes: readonly { id: string }[],
   edges: readonly { from: string; to: string }[],
@@ -95,6 +108,7 @@ export function resolvePositions(
   opts: {
     clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
     groups?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
+    planets?: ReadonlyArray<Planet> | undefined;
     depSprings?: { edges: ReadonlyArray<{ from: string; to: string }> };
     linkLengths?: ReadonlyMap<string, number>;
   } = {},
@@ -109,13 +123,17 @@ export function resolvePositions(
   }
   if (missing.length === 0) return { positions, added: [], capped: false };
   const capped = nodes.length > LARGE_GRAPH_NODES;
-  const laid = incrementalLayout(nodes, edges, new Map(positions), {
-    ticks: capped ? FIRST_SETTLE_TICKS : undefined,
-    clusters: opts.clusters,
-    groups: opts.groups,
-    depSprings: opts.depSprings,
-    linkLengths: opts.linkLengths,
-  });
+  const few = capped && missing.length * KNOWN_PER_NEW <= [...positions.keys()].filter((id) => !isOverlayNode(id)).length;
+  const laid =
+    (few ? seedNewcomers(nodes, edges, positions, opts.linkLengths) : null) ??
+    incrementalLayout(nodes, edges, new Map(positions), {
+      ticks: capped ? FIRST_SETTLE_TICKS : undefined,
+      clusters: opts.clusters,
+      groups: opts.groups,
+      planets: opts.planets,
+      depSprings: opts.depSprings,
+      linkLengths: opts.linkLengths,
+    });
   for (const id of missing) positions.set(id, laid.get(id) ?? { x: 0, y: 0 });
   return { positions, added: missing, capped };
 }

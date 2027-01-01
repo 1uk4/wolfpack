@@ -5,6 +5,8 @@ import { DEFAULT_PHYSICS_TUNING, DEFAULT_REGION_TUNING, sanitizePhysicsTuning, s
 /** What the region glow (and the cluster pull) groups nodes by. */
 export type GroupBy = "domain" | "section";
 
+export type LayoutMode = "circle" | "planets";
+
 /** The optional graph layers. Open work and the KB itself are always on. */
 export interface GraphLayerToggles {
   /** The Board switch: show the work-item nodes (features, tasks...) and their edges. Applied client-side (filterWorkLayer). Default on. */
@@ -29,6 +31,7 @@ export interface GraphRenderSettings {
   physics: PhysicsTuning;
   /** Region glow + cluster pull grouping. Default "domain". */
   groupBy: GroupBy;
+  layoutMode: LayoutMode;
   /** Optional layers; default KB + open work only. */
   layers: GraphLayerToggles;
   /** Domain filter (domain names ticked in the Show block), null = all domains. A saved single `domain` migrates to `[domain]`. */
@@ -55,6 +58,7 @@ export const DEFAULT_RENDER_SETTINGS: GraphRenderSettings = {
   regions: DEFAULT_REGION_TUNING,
   physics: DEFAULT_PHYSICS_TUNING,
   groupBy: "domain",
+  layoutMode: "circle",
   layers: DEFAULT_GRAPH_LAYERS,
   domains: null,
   wolves: null,
@@ -109,6 +113,7 @@ export function sanitizeRenderSettings(input: unknown): GraphRenderSettings {
     regions,
     physics: sanitizePhysicsTuning(r.physics),
     groupBy: r.groupBy === "section" ? "section" : "domain",
+    layoutMode: r.layoutMode === "planets" ? "planets" : "circle",
     layers: {
       work: flag(layers.work, DEFAULT_GRAPH_LAYERS.work),
       workspaces: flag(layers.workspaces, DEFAULT_GRAPH_LAYERS.workspaces),

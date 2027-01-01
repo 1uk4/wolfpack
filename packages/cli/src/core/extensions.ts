@@ -6,7 +6,7 @@
  * match how a wolf is used:
  *
  *   - worker    — local, keyboard-driven working agent (memory)
- *   - assistant — 24/7 VPS assistant reachable via Telegram (+ telegram)
+ *   - assistant — 24/7 VPS assistant (memory)
  *
  * The CLI uses this to pick and validate the extensions a wolf is built with.
  */
@@ -26,8 +26,6 @@ export interface WolfExtension {
   dir: string;
   /** Directory name under the repo `packages/` folder holding the extension source */
   srcDir: string;
-  /** Needs a TelegramConfig (token env + owner id) to function */
-  requiresTelegram?: boolean;
   /** Supported runtimes (defaults to all if not specified) */
   runtimes?: string[];
 }
@@ -58,15 +56,6 @@ export const AVAILABLE_EXTENSIONS: WolfExtension[] = [
     runtimes: ["pi-durable"],
   },
   {
-    key: "telegram",
-    label: "Telegram",
-    description: "Reach the wolf via a Telegram bot (per-wolf token, owner-gated)",
-    dir: "wolfpack-telegram",
-    srcDir: "telegram-extension",
-    requiresTelegram: true,
-    runtimes: ["pi-durable"],
-  },
-  {
     key: "browser",
     label: "Browser",
     description: "Guarded headless Chromium (Playwright) tools; off unless wolf.yaml `browser: { enabled: true }` (wolfpack-browser)",
@@ -85,8 +74,8 @@ export const PROFILES: Record<WolfProfile, { label: string; description: string;
   },
   assistant: {
     label: "Assistant",
-    description: "24/7 VPS assistant reachable via Telegram",
-    extensions: ["memory", "telegram"],
+    description: "24/7 VPS assistant",
+    extensions: ["memory"],
   },
 };
 
@@ -103,11 +92,6 @@ export function defaultExtensionKeys(profile: WolfProfile): string[] {
 /** Look up an extension by key. */
 export function getExtension(key: string): WolfExtension | undefined {
   return AVAILABLE_EXTENSIONS.find((e) => e.key === key);
-}
-
-/** Does this set of extension keys include one that needs Telegram config? */
-export function needsTelegram(keys: string[]): boolean {
-  return keys.some((k) => getExtension(k)?.requiresTelegram);
 }
 
 /**
@@ -151,8 +135,7 @@ export function extensionsForRuntime(runtime: string): WolfExtension[] {
 
 /**
  * Resolve extension keys to absolute package directories. Keys whose package
- * directory does not exist in the repo are skipped and returned in `missing`
- * (e.g. the Telegram extension before it has been vendored into the repo).
+ * directory does not exist in the repo are skipped and returned in `missing`.
  */
 export function resolveExtensionDirs(keys: string[]): {
   dirs: string[];

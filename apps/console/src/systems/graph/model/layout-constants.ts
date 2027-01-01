@@ -1,7 +1,3 @@
-import { HOME_CLEAR_RADIUS } from "./home-repel.ts";
-
-export { HOME_CLEAR_RADIUS };
-
 /** A node the simulation moves in place (d3-force reads and writes these fields). */
 export interface LayoutNode {
   id: string;

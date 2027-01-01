@@ -8,7 +8,7 @@ Above `kb-core`, `client` and `workspaces`, below the `kb-*` packages, `memory`,
 
 ## Entry points
 
-`package.json` `exports`: `.`, `./turn`, `./tools`, `./providers`, `./extension`, `./notices`, `./models` (each also as `/*.js`), `./dist/golden.js` and `./dist/*.js`. No bin.
+`package.json` `exports`: `.`, `./turn`, `./tools`, `./providers`, `./extension`, `./notices`, `./models` (each also as `/*.js`), `./crash-guard` (the daemons' guard against stray rejections), `./dist/golden.js` and `./dist/*.js`. No bin.
 
 ## Topic folders (`src/`)
 
@@ -17,7 +17,7 @@ Above `kb-core`, `client` and `workspaces`, below the `kb-*` packages, `memory`,
 - `providers/` model providers (anthropic, the plug-in provider hook, dropped-call handling).
 - `models/` model registry, engine usage and retries, focus verdict, pipeline models.
 - `config/` engine config, host lock, tuning, wolf config.
-- `guards/` command and worker guards.
+- `guards/` command and worker guards, the daemons' crash guard.
 - `sandbox/` sandbox layout, entry resolution, snapshots, work-server process.
 - `notices/` context, superseded and injected-text notices.
 - `prompts/` engine prompts (memory, work log, work tidy) and golden fixtures.

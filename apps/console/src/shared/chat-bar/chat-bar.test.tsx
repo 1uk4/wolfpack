@@ -58,6 +58,7 @@ const { useHashQuery } = await import("../shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../thread/chat-bar.ts");
 const { setVizActive } = await import("./viz-mode.ts");
 const { DICTATION_AUTOSEND_EVENT } = await import("./space-dictation.ts");
+const { openRunInChat } = await import("./run/run-open.ts");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const THREAD_A = "howler/a";
@@ -75,8 +76,13 @@ const row = (id: string, title: string) => ({
 });
 let rowA: Record<string, unknown> = {};
 let hubBusy = false;
-const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo")];
+let subRows: Record<string, unknown>[] = [];
+const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo"), ...subRows];
+let holdSubmit = false;
 const calls: string[] = [];
+let loopRows: Record<string, unknown>[] | Error = [];
+let loopRuns: Record<string, Record<string, unknown>[]> = {};
+let needRows: Record<string, unknown>[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
 
 let opened: string[] = [];
@@ -85,7 +91,10 @@ function fakeClient(cards: unknown[] = []) {
   const detailOf = (id: string) => ({ ...rows().find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
   const threads = {
     list: async () => ({ items: rows() }),
-    get: async ({ path }: { path: { id: string } }) => detailOf(path.id),
+    get: async ({ path }: { path: { id: string } }) => {
+      if (path.id.endsWith("loop-gone")) throw Object.assign(new Error("no thread"), { status: 404 });
+      return detailOf(path.id);
+    },
     stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
       opened.push(path.id);
       yield { type: "snapshot", thread: detailOf(path.id) };
@@ -102,6 +111,7 @@ function fakeClient(cards: unknown[] = []) {
       calls.push(`submit ${a?.body?.input ?? ""}`);
       if (a?.body?.whenBusy) calls.push(`whenBusy ${a.body.whenBusy}`);
       if (hubBusy && a?.body?.whenBusy === "reject") throw new Error("A turn is already running — try again in a moment.");
+      if (holdSubmit) await new Promise(() => {});
       return { messageId: "m", disposition: "started" };
     },
     abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
@@ -111,11 +121,22 @@ function fakeClient(cards: unknown[] = []) {
   const api = {
     threads,
     wolves: { list: async () => ({ items: [{ name: "howler", state: "online" }] }) },
-    needsYou: { list: async () => ({ items: [] }) },
+    needsYou: { list: async () => ({ items: needRows, counts: { total: needRows.length, approvals: 0 }, stale: [] }) },
+    work: {
+      listLoops: async () => {
+        if (loopRows instanceof Error) throw loopRows;
+        return { timezone: "UTC", items: loopRows, next: null };
+      },
+      listLoopRuns: async ({ path }: { path: { id: string } }) => ({ items: loopRuns[path.id] ?? [], next: null }),
+    },
     stt: { token: async () => ({ token: "t" }) },
     models: { list: async () => ({ models: [{ id: "opus-9", label: "Opus 9", default: true }], source: "builtin" }) },
   };
-  const prefs = { read: async () => ({ value: "sdk" }), write: async () => {} };
+  const kept = new Map<string, unknown>(); // what was written (the drafts) reads back
+  const prefs = {
+    read: async (key: string) => ({ value: kept.get(key) ?? "sdk" }),
+    write: async (key: string, value: unknown) => void kept.set(key, value),
+  };
   return { api, prefs, threads };
 }
 
@@ -128,7 +149,8 @@ function ThreadView() {
 const WorkView = () => <div data-testid="work-view">work</div>;
 const systems = [
   { id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
-  { id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+  { id: "work", nav: [], links: {}, routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+  { id: "loops", nav: [], routes: [{ id: "loops", path: "/loops", title: "Loops", view: WorkView }] },
 ] as unknown as Systems;
 
 let ctl!: ReturnType<typeof useLayout>["ctl"];
@@ -154,6 +176,15 @@ const route = (id: string) => `%2Fthreads%3Fid%3D${encodeURIComponent(encodeURIC
 const TWO_THREADS = `#/~p=${route(THREAD_A)}~${route(THREAD_B)}&r=0.5&o=0`;
 const settle = () => act(async () => void (await tick(40)));
 
+const typeInto = async (f: HTMLTextAreaElement, v: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v);
+    f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
+    await tick(10);
+  });
+  await settle();
+};
+
 async function mount(hash: string, cards: unknown[] = []) {
   client = fakeClient(cards);
   await mountView(view, { hash, api: client.api, prefs: client.prefs });
@@ -166,6 +197,11 @@ beforeEach(() => {
   document.body.innerHTML = "";
   BAR_EXTRAS.cards = false;
   rowA = {};
+  subRows = [];
+  loopRows = [];
+  loopRuns = {};
+  needRows = [];
+  holdSubmit = false;
   calls.length = 0;
   resetSupersededAsks();
 });
@@ -178,7 +214,7 @@ describe("the floating chat bar in the shell", () => {
   it("mounts once above two panes and survives navigation and layout changes", async () => {
     await mount(TWO_THREADS);
     assert.equal(bars().length, 1);
-    assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
+    assert.ok(document.querySelector('[data-testid="den-strip"]') === null, "no wolf circles above the bar");
     await act(async () => ctl.navigate(1, "/work"));
     await settle();
     await act(async () => ctl.focus(1));
@@ -224,7 +260,7 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
     await act(async () => ctl.focus(1));
     await settle();
-    assert.equal(slot.querySelector('[data-testid="chat-bar"]'), null);
+    assert.ok(slot.querySelector('[data-testid="chat-bar"]') === null);
     assert.equal(bars().length, 1);
     assert.equal(bars()[0]!.getAttribute("data-docked"), null);
   });
@@ -351,7 +387,7 @@ describe("the floating chat bar in the shell", () => {
       await mount("#/work");
       await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
       await settle();
-      assert.equal(document.querySelector("[data-chat-composer]"), null, "collapsed: no composer is mounted");
+      assert.ok(document.querySelector("[data-chat-composer]") === null, "collapsed: no composer is mounted");
       await press("keydown", " ");
       await act(async () => void (await tick(350)));
       await press("keyup", " ");
@@ -373,6 +409,44 @@ describe("the floating chat bar in the shell", () => {
     }
   });
 
+  it("a full-screen viewer panel silences the focus-chat-bar shortcut", async () => {
+    const { ViewerPanel } = await import("../../systems/thread/views/viewer-panel.tsx");
+    const { openView, clearViewer } = await import("../viewer/viewer-store.ts");
+    const { createRoot } = await import("react-dom/client");
+    const nodeCustomEvent = globalThis.CustomEvent;
+    Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent });
+    let asked = 0;
+    const onFocus = () => void asked++;
+    window.addEventListener("wolfpack:kbd-focus-chat-bar", onFocus);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const press = () =>
+      act(
+        async () =>
+          void window.dispatchEvent(
+            Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { cancelable: true }), { key: "j", metaKey: true }),
+          ),
+      );
+    try {
+      await mount("#/work");
+      document.body.appendChild(host);
+      openView("howler", "howler/full", { kind: "work", id: "a" });
+      await act(async () => root.render(<ViewerPanel wolf="howler" threadId="howler/full" readers={{}} />));
+      const toggle = () => act(async () => (host.querySelector('[data-testid="viewer-full"]') as HTMLElement).click());
+      await toggle();
+      await press();
+      assert.equal(asked, 0);
+      await toggle();
+      await press();
+      assert.equal(asked, 1);
+    } finally {
+      act(() => root.unmount());
+      clearViewer("howler", "howler/full");
+      window.removeEventListener("wolfpack:kbd-focus-chat-bar", onFocus);
+      Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+    }
+  });
+
   it("a bar card's Open thread opens the thread in the other pane and leaves the focused pane alone", async () => {
     BAR_EXTRAS.cards = true;
     mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
@@ -389,7 +463,7 @@ describe("the floating chat bar in the shell", () => {
 
   /** The questionnaire shows only after the owner taps the badge in the bar's top row: an arriving card never opens it. */
   const openQs = async () => {
-    assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "a waiting card does not open by itself");
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null, "a waiting card does not open by itself");
     assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"), "no Questions waiting strip");
     await act(async () => (document.querySelector('[aria-label^="Open questions ("]') as HTMLElement).click());
     await settle();
@@ -557,9 +631,9 @@ describe("the floating chat bar in the shell", () => {
     await act(async () => away.click());
     await settle();
     const bar = document.querySelector('[data-testid="chat-bar"]')!;
-    assert.equal(bar.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+    assert.ok(bar.querySelector('[data-testid="ask-reopen"]') === null, "no strip");
     assert.ok(bar.querySelector('[aria-label="Open questions (1)"]'), "the badge stays");
-    assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
+    assert.ok(bar.querySelector('[data-testid="ask-sheet-host"]') === null);
     const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-xl border bg-card/.test(d.className))!;
     assert.doesNotMatch(composer.className, /rounded-t-none/);
     assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
@@ -577,22 +651,13 @@ describe("the floating chat bar in the shell", () => {
     await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
     await settle();
     assert.equal(document.querySelector("[data-chat-composer]") === null, true, "collapsed: no composer");
-    assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null);
+    assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
     assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
     assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
     await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
     await settle();
     assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "one tap: the bar is open on the card");
   });
-
-  const typeInto = async (f: HTMLTextAreaElement, v: string) => {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v);
-      f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
-      await tick(10);
-    });
-    await settle();
-  };
 
   it("on a phone, sending a message while the questions are put away closes them: no strip, no sheet (work-wolfpack-MxtERAW)", async () => {
     BAR_EXTRAS.cards = false;
@@ -608,13 +673,13 @@ describe("the floating chat bar in the shell", () => {
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
       await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
-      assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+      assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null, "no strip");
       assert.ok(document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]'), "the badge stands in for the collapsed questions");
       await typeInto(document.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "never mind");
       await act(async () => void (document.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
       await settle();
-      assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
-      assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+      assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null);
+      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
     } finally {
       win.matchMedia = was;
       globalThis.matchMedia = was as never;
@@ -639,7 +704,7 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(hint(), "Message the thread (closes the questions)");
     await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
     await settle();
-    assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
     assert.equal(
       calls.some((c) => c.startsWith("submitCard c8")),
       false,
@@ -661,7 +726,7 @@ describe("the floating chat bar in the shell", () => {
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
       await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
-      assert.equal(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]'), null);
+      assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]') === null);
       assert.equal(
         Array.from(document.querySelectorAll('[data-testid="chat-bar"] div')).some((d) => /rounded-t-none/.test(d.className)),
         false,
@@ -689,7 +754,7 @@ describe("the floating chat bar in the shell", () => {
       await mount("#/work", [paged]);
       const strip = document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]') as HTMLElement | null;
       assert.ok(strip, "the bar shows the badge, no strip");
-      assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
       await act(async () => strip!.click());
       await settle();
       assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping the badge opens the pages");
@@ -722,7 +787,7 @@ describe("the floating chat bar in the shell", () => {
         if (minimize) {
           await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
           await settle();
-          assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null, "no chip");
+          assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null, "no chip");
           assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
           await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
           await settle();
@@ -766,7 +831,7 @@ describe("the floating chat bar in the shell", () => {
       assert.equal(icon.style.top, "", "not placed top-left");
       assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
       assert.match(icon.style.bottom, /--safe-bottom/);
-      assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null);
+      assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
       await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
       await settle();
       assert.equal(state(), "open", "a manual expand stays");
@@ -814,12 +879,166 @@ describe("the floating chat bar in the shell", () => {
     }
   });
 
+  const RUN = "howler/loop-one";
+  const runRow = (id: string, extra: Record<string, unknown> = {}) => ({
+    ...row(id, "Fix one flaky test · r-0123456789a"),
+    kind: "loop",
+    closed: true,
+    closedReason: "loop run finished",
+    ...extra,
+  });
+  const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("a finished loop run stored from before a reload keeps the normal composer, says it finished, and sends", async () => {
+    subRows = [runRow(RUN)];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "loop-one", threadId: RUN }));
+    await mount("#/work");
+    await settle();
+    assert.match(chip(), /Fix one flaky test\. Switch/);
+    assert.equal(el("chat-bar-closed"), null);
+    assert.match(el("chat-bar-finished-run")?.textContent ?? "", /Finished/);
+    assert.match(el("chat-bar-run-hint")?.textContent ?? "", /next scheduled run starts fresh/);
+    const field = document.querySelector<HTMLTextAreaElement>('[data-testid="chat-bar"] textarea')!;
+    await typeInto(field, "open a normal PR");
+    await act(async () => el("chat-bar-send")!.click());
+    await settle();
+    assert.ok(calls.includes("submit open a normal PR"), calls.join());
+  });
+
+  it("opening a run moves the chat to it, with one tap back to the thread it was on", async () => {
+    subRows = [runRow(RUN), runRow("howler/loop-two")];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+    await mount("#/work");
+    const open = async (id: string) => {
+      await act(async () => openRunInChat(id));
+      await settle();
+    };
+    await open(RUN);
+    assert.match(chip(), /Fix one flaky test/);
+    await open("howler/loop-two");
+    assert.match(el("chat-bar-back")?.textContent ?? "", /Back to Alpha/);
+    await act(async () => el("chat-bar-back")!.click());
+    await settle();
+    assert.match(chip(), /Alpha/);
+    assert.equal(el("chat-bar-back"), null);
+    await open(RUN);
+    await act(async () => ctl.navigate(0, `/threads?id=${encodeURIComponent(THREAD_B)}`));
+    await settle();
+    assert.match(chip(), /Bravo/);
+    assert.equal(el("chat-bar-back"), null);
+  });
+
+  const loop = (id: string, title: string, at?: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    title,
+    domain: "wolfpack",
+    wolf: "howler",
+    loop: { repeat: "0 5 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: at ? { at, status: "ok", summary: "" } : null },
+    ...extra,
+  });
+  const tab = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(name));
+  const loopRow = (id: string) => document.querySelector<HTMLElement>(`[data-loop="${id}"]`)!;
+  const click = async (e: HTMLElement) => {
+    await act(async () => e.click());
+    await settle();
+  };
+  const today5 = () => `${new Date().toISOString().slice(0, 10)}T05:00:00Z`;
+
+  it("the menu's Loops tab lists one row per loop of the wolf with its state, counts the waiting ones, and opens the latest run", async () => {
+    subRows = [runRow(RUN)];
+    loopRows = [
+      loop("w-flaky", "Fix one flaky test", today5()),
+      loop("w-daily", "Daily summary", today5()),
+      loop("w-other", "Another wolf's", today5(), { wolf: "scout" }),
+    ];
+    loopRows.push(loop("w-daily-summary", "Weekly digest", today5()));
+    needRows = [
+      { key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() },
+      { key: "card:1", kind: "card", wolf: "howler", threadId: "howler/loop-w-daily-summary-r-1a2b-3c", headline: "Which?", raisedAt: today5() },
+    ];
+    loopRuns = {
+      "w-flaky": [
+        { runId: "r2", status: "skipped" },
+        { runId: "r1", status: "ok", threadId: RUN },
+      ],
+    };
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.equal(tab("Threads")?.getAttribute("aria-selected"), "true");
+    assert.match(tab("Loops")?.textContent ?? "", /2 waiting/);
+    await click(tab("Loops")!);
+    assert.deepEqual(
+      [...document.querySelectorAll("[data-loop]")].map((e) => e.getAttribute("data-loop")),
+      ["w-flaky", "w-daily", "w-daily-summary"],
+    );
+    assert.match(loopRow("w-flaky").textContent ?? "", /1 waiting/);
+    assert.match(loopRow("w-daily").textContent ?? "", /Today 5:00\s?am/);
+    assert.match(loopRow("w-daily-summary").textContent ?? "", /1 waiting/);
+    assert.match(q("den-all-runs")?.textContent ?? "", /All runs/);
+    await click(loopRow("w-flaky"));
+    assert.match(chip(), /Fix one flaky test/);
+    assert.equal(q("den-sheet"), null);
+  });
+
+  it("a waiting loop opens the run that waits, not the latest one", async () => {
+    subRows = [runRow(RUN), runRow("howler/loop-w-flaky-r-1a2b-3c")];
+    loopRows = [loop("w-flaky", "Fix one flaky test", today5())];
+    needRows = [
+      { key: "card:1", kind: "card", wolf: "howler", threadId: "howler/loop-w-flaky-r-1a2b-3c", headline: "Which?", raisedAt: today5() },
+      { key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() },
+    ];
+    loopRuns = { "w-flaky": [{ runId: "r2", status: "ok", threadId: RUN }] };
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    await click(tab("Loops")!);
+    await click(loopRow("w-flaky"));
+    assert.match(mem.get("wolfpack:chatbar:attached-thread") ?? "", /howler\/loop-w-flaky-r-1a2b-3c/);
+  });
+
+  it("the menu opens on the Loops tab when the chat is on a run, marking that loop, even an older run", async () => {
+    subRows = [runRow(RUN, { boundWorkItem: "w-flaky" })];
+    loopRows = [loop("w-flaky", "Fix one flaky test", today5())];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "loop-one", threadId: RUN }));
+    await mount("#/work");
+    await settle();
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.equal(tab("Loops")?.getAttribute("aria-selected"), "true");
+    assert.equal(loopRow("w-flaky").getAttribute("aria-current"), "true");
+  });
+
+  it("a loop that never ran, or whose run thread is gone, leads to the Loops page", async () => {
+    loopRows = [loop("w-new", "Never ran"), loop("w-gone", "Removed", today5())];
+    loopRuns = { "w-gone": [{ runId: "r1", status: "ok", threadId: "howler/loop-gone" }] };
+    for (const id of ["w-new", "w-gone"]) {
+      await mount(THREAD_HASH);
+      await click(q("chat-bar-chip") as HTMLElement);
+      await click(tab("Loops")!);
+      if (id === "w-new") assert.match(loopRow(id).textContent ?? "", /Not run yet/);
+      await click(loopRow(id));
+      assert.match(location.hash, /loops/);
+      assert.match(mem.get("wolfpack:chatbar:attached-thread") ?? "", /howler\/a"/);
+      await act(async () => unmountView());
+      mem.clear();
+      hist.state = null;
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("a failed loops read keeps the thread list, shows no tabs and says so", async () => {
+    loopRows = Object.assign(new Error("boom"), { status: 400 });
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.ok(document.querySelector('[role="tab"]') === null);
+    assert.ok(q("den-thread"));
+    assert.match(q("den-loops-error")?.textContent ?? "", /load loops.*Retry/);
+  });
+
   it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {
     rowA = { closed: true, closedReason: "Closed by you", status: "busy" };
     await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
     const notice = document.querySelector('[data-testid="chat-bar-closed"]');
     assert.match(notice?.textContent ?? "", /Closed by you/);
-    assert.equal(document.querySelector('[data-testid="chat-bar-field"]'), null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-field"]') === null);
     await act(async () => (document.querySelector('[data-testid="chat-bar-closed-stop"]') as HTMLElement).click());
     await act(async () => (document.querySelector('[data-testid="chat-bar-closed-reopen"]') as HTMLElement).click());
     await settle();
@@ -851,14 +1070,14 @@ describe("the floating chat bar in the shell", () => {
     assert.ok(menu, "menu open");
     assert.equal(lower.contains(menu), false, "not inside the bar card");
     assert.ok(menu.compareDocumentPosition(lower) & 4, "menu comes before the bar card");
-    assert.equal(document.querySelector('[data-testid="den-sheet-reveal"]'), null, "no collapsed-height wrapper");
+    assert.ok(document.querySelector('[data-testid="den-sheet-reveal"]') === null, "no collapsed-height wrapper");
     await act(
       async () =>
         void document.dispatchEvent(
           Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" }),
         ),
     );
-    assert.equal(document.querySelector('[data-testid="den-sheet"]'), null);
+    assert.ok(document.querySelector('[data-testid="den-sheet"]') === null);
   });
 
   it("queues a message sent while busy when the thread's Steer is off, including right after toggling it off", async () => {
@@ -902,11 +1121,11 @@ describe("the floating chat bar in the shell", () => {
   it("moves the Autonomy control from the bar into the cog popover, with no model tier row (the chip owns it)", async () => {
     await mount(THREAD_HASH);
     const bar = q("chat-bar")!;
-    assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
-    assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
+    assert.ok(bar.querySelector('[aria-label="Model tier"]') === null);
+    assert.ok(bar.querySelector('[aria-label="Auto-ship"]') === null);
     await act(async () => (q("chat-bar-settings") as HTMLElement).click());
     const menu = q("chat-bar-settings-menu")!;
-    assert.equal(menu.querySelector('[aria-label="Model tier"]'), null);
+    assert.ok(menu.querySelector('[aria-label="Model tier"]') === null);
     assert.deepEqual(
       Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent),
       ["Ask me", "Auto-ship", "Hands-off"],
@@ -1046,44 +1265,53 @@ describe("the floating chat bar before its thread has loaded", () => {
     fail = false;
     await act(async () => void retry.click());
     await settle();
-    assert.equal(document.querySelector('[data-testid="chat-bar-error"]'), null);
-    assert.equal(document.querySelector('[data-testid="chat-bar-loading"]'), null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-error"]') === null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-loading"]') === null);
     assert.equal(bars().length, 1);
   });
 });
 
-describe("the icon beside the thread chip", () => {
-  const icons = () => ({
-    move: document.querySelector('[aria-label="Move chat to this thread"]') as HTMLElement | null,
-    focus: document.querySelector('[data-testid="focus-thread"]'),
+describe("switching from the bar", () => {
+  const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const click = async (el: HTMLElement | null) => {
+    await act(async () => el!.click());
+    await settle();
+  };
+  const threadRow = (title: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => (e.textContent ?? "").includes(title)) ??
+    assert.fail(`no ${title} row`);
+  /** On `page`'s thread, attach the bar to Bravo through the one trigger. */
+  async function onPageAttachedToBravo(page: string) {
+    await mount(`#/threads?id=${encodeURIComponent(page)}`);
+    assert.equal(q("thread-below"), null, "already attached");
+    await click(q("chat-bar-chip"));
+    await click(threadRow("Bravo"));
+    assert.match(chip(), /Bravo/);
+  }
+
+  it("opens wolves and threads from one trigger", async () => {
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+    await click(q("chat-bar-chip"));
+    assert.equal(document.querySelectorAll('[data-testid="chat-bar-chip"]').length, 1);
+    assert.equal(q("wolf-menu"), null);
+    assert.ok(q("den-sheet")!.querySelector('[data-testid="wolf-chip"][data-wolf="howler"]'));
+    assert.ok(q("den-sheet")!.querySelector('[data-testid="den-thread"]'));
   });
+
   for (const wide of [true, false]) {
-    it(`${wide ? "wide" : "phone"}: offers Move chat on another thread's page, and Focus thread once the bar is attached to the viewed thread`, async () => {
+    it(`${wide ? "wide" : "phone"}: a thread page offers its thread to a chat attached elsewhere`, async () => {
       setWide(wide);
       const was = win.matchMedia;
       if (!wide) {
-        win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+        win.matchMedia = (m: string) => ({ matches: /max-width:\s*767/.test(m), media: m, addEventListener() {}, removeEventListener() {} });
         globalThis.matchMedia = win.matchMedia as never;
       }
       try {
-        await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
-        assert.equal(icons().move, null);
-        assert.ok(icons().focus, "matched: target icon");
-        await act(async () => (document.querySelector('[data-testid="chat-bar-chip"]') as HTMLElement).click());
-        await settle();
-        const bravo =
-          Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => /Bravo/.test(e.textContent ?? "")) ??
-          assert.fail("no Bravo row");
-        await act(async () => bravo.click());
-        await settle();
-        assert.match(chip(), /Bravo/);
-        assert.ok(icons().move, "mismatched: chat icon");
-        assert.equal(icons().focus, null);
-        await act(async () => icons().move!.click());
-        await settle();
-        assert.match(chip(), /Alpha/, "retargeted to the viewed thread");
-        assert.equal(icons().move, null);
-        assert.ok(icons().focus);
+        await onPageAttachedToBravo(THREAD_A);
+        assert.ok(q("focus-thread"), "the target button stays");
+        await click(q("thread-below"));
+        assert.match(chip(), /Alpha/);
+        assert.equal(q("thread-below"), null);
       } finally {
         win.matchMedia = was;
         globalThis.matchMedia = was as never;
@@ -1091,4 +1319,186 @@ describe("the icon beside the thread chip", () => {
       }
     });
   }
+
+  it("a running subagent's page offers it, the chat attaches to it and sends to it", async () => {
+    subRows = [{ ...row("howler/sub-1", "Wire check"), kind: "subagent", parentThreadId: THREAD_A, state: "running" }];
+    await onPageAttachedToBravo("howler/sub-1");
+    await click(q("thread-below"));
+    assert.match(chip(), /Wire check/);
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "look again");
+    await click(q("chat-bar-send"));
+    assert.ok(calls.includes("submit look again"));
+  });
+
+  it("cannot switch while a send is in flight", async () => {
+    await onPageAttachedToBravo(THREAD_A);
+    holdSubmit = true;
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "slow one");
+    await click(q("chat-bar-send"));
+    assert.equal((q("thread-below") as HTMLButtonElement).disabled, true);
+    await click(q("chat-bar-chip"));
+    assert.equal((q("den-sheet")!.querySelector('[data-testid="wolf-chip"]') as HTMLButtonElement).disabled, false, "browsing stays possible");
+    assert.equal((threadRow("Alpha") as HTMLButtonElement).disabled, true);
+  });
+
+  const subRow = {
+    ...row("howler/sub-1", "Wire check"),
+    kind: "subagent",
+    parentThreadId: THREAD_A,
+    state: "running",
+  };
+
+  it("an attached subagent that finishes leaves no composer and no Reopen", async () => {
+    subRows = [subRow];
+    await onPageAttachedToBravo("howler/sub-1");
+    // The list read that follows the attach already reports it finished.
+    subRows = [{ ...subRow, state: "done", closed: true, closedReason: "Closed by you" }];
+    await click(q("thread-below"));
+    assert.equal(q("chat-bar-field") === null, true);
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /subagent has finished/);
+    assert.equal(q("chat-bar-closed-reopen") === null, true);
+  });
+
+  it("a finished subagent's own page keeps the composer, so a message can resume it", async () => {
+    subRows = [{ ...subRow, state: "done" }];
+    await mount(`#/threads?id=${encodeURIComponent("howler/sub-1")}`);
+    assert.equal(q("chat-bar-closed") === null, true);
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "one more thing");
+    await click(q("chat-bar-send"));
+    assert.ok(calls.includes("submit one more thing"));
+  });
+
+  it("a finished subagent is read-only once its page is left, though the bar still holds it", async () => {
+    subRows = [{ ...subRow, state: "done" }];
+    await mount(`#/threads?id=${encodeURIComponent("howler/sub-1")}`);
+    assert.ok(q("chat-bar-field"));
+    await act(async () => ctl.navigate(0, "/work"));
+    await settle();
+    await click(q("chat-bar-expand")); // leaving a thread page minimises the bar
+    assert.equal(q("chat-bar-field") === null, true);
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /subagent has finished/);
+  });
+
+  it("a subagent has no composer settings in the gear", async () => {
+    subRows = [subRow];
+    await onPageAttachedToBravo("howler/sub-1");
+    assert.ok(q("chat-bar-settings"));
+    await click(q("thread-below"));
+    assert.match(chip(), /Wire check/);
+    assert.equal(q("chat-bar-settings") === null, true);
+  });
+
+  it("ends a running dictation before switching", async () => {
+    const nav = globalThis.navigator;
+    const nodeCustomEvent = globalThis.CustomEvent;
+    Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent });
+    Object.defineProperty(nav, "mediaDevices", { value: { getUserMedia: () => new Promise(() => {}) }, configurable: true });
+    try {
+      await onPageAttachedToBravo(THREAD_A);
+      const press = (type: string) =>
+        act(
+          async () =>
+            void document.body.dispatchEvent(
+              Object.assign(new (window as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true }), {
+                key: " ",
+                code: "Space",
+                repeat: false,
+              }),
+            ),
+        );
+      await press("keydown");
+      await press("keyup");
+      await settle();
+      assert.ok(q("chat-bar-listening"), "a run is live");
+      await click(q("thread-below"));
+      assert.match(chip(), /Alpha/);
+      assert.equal(q("chat-bar-listening"), null);
+    } finally {
+      delete (nav as unknown as Record<string, unknown>).mediaDevices;
+      Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+    }
+  });
+
+  it("finishes a dictation before a thread row switches, so the words stay in the thread they were spoken to", async () => {
+    const nav = globalThis.navigator;
+    const saved = {
+      CustomEvent: globalThis.CustomEvent,
+      WebSocket: globalThis.WebSocket,
+      ctx: undefined as unknown,
+    };
+    const g = globalThis as unknown as Record<string, unknown>;
+    let socket!: {
+      onopen?: () => void;
+      onmessage?: (e: { data: string }) => void;
+      onclose?: (e: { code: number }) => void;
+    };
+    class Socket {
+      onopen?: () => void;
+      onmessage?: (e: { data: string }) => void;
+      onclose?: (e: { code: number }) => void;
+      constructor() {
+        socket = this;
+      }
+      send() {}
+      close() {}
+    }
+    class Ctx {
+      state = "suspended";
+      audioWorklet = { addModule: async () => {} };
+      resume = async () => {};
+      suspend = async () => {};
+      createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+    }
+    class Node {
+      port = { onmessage: null };
+      connect() {}
+      disconnect() {}
+    }
+    Object.assign(g, {
+      CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent,
+      WebSocket: Socket,
+      AudioContext: Ctx,
+      AudioWorkletNode: Node,
+    });
+    Object.defineProperty(nav, "mediaDevices", {
+      value: {
+        getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      },
+      configurable: true,
+    });
+    const field = () => (q("chat-bar-field") as HTMLTextAreaElement).value;
+    try {
+      await onPageAttachedToBravo(THREAD_A);
+      await click(document.querySelector<HTMLElement>('[data-testid="dictation-toggle"]'));
+      await act(async () => socket.onopen?.());
+      await settle();
+      await click(q("chat-bar-chip"));
+      await click(threadRow("Alpha"));
+      assert.match(chip(), /Bravo/, "not switched while the run is still finishing");
+      await act(async () => {
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: "Results",
+            is_final: true,
+            channel: { alternatives: [{ transcript: "carried words" }] },
+          }),
+        });
+        socket.onclose?.({ code: 1000 });
+      });
+      await settle();
+      assert.match(chip(), /Alpha/);
+      assert.equal(field(), "");
+      await click(q("chat-bar-chip"));
+      await click(threadRow("Bravo"));
+      assert.equal(field(), "carried words");
+    } finally {
+      delete (nav as unknown as Record<string, unknown>).mediaDevices;
+      delete g.AudioContext;
+      delete g.AudioWorkletNode;
+      Object.assign(g, {
+        CustomEvent: saved.CustomEvent,
+        WebSocket: saved.WebSocket,
+      });
+    }
+  });
 });

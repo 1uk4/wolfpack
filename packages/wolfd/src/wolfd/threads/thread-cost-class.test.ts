@@ -2,11 +2,11 @@
  * ThreadCosts ledger reading (work-wolfpack-nN6Dwwj, feature work-wolfpack-TDf57vo): seed cap, torn rows, month rollover,
  * window edges and long lines. Seam: the exported class over real ledger files in a temp dir. Misses the HTTP route (thread-cost.test.ts).
  */
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open } from "node:fs/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadCosts } from "./thread-cost.js";
 
 let dir = "";
@@ -34,6 +34,21 @@ const line = (id: string, input = 1, pad = 0) =>
   }) + "\n";
 
 describe("ThreadCosts ledger reading", () => {
+  it("prices a restated plug-in row with the pack's price override", async () => {
+    fresh();
+    const plugin = join(dir, "plugins", "acme");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-plan"], ownCredentials: true } }));
+    vi.stubEnv("WOLFPACK_PLUGINS_DIR", join(dir, "plugins"));
+    writeFileSync(join(dir, "2026-01.jsonl"), line("a", 1_000_000).replace('"anthropic","billing":"api"', '"acme-plan","billing":"acme-plan"'));
+    const priceOverride = { version: "t", models: { m: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+    try {
+      expect((await new ThreadCosts(dir, { priceOverride }).get("t/a")).notionalUsd).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("drops an oversize row cut at EOF and counts the next row once", async () => {
     fresh();
     const f = join(dir, "2026-01.jsonl");

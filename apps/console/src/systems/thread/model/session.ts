@@ -1,7 +1,7 @@
 // The session of one thread: what the page reads (messages, status, paging) and what it does (send, steer, abort, load earlier).
 // It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
-import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
+import type { Attachment, CardAnswers, PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
@@ -10,18 +10,17 @@ import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
 
+/** The graduation approvals still running per api client, by card: their picks and what stops the poller. */
+const approvals = new WeakMap<ThreadApi, Map<string, { ids: string; ctl: AbortController }>>();
+
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
 /** A submit the wolf has not taken yet: drawn as a "Queued" row above the bar, never in the transcript. */
 export interface QueuedRow {
   id: string;
-  kind: "message" | "answers" | "handoff";
+  kind: "message" | "answers";
   text: string;
-  /** `handoff` rows: the card to answer. */
-  callId?: string;
-  /** Dev-only sample row: the buttons act locally, never on a real card. */
-  demo?: true;
   /** `answers` rows: how many pages were answered. */
   pages?: number;
   /** `message` rows: the images sent with it (shown as thumbnails). */
@@ -104,11 +103,13 @@ function consumedBy(echo: { submissionId?: string }, turnId: string): boolean {
 const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
 
 interface Echo {
-  id: string;
+  readonly id: string;
   /** Submit order: a restored row goes back by this. */
   seq: number;
-  text: string;
-  attachments?: Attachment[];
+  readonly text: string;
+  readonly attachments?: Attachment[];
+  /** Its transcript row, built once so the row skips rendering; everything it draws is readonly above. */
+  message?: ThreadMessage;
   /** Set when the ack names the server's message. */
   messageId?: string;
   /** The submit was acked (so it is no longer pending). */
@@ -188,6 +189,8 @@ export class ThreadSession {
   /** Paged-in earlier messages, oldest first: everything before the record (a newest page) that it no longer holds. */
   private older: ThreadMessage[] = [];
   private hasMoreValue = false;
+  /** An event appended a row to an empty list: stored rows before it may be unread, so it cannot be `resumeSince`. */
+  private unread = false;
   private loadingEarlierValue = false;
   private echoes: Echo[] = [];
   /** Echoes whose withdraw is in flight (off the list): still watched, so a restore can tell the wolf ran them meanwhile. */
@@ -205,20 +208,18 @@ export class ThreadSession {
   private sendPending = false;
   /** Cards with an answer or skip on the wire: a second action on one is ignored. */
   private cardsInFlight = new Set<string>();
+  private handoffsInFlight = new Map<string, { yes: boolean; done: Promise<void> }>();
   /** Cards the owner answered or skipped: hidden until the server settles them, so a refetch that still lists one (the record only catches up when the turn starts) cannot bring it back. */
   private closedLocal = new Set<string>();
   /** The view unmounted: late replies must not notify. */
   private disposed = false;
-  /** Aborted on dispose: stops the graduation approval pollers. */
-  private approveCtl = new AbortController();
-  /** Work ids a graduation poller is already watching: a replayed answer starts no second one. */
-  private approving = new Set<string>();
   /** The server error text the owner dismissed; hidden until the server says something else. */
   private dismissedServer: string | null = null;
   /** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
   private refusals = new Map<object, (text: string, attachments?: Attachment[]) => void>();
   private listeners = new Set<() => void>();
   private cache: SessionSnapshot | null = null;
+  private settledCache: { messages: ThreadMessage[]; cards: ThreadView["cards"]; settled: Record<string, CardCall> } | null = null;
 
   constructor(opts: SessionOptions) {
     this.opts = opts;
@@ -234,8 +235,6 @@ export class ThreadSession {
 
   setDisposed(v: boolean): void {
     this.disposed = v;
-    if (v) this.approveCtl.abort();
-    else if (this.approveCtl.signal.aborted) this.approveCtl = new AbortController();
   }
 
   /** A consumer of a shared session registers its refusal callback under its token; returns the removal. */
@@ -261,7 +260,7 @@ export class ThreadSession {
     const gone = this.absorbedEchoes(real);
     const echoMessages: ThreadMessage[] = this.echoes
       .filter((e) => !gone.has(e.id) && e.acked)
-      .map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
+      .map((e) => (e.message ??= { id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
     const serverError = this.view.error === this.dismissedServer ? null : readableError(this.view.error);
     const queuedRows: QueuedRow[] = [
       ...this.echoes
@@ -287,7 +286,7 @@ export class ThreadSession {
       loadingEarlier: this.loadingEarlierValue,
       earlierCount: this.older.length,
       cards: this.view.cards,
-      settled: settledOf(real, this.view.cards),
+      settled: this.settledFor(real),
       sendPending: this.sendPending,
       connection: this.connection,
       contextRev: this.contextRev,
@@ -295,6 +294,15 @@ export class ThreadSession {
     };
     return this.cache;
   };
+
+  /** The same object while the messages and pending cards are the same, so the rows that read it do not render again. */
+  private settledFor(messages: ThreadMessage[]): Record<string, CardCall> {
+    const c = this.settledCache;
+    if (c && c.cards === this.view.cards && c.messages.length === messages.length && c.messages.every((m, i) => m === messages[i])) return c.settled;
+    const settled = settledOf(messages, this.view.cards);
+    this.settledCache = { messages, cards: this.view.cards, settled };
+    return settled;
+  }
 
   /** The echoes the record now holds: the acked id wins; otherwise the oldest unabsorbed echo with identical text takes a newer user message. */
   private absorbedEchoes(real: ThreadMessage[]): Set<string> {
@@ -340,15 +348,12 @@ export class ThreadSession {
       window.dispatchEvent(new (window.CustomEvent ?? CustomEvent)("wolfpack:turn-state", { detail: { id: this.id, running } }));
   }
 
-  /**
-   * A fresh record (the newest page) becomes the base. Loaded messages it no longer holds move to the earlier prefix, so a
-   * settle never makes the history the reader scrolled into vanish. When the record's first message is not among those loaded
-   * (a long reconnect: more arrived than a page holds) the prefix no longer joins it: it is dropped and `hasMore` reopens.
-   */
+  /** The record becomes the base. Loaded rows it lacks stay before it; if its first row is not loaded, they are dropped and `hasMore` reopens. */
   private swapBase(loadedAll: ThreadMessage[], record: ThreadMessage[], hasMore?: boolean): void {
     const loaded = loadedAll.filter((m) => !m.id.startsWith(LOCAL_LIVE));
     const ids = new Set(record.map((m) => m.id));
     const first = record[0]?.id;
+    if (first !== undefined) this.unread = false;
     const joined = first === undefined || loaded.length === 0 || loaded.some((m) => m.id === first);
     if (joined) {
       this.older = loaded.filter((m) => !ids.has(m.id));
@@ -358,6 +363,12 @@ export class ThreadSession {
       this.hasMoreValue = hasMore ?? true;
     }
   }
+
+  /** The oldest stored message held, so a snapshot from there covers all that is loaded; undefined asks for the whole one. */
+  resumeSince = (): string | undefined => {
+    const first = this.older[0] ?? this.view.messages[0];
+    return first && !this.unread && !first.id.startsWith(LOCAL_LIVE) ? first.id : undefined;
+  };
 
   /** Drops the locally closed cards a fresh record still lists; one the record no longer lists is settled, so it stops being tracked. */
   private withoutClosed(v: ThreadView): ThreadView {
@@ -414,7 +425,11 @@ export class ThreadSession {
         break;
       case "card-settled":
         if (event.closed === "superseded") this.sendPending = false;
+        if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
+        break;
+      case "message":
+        if (prev.messages.length === 0 && this.older.length === 0) this.unread = true;
         break;
       case "turn-end":
         this.status = "ready";
@@ -541,24 +556,50 @@ export class ThreadSession {
     };
   };
 
+  /**
+   * The one approval step, called once the wolf has taken an answer (or a skip: `{}`) of `pending`. A task_graduate pick is the owner's approval:
+   * the offered and picked items graduate with this console's authority. A later answer of the same card replaces the earlier one.
+   * The poller outlives this session (the owner may move on); only closing the page stops it, leaving the requests in Needs you.
+   */
+  approvePicks = (pending: Pick<PendingCard, "callId" | "card" | "raisedAt">, answers: CardAnswers): void => {
+    const { card, callId, raisedAt } = pending;
+    const wolf = card.meta?.["wolf"];
+    if (card.tool !== "task_graduate" || typeof wolf !== "string" || !this.api.approveGraduations) return;
+    let byCard = approvals.get(this.api);
+    if (!byCard) approvals.set(this.api, (byCard = new Map()));
+    const field = card.fields.find((f) => f.id === "picked");
+    const offered = new Set(field?.kind === "multi" ? field.options.map((o) => o.value) : []);
+    const ids = pickedIds(answers).filter((id) => offered.has(id));
+    const key = `${this.id}/${callId}`;
+    const before = byCard.get(key);
+    if (before?.ids === ids.join()) return;
+    this.cancelApproval(callId);
+    if (!ids.length) return;
+    const ctl = new AbortController();
+    byCard.set(key, { ids: ids.join(), ctl });
+    void this.api
+      .approveGraduations(ids, wolf, raisedAt, ctl.signal)
+      .catch(() => console.warn("approveGraduations failed"))
+      .finally(() => {
+        if (byCard.get(key)?.ctl === ctl) byCard.delete(key);
+      });
+  };
+
+  private cancelApproval(callId: string): void {
+    const byCard = approvals.get(this.api);
+    const key = `${this.id}/${callId}`;
+    byCard?.get(key)?.ctl.abort();
+    byCard?.delete(key);
+  }
+
   /** Answers a pending card. A held answer replaces a held skip. */
   answerCard = (callId: string, answers: CardAnswers): Promise<void> => {
-    // A task_graduate pick is the owner's approval: the picked items graduate with this console's authority once the answer is sent.
-    const picked = this.view.cards.find((c) => c.callId === callId)?.card.tool === "task_graduate" ? pickedIds(answers) : [];
+    const pending = this.view.cards.find((c) => c.callId === callId);
     return this.cardAction(
       callId,
       async () => {
         const ack = await this.api.answerCard(this.id, callId, answers);
-        const fresh = picked.filter((id) => !this.approving.has(id));
-        if (fresh.length && this.api.approveGraduations) {
-          for (const id of fresh) this.approving.add(id);
-          void this.api
-            .approveGraduations(fresh, this.approveCtl.signal)
-            .catch(() => console.warn("approveGraduations failed"))
-            .finally(() => {
-              for (const id of fresh) this.approving.delete(id);
-            });
-        }
+        if (pending) this.approvePicks(pending, answers);
         return ack;
       },
       (c) => {
@@ -569,16 +610,66 @@ export class ThreadSession {
     );
   };
 
+  /**
+   * Answers a hand-off card. Nothing is taken off the cards ahead of the wolf's word (a row card stays listed while its thread opens), and it
+   * rejects on failure, after reading the thread again: the row says it, not the thread's error line.
+   */
+  answerHandoff = (callId: string, yes: boolean): Promise<void> => {
+    // One at a time per card. A second press of the same answer gets the first one's outcome; the other answer is refused.
+    const running = this.handoffsInFlight.get(callId);
+    if (running) return running.yes === yes ? running.done : Promise.reject(new Error("Another answer is on its way."));
+    const done = (async () => {
+      const answers: CardAnswers = { confirm: { value: yes } };
+      this.localError = null;
+      this.note = null;
+      let disposition: string | undefined;
+      // Read before the call: a declined row's card can be gone by the time the answer arrives.
+      const row = this.view.cards.find((c) => c.callId === callId)?.card.meta?.["row"] === "handoff";
+      try {
+        ({ disposition } = await this.api.answerCard(this.id, callId, answers));
+      } catch (e) {
+        await this.refetch();
+        throw e;
+      }
+      const card = this.view.cards.find((c) => c.callId === callId);
+      // A hand-off row's "queued" means the wolf took the answer, not that it is held behind other cards.
+      if (row) await this.refetch();
+      else if (disposition === "queued") {
+        this.patchCard(callId, (c) => {
+          const { heldSkip: _s, ...rest } = c;
+          return { ...rest, heldAnswer: answers };
+        });
+        this.note = "Held until the other cards are answered. You can still change it.";
+      } else {
+        if (card) this.closedLocal.add(callId);
+        this.dropCard(callId);
+        if (disposition === "steered") {
+          this.sendPending = true;
+          this.note = "Sent into the running turn.";
+        } else if (this.status === "ready") this.status = "submitted";
+      }
+      this.change();
+    })().finally(() => this.handoffsInFlight.delete(callId));
+    this.handoffsInFlight.set(callId, { yes, done });
+    return done;
+  };
+
   /** Skips a pending card. A held skip replaces a held answer. */
-  skipCard = (callId: string): Promise<void> =>
-    this.cardAction(
+  skipCard = (callId: string): Promise<void> => {
+    const pending = this.view.cards.find((c) => c.callId === callId);
+    return this.cardAction(
       callId,
-      () => this.api.skipCard(this.id, callId),
+      async () => {
+        const ack = await this.api.skipCard(this.id, callId);
+        if (pending) this.approvePicks(pending, {});
+        return ack;
+      },
       (c) => {
         const { heldAnswer: _a, ...rest } = c;
         return { ...rest, heldSkip: true };
       },
     );
+  };
 
   setConnection = (state: WatchState): void => {
     this.connection = state;
@@ -785,6 +876,7 @@ export function useThreadSession(
       id,
       signal: ctl.signal,
       ...(snapshotWaitMs !== undefined ? { snapshotWaitMs } : {}),
+      since: session.resumeSince,
       onDetail: session.applyDetail,
       onEvent: session.applyEvent,
       onState: session.setConnection,

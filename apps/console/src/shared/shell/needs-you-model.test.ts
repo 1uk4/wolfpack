@@ -53,23 +53,53 @@ describe("notifyFresh", () => {
     assert.deepEqual([...r.seen], ["card:luna:t1:c1"]);
   });
 
-  it("raises a new card once, ignores approvals, and keeps the keys of a wolf that did not answer", () => {
+  it("raises each new item once, approvals too, and keeps the keys of a wolf that did not answer", () => {
     const first = notifyFresh(new Set(["card:luna:t1:c1", "card:rex:t9:c9"]), {
       items: [card("luna", "t1", "c1"), card("luna", "t2", "c2"), approval],
       stale: ["rex"],
     });
     assert.deepEqual(
       first.fresh.map((i) => i.key),
-      ["card:luna:t2:c2"],
+      ["card:luna:t2:c2", "approval:r1"],
     );
     assert.deepEqual([...first.seen].sort(), ["approval:r1", "card:luna:t1:c1", "card:luna:t2:c2", "card:rex:t9:c9"]);
-    const again = notifyFresh(first.seen, { items: [card("luna", "t1", "c1"), card("luna", "t2", "c2")], stale: ["rex"] });
+    const again = notifyFresh(first.seen, { items: [card("luna", "t1", "c1"), card("luna", "t2", "c2"), approval], stale: ["rex"] });
     assert.deepEqual(again.fresh, []);
+  });
+
+  it("is silent about the cards in the first good answer of a wolf that did not answer the first snapshot, and only then", () => {
+    const first = notifyFresh(null, { items: [], stale: ["rex"] });
+    const still = notifyFresh(first.seen, { items: [], stale: ["rex"] });
+    const back = notifyFresh(still.seen, { items: [card("rex", "t9", "c9")], stale: [] });
+    assert.deepEqual(back.fresh, []);
+    const next = notifyFresh(back.seen, { items: [card("rex", "t9", "c9"), card("rex", "t8", "c8")], stale: [] });
+    assert.deepEqual(
+      next.fresh.map((i) => i.key),
+      ["card:rex:t8:c8"],
+    );
   });
 
   it("forgets a key that left the list, so a card raised again is announced again", () => {
     const gone = notifyFresh(new Set(["card:luna:t1:c1"]), { items: [], stale: [] });
     assert.deepEqual([...gone.seen], []);
     assert.equal(notifyFresh(gone.seen, { items: [card("luna", "t1", "c1")], stale: [] }).fresh.length, 1);
+  });
+
+  it("raises conflicts and loops, and a loop again only when a later run replaces it", () => {
+    const at = "2026-12-01T10:00:00Z";
+    const conflict = { key: "conflict:x", kind: "conflict" as const, raisedAt: at, headline: "Conflict: a" };
+    const loop = { key: "loop:work-wolfpack-AAA", kind: "loop" as const, raisedAt: at, headline: "a: b" };
+    const first = notifyFresh(new Set(), { items: [conflict, loop], stale: [] });
+    assert.deepEqual(first.fresh, [conflict, loop]);
+    const later = { ...loop, raisedAt: "2026-12-01T12:00:00Z" };
+    const again = notifyFresh(first.seen, { items: [{ ...conflict, raisedAt: later.raisedAt }, later], stale: [] });
+    assert.deepEqual(again.fresh, [later]);
+  });
+
+  it("leaves a tool request's card to its approval, and stays quiet when a seen card gets a held answer", () => {
+    const toolAsk = card("luna", "t1", "c1", { card: { tool: "ask", fields: [], meta: { row: "tool-ask" } } });
+    assert.deepEqual(notifyFresh(new Set(), { items: [toolAsk], stale: [] }).fresh, []);
+    const seen = new Set(["card:luna:t2:c2"]);
+    assert.deepEqual(notifyFresh(seen, { items: [card("luna", "t2", "c2", { heldAnswer: { q: { value: "x" } } })], stale: [] }).fresh, []);
   });
 });

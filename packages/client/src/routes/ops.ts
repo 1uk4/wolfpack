@@ -19,6 +19,14 @@ import type {
   DeviceSchema,
   CreateWorkRequestSchema,
   DeleteWorkResponseSchema,
+  CreateSendKeyBodySchema,
+  CreatedSendKeySchema,
+  CreateWolfMessageBodySchema,
+  SendKeySchema,
+  DeclineWolfMessageBodySchema,
+  PromoteWolfMessageResponseSchema,
+  WolfMessageListResponseSchema,
+  WolfMessageResponseSchema,
   DirectGraduateBodySchema,
   DirectGraduateResponseSchema,
   GraduationConfirmBodySchema,
@@ -103,6 +111,8 @@ import type {
   ModelCatalogSchema,
   ModelCatalogQuerySchema,
   NeedsYouSchema,
+  PushStatusSchema,
+  PushSubscriptionBodySchema,
   UpdateNotesQuerySchema,
   UpdateNotesSchema,
   UpdatesViewSchema,
@@ -176,8 +186,31 @@ import type {
   AttachmentSchema,
   ThreadEventSchema,
   WorkWriteItemSchema,
+  LimitsPostAckSchema,
+  LimitsPostBodySchema,
+  LimitsViewSchema,
 } from "@wolfpack/protocol";
 import type {
+  AckConnectionChangeBody,
+  ConnectionDetailResponse,
+  ConnectionResponseSchema,
+  ConnectionRulesResponse,
+  ClaimToolAskBody,
+  FileToolAskBody,
+  ListToolAsksResponse,
+  ToolAskResponse,
+  ToolAskResultBody,
+  ConnectionStatusBody,
+  CreateConnectionBody,
+  FinishSignInBody,
+  GoogleClientStatus,
+  PutGoogleClientBody,
+  StartSignInBody,
+  ListConnectionChangesResponse,
+  ListConnectionsResponse,
+  PublishCatalogueBody,
+  PutToolRulesBody,
+  ReplaceConnectionKeyBody,
   ArchiveThreadResponse,
   GraduationJob,
   GraduationObservations,
@@ -283,6 +316,8 @@ type Page<T> = PageOf<T>;
 /** The list query as a caller writes it: `limit` defaults to 100 on the wire, so it is optional here (the schema's output type would require it). */
 type PQ = { limit?: number; cursor?: string };
 type Id = { id: string };
+type WolfName = { name: string };
+type ConnectionReply = I<typeof ConnectionResponseSchema>;
 type Ok = I<typeof AbortResponseSchema>;
 /** What wolfd answers a card save: `{accepted: true}`. */
 type Accepted = { accepted: true };
@@ -297,6 +332,11 @@ export const ops = {
     listTokens: op<{ query?: PQ } | void, Page<I<typeof DeviceSchema>>>("GET", "/v1/tokens"),
     revokeToken: op<{ path: Id }, I<typeof RevokeDeviceResponseSchema>>("DELETE", "/v1/tokens/:id"),
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
+  },
+  sendKeys: {
+    list: op<{ query?: PQ } | void, Page<I<typeof SendKeySchema>>>("GET", "/v1/send-keys"),
+    create: op<{ body: I<typeof CreateSendKeyBodySchema> }, I<typeof CreatedSendKeySchema>>("POST", "/v1/send-keys"),
+    revoke: op<{ path: Id }, { ok: true }>("DELETE", "/v1/send-keys/:id"),
   },
   /** Local keys: served only by a wolfd started with `wolfpack up` (no hub). The UI half calls `localKeys.list()` then `localKeys.set({ path: { slot }, body: { key } })`. */
   localKeys: {
@@ -318,6 +358,32 @@ export const ops = {
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
+  },
+  connections: {
+    list: op<{ path: WolfName }, ListConnectionsResponse>("GET", "/v1/wolves/:name/connections"),
+    create: op<{ path: WolfName; body: CreateConnectionBody }, ConnectionReply>("POST", "/v1/wolves/:name/connections"),
+    get: op<{ path: WolfName & Id; query?: PQ }, ConnectionDetailResponse>("GET", "/v1/wolves/:name/connections/:id"),
+    replaceKey: op<{ path: WolfName & Id; body: ReplaceConnectionKeyBody }, ConnectionReply>("PUT", "/v1/wolves/:name/connections/:id/key"),
+    disconnect: op<{ path: WolfName & Id; query?: { revokeAll?: "1" } }, ConnectionReply>("DELETE", "/v1/wolves/:name/connections/:id"),
+    startSignIn: op<{ path: WolfName & Id; body: StartSignInBody }, ConnectionReply>("POST", "/v1/wolves/:name/connections/:id/sign-in"),
+    finishSignIn: op<{ path: WolfName & Id; body: FinishSignInBody }, ConnectionReply>("POST", "/v1/wolves/:name/connections/:id/sign-in/finish"),
+    signOut: op<{ path: WolfName & Id }, ConnectionReply>("POST", "/v1/wolves/:name/connections/:id/sign-out"),
+    setRules: op<{ path: WolfName & Id; body: PutToolRulesBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/rules"),
+    registerKey: op<{ path: WolfName; body: { publicKey: string } }, { fingerprint: string }>("PUT", "/v1/wolves/:name/connection-key"),
+    changes: op<{ path: WolfName; query?: { google?: "1" } }, ListConnectionChangesResponse>("GET", "/v1/wolves/:name/connection-changes"),
+    ackChange: op<{ path: WolfName & { changeId: string }; body: AckConnectionChangeBody }, Ok>("POST", "/v1/wolves/:name/connection-changes/:changeId/ack"),
+    reportStatus: op<{ path: WolfName & Id; body: ConnectionStatusBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/status"),
+    publishCatalogue: op<{ path: WolfName & Id; body: PublishCatalogueBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/catalogue"),
+    rules: op<{ path: WolfName; query?: { include?: "ask"; google?: "1" } }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
+    fileAsk: op<{ path: WolfName; body: FileToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks"),
+    asks: op<{ path: WolfName }, ListToolAsksResponse>("GET", "/v1/wolves/:name/tool-asks"),
+    claimAsk: op<{ path: WolfName & Id; body: ClaimToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks/:id/claim"),
+    reportAskResult: op<{ path: WolfName & Id; body: ToolAskResultBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks/:id/result"),
+  },
+  googleClient: {
+    get: op<void, GoogleClientStatus>("GET", "/v1/google-client"),
+    save: op<{ body: PutGoogleClientBody }, GoogleClientStatus>("PUT", "/v1/google-client"),
+    remove: op<void, GoogleClientStatus>("DELETE", "/v1/google-client"),
   },
   wolves: {
     list: op<{ query?: PQ } | void, Page<WolfItem>>("GET", "/v1/wolves"),
@@ -499,11 +565,19 @@ export const ops = {
     graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
-    listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    listRequests: op<{ query?: PQ & { include?: "message" | "tool_call" } } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    getRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("GET", "/v1/work/requests/:rid"),
     /** Owner only: decide many requests in one call; each id answers on its own (ok, or its error). */
     decideRequests: op<{ body: I<typeof DecideRequestsBodySchema> }, I<typeof DecideRequestsResponseSchema>>("POST", "/v1/work/requests/decide"),
     approveRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/approve"),
     rejectRequest: op<{ path: { rid: string }; body: RejectRequestBody }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/reject"),
+  },
+  messages: {
+    post: op<{ path: { name: string }; body: I<typeof CreateWolfMessageBodySchema> }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/wolves/:name/messages"),
+    list: op<{ query?: PQ & { wolf?: string; status?: string } } | void, I<typeof WolfMessageListResponseSchema>>("GET", "/v1/messages"),
+    send: op<{ path: Id }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/messages/:id/send"),
+    decline: op<{ path: Id; body: I<typeof DeclineWolfMessageBodySchema> }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/messages/:id/decline"),
+    promote: op<{ path: Id }, I<typeof PromoteWolfMessageResponseSchema>>("POST", "/v1/messages/:id/promote"),
   },
   threads: {
     list: op<{ query?: PQ & { wolf?: string; all?: "0" | "1"; archived?: "0" | "1" } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
@@ -551,7 +625,7 @@ export const ops = {
       "POST",
       "/v1/threads/:id/cards/:callId/questions/:qid/text",
     ),
-    stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
+    stream: sse<{ path: Id; query?: { since?: string; limit?: number } }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ & { all?: "0" | "1" } }, Page<SubagentSummary>>("GET", "/v1/threads/:id/children"),
     /** A subagent thread's ledger: hand-offs between parent, child and operator, oldest first. 404 for a thread that is not a subagent. */
     ledger: op<{ path: Id }, I<typeof LedgerResponseSchema>>("GET", "/v1/threads/:id/ledger"),
@@ -592,7 +666,7 @@ export const ops = {
   },
   needsYou: {
     /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */
-    list: op<{ query?: { limit?: number; cursor?: string } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
+    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" | "tool_call" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
   },
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),
@@ -600,6 +674,12 @@ export const ops = {
     /** Renews this console's live-load watch lease (204). Pass `watchId` in the call options for a lease per tab. 404/405: an old hub. */
     watch: op<void, undefined>("PUT", "/v1/presence/watch"),
     unwatch: op<void, undefined>("DELETE", "/v1/presence/watch"),
+  },
+  push: {
+    status: op<void, I<typeof PushStatusSchema>>("GET", "/v1/push"),
+    subscribe: op<{ body: I<typeof PushSubscriptionBodySchema> }, undefined>("PUT", "/v1/push/subscription"),
+    unsubscribe: op<void, undefined>("DELETE", "/v1/push/subscription"),
+    active: op<void, undefined>("POST", "/v1/push/active"),
   },
   graph: {
     get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),
@@ -666,6 +746,8 @@ export const ops = {
     list: op<{ query?: PQ & UsageFilterQuery } | void, Page<UsageRow>>("GET", "/v1/usage"),
     stats: op<{ query: UsageFilterQuery & { by: UsageStats["by"] } }, UsageStats>("GET", "/v1/usage/stats"),
     record: op<{ body: UsageRecordBody }, { rows: number; replaced: boolean }>("POST", "/v1/usage"),
+    limits: op<void, I<typeof LimitsViewSchema>>("GET", "/v1/limits"),
+    recordLimits: op<{ body: I<typeof LimitsPostBodySchema> }, I<typeof LimitsPostAckSchema>>("POST", "/v1/limits"),
   },
   events: {
     /** Typed events, resuming after a drop; today's hub emits its legacy event shapes (HubEvent), so both are in the type. */

@@ -2,6 +2,7 @@
 import {
   createPromotedLedger,
   fetchWorkItem,
+  shareWorkReads,
   fetchWorkSources,
   isTopicId,
   isWorkId,
@@ -37,6 +38,7 @@ const memoryAdapter: MemoryPort = {
   readMemoryTree,
   readMemoryNode,
   fetchWorkItem,
+  shareWorkReads,
   fetchWorkSources,
   readBound,
   readWorkList,

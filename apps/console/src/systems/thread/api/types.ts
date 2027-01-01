@@ -13,6 +13,8 @@ import type {
   WhenBusy,
 } from "@wolfpack/protocol";
 
+export const FIRST_PAGE_CAP = 200;
+
 /** What a watch yields besides ThreadEvents: the server lost the cursor, so the reader refetches the thread. */
 export interface ResyncSignal {
   type: "resync";
@@ -22,8 +24,8 @@ export interface ResyncSignal {
 export type WatchState = "connecting" | "live" | "reconnecting" | "offline";
 
 export interface WatchOptions {
-  /** The opaque `<boot>:<seq>` id of the last frame seen. The only resume state the console sends. */
   cursor?: string;
+  since?(): string | undefined; // oldest stored message held, asked before every attempt: a snapshot starts there (none held: the newest page). Not given: the whole thread
   signal?: AbortSignal;
   /** Called with the id of each frame, so a reader can resume from it later; `undefined` when the server rejected the cursor. */
   onCursor?(cursor: string | undefined): void;
@@ -63,8 +65,8 @@ export interface ThreadApi {
   getContext?(id: string): Promise<ThreadContext>;
   /** Answers a pending card. The ack says what became of the answer; an older server may answer without one. */
   answerCard(id: string, callId: string, answers: CardAnswers): Promise<CardAck>;
-  /** Approves the pending graduate requests of these work items with the owner's token (a task_graduate pick); waits a while for a wolf's request to arrive. */
-  approveGraduations?(ids: string[], signal?: AbortSignal): Promise<void>;
+  /** Approves the pending graduate requests `wolf` filed for these work items after `raisedAt` (the card's), with the owner's token (a task_graduate pick); waits a while for them to arrive. */
+  approveGraduations?(ids: string[], wolf: string, raisedAt: string, signal?: AbortSignal): Promise<void>;
   /** Skips a pending card (same ack as an answer). */
   skipCard(id: string, callId: string): Promise<CardAck>;
   watchThread(id: string, opts?: WatchOptions): AsyncIterable<ThreadEvent | ResyncSignal>;

@@ -13,7 +13,8 @@
  * GITHUB_TOKEN from the owner's shell); the API key goes only to workerd (and so to its wolfd) and hubd (its curator calls Haiku), never to argv, and is
  * redacted from any child output we log. The bundles exit by themselves when this process dies (WOLFPACK_EXIT_WITH_PARENT).
  */
-const { spawn, spawnSync, execFileSync } = require("node:child_process");
+const { spawn, execFile, execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
@@ -30,6 +31,7 @@ const CONSOLE_TOKEN_FILE = "console-hub-token.json"; // { token }, mode 0600: th
 const HUB_TOKEN_FILE = "hub-token.json"; // { token }, mode 0600: the wolf's loopback token for this app's own hubd
 const DEFAULT_WINDOW_MAX = 5; // curator ticks (one contribution each) per curation window
 const WINDOW_TIMEOUT_MS = 20 * 60_000;
+const WINDOW_CODE_FRESH_MS = 5 * 60_000; // hubd gives a pairing code 10 minutes
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -124,6 +126,18 @@ const alive = (pid) => {
   }
 };
 
+/** The one case where `hubd tokens owner` changes nothing. Read from the store each launch, never remembered, so restored or reset data is promoted again. */
+function isOwnerAlready(tokenFile, storeFile) {
+  try {
+    const hash = createHash("sha256")
+      .update(JSON.parse(fs.readFileSync(tokenFile, "utf8")).token)
+      .digest("hex");
+    return JSON.parse(fs.readFileSync(storeFile, "utf8")).tokens.find((t) => t.hash === hash)?.isOwner === true;
+  } catch {
+    return false;
+  }
+}
+
 function createSupervisor(opts) {
   const { stateDir, wolvesDir, runtimeDir, nodeBin, wolfName = "wolf" } = opts;
   // The wizard's domains ({ name, description }); `personal` alone when none are given.
@@ -152,6 +166,8 @@ function createSupervisor(opts) {
   const children = new Map();
   let stopping = false; // set by stop(), cleared by the next start(): a quit during start must not respawn anything
   const stoppedError = () => Object.assign(new Error("supervisor stopped"), { stopped: true });
+  const cliCalls = new Set(); // pids of running hubd CLI calls
+  let windowCode = null;
   let secrets = []; // keys.env's Anthropic and Deepgram values as of the last (re)start, for log redaction
   const readSecrets = () => [ANTHROPIC_ENV, DEEPGRAM_ENV].map((n) => readKey(path.join(stateDir, KEY_FILE), n)).filter(Boolean);
   // hubd reads its key only at launch. changeKey restarts hubd (sup.restart("hubd")); a key saved in Pack → Keys (workerd writes
@@ -232,10 +248,24 @@ function createSupervisor(opts) {
     return keyFile;
   }
 
-  function launch(name, entry, args, env, cwd) {
+  /** One hubd command line call, off the main thread. Rejects only when the supervisor stopped meanwhile. */
+  function hubdCli(args) {
+    if (stopping) return Promise.reject(stoppedError());
+    return new Promise((resolve, reject) => {
+      const child = execFile(nodeBin, [path.join(runtimeDir, "hubd.mjs"), ...args], { env: base({}), encoding: "utf8" }, (err, stdout, stderr) => {
+        cliCalls.delete(child.pid);
+        if (stopping) return reject(stoppedError());
+        resolve({ error: typeof err?.code === "string" ? err : undefined, status: err ? err.code : 0, stdout, stderr });
+      });
+      if (child.pid) cliCalls.add(child.pid);
+    });
+  }
+
+  /** `says` is what the child prints on stdout once it holds its port: the only proof that whoever answers there is that child. */
+  function launch(name, entry, args, env, cwd, says) {
     if (stopping) throw stoppedError();
     const child = spawn(nodeBin, [path.join(runtimeDir, entry), ...args], { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
-    const rec = { name, pid: child.pid, kill: (s) => child.kill(s), tail: [], exited: false, pending: "", lineWaiters: new Set() };
+    const rec = { name, pid: child.pid, kill: (s) => child.kill(s), tail: [], exited: false, listening: false, lineWaiters: new Set() };
     children.set(name, rec);
     const onData = (b) => {
       for (const raw of String(b).split("\n")) {
@@ -247,6 +277,14 @@ function createSupervisor(opts) {
         for (const w of rec.lineWaiters) w(l);
       }
     };
+    rec.closed = new Promise((resolve) => child.once("close", resolve)); // "exit" can come before the last output is read
+    let out = "";
+    child.stdout.on("data", (b) => {
+      if (rec.listening) return;
+      out += b;
+      rec.listening = out.includes(says);
+      out = out.slice(-says.length);
+    });
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
     child.on("exit", (code, sig) => {
@@ -270,7 +308,10 @@ function createSupervisor(opts) {
     };
     for (;;) {
       if (stopping) throw stoppedError();
-      if (rec?.exited) throw fail("exited before it came up");
+      if (rec?.exited) {
+        await Promise.race([rec.closed, new Promise((r) => setTimeout(r, 1000))]); // the EADDRINUSE line may still be in the pipe
+        throw fail("exited before it came up");
+      }
       try {
         if (await fn()) return;
       } catch {
@@ -281,13 +322,14 @@ function createSupervisor(opts) {
       await new Promise((r) => setTimeout(r, 150));
     }
   }
-  const healthy = (url) => async () => (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(2000) })).ok; // a squatter that accepts but never answers must not hang the wait
+  // Never asks the port before `rec` says it holds it: another server can have taken it, and a 200 from that one must not get our secrets.
+  const healthy = (url, rec) => async () => rec.listening && (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(2000) })).ok; // a server that accepts but never answers must not hang the wait
 
   /**
    * A single-use pairing code for an OWNER console token (this app is its own hub's owner: domain writes, key acks and approvals need one), from the hubd CLI (file based: hubd is not up yet). Null when a token is already stored.
    * Safe to run again on a start retry: a token file that was redeemed is skipped, and a fresh code is minted only while none is stored.
    */
-  function mintHubToken(hubDir, fileName = HUB_TOKEN_FILE, label = "wolf") {
+  async function mintHubToken(hubDir, fileName = HUB_TOKEN_FILE, label = "wolf") {
     const file = path.join(stateDir, fileName);
     if (fs.existsSync(file)) {
       try {
@@ -297,10 +339,7 @@ function createSupervisor(opts) {
       fs.renameSync(file, `${file}.bad-${Date.now()}`);
       log(`${fileName} was unreadable: set aside, minting a new token`);
     }
-    const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "pair", "--kind", "console", "--owner", "--label", label, "--data-dir", hubDir], {
-      env: base({}),
-      encoding: "utf8",
-    });
+    const r = await hubdCli(["pair", "--kind", "console", "--owner", "--label", label, "--data-dir", hubDir]);
     const m = /pairing code: (\S+)/.exec(`${r.stdout}`);
     if (!m) throw new Error(`could not mint the ${label}'s hub token: ${redact(String(r.stderr || r.stdout).split("\n")[0])}`);
     return m[1];
@@ -313,18 +352,16 @@ function createSupervisor(opts) {
    * (server.ts registryDispatch: domains need an owner device) and work items never start. Host CLI, hubd not up yet. Idempotent. A first-ever start
    * (no token files, no token store yet) does nothing and creates nothing; a failure is logged and the start carries on.
    */
-  function promoteAppTokens(hubDir) {
-    if (!fs.existsSync(path.join(hubDir, "auth", "tokens.json"))) return;
+  async function promoteAppTokens(hubDir) {
+    const store = path.join(hubDir, "auth", "tokens.json");
+    if (!fs.existsSync(store)) return;
     for (const [fileName, label] of [
       [HUB_TOKEN_FILE, "wolf"],
       [CONSOLE_TOKEN_FILE, "console"],
     ]) {
       const file = path.join(stateDir, fileName);
-      if (!fs.existsSync(file)) continue;
-      const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "tokens", "owner", "--token-file", file, "--data-dir", hubDir], {
-        env: base({}),
-        encoding: "utf8",
-      });
+      if (!fs.existsSync(file) || isOwnerAlready(file, store)) continue;
+      const r = await hubdCli(["tokens", "owner", "--token-file", file, "--data-dir", hubDir]);
       if (r.error || r.status !== 0)
         log(`could not make the app's ${label} hub token an owner device: ${redact(String(r.error?.message || r.stderr || r.stdout).split("\n")[0])}`);
       else if (/promoted/.test(String(r.stdout))) log(`the app's ${label} hub token is now an owner device (it was minted without that at 0.4.0)`);
@@ -367,7 +404,7 @@ function createSupervisor(opts) {
     if (!(await hubRejects(hubUrl, token))) return token;
     fs.renameSync(file, `${file}.stale-${Date.now()}`);
     log(`${fileName} is not accepted by hubd (its data was reset): set aside, pairing again`);
-    return redeemHubToken(hubUrl, mintHubToken(hubDir, fileName, label), fileName, label);
+    return redeemHubToken(hubUrl, await mintHubToken(hubDir, fileName, label), fileName, label);
   }
 
   /** This Mac's id in its own pack: the short hostname, lowercased, in the hub's machine-id charset; `this-mac` when nothing usable is left. */
@@ -424,10 +461,7 @@ function createSupervisor(opts) {
         log("workerd/hub.json was unreadable: set aside, registering this Mac again");
       }
     }
-    const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "pair", "--kind", "worker", "--host-id", id, "--label", id, "--data-dir", hubDir], {
-      env: base({}),
-      encoding: "utf8",
-    });
+    const r = await hubdCli(["pair", "--kind", "worker", "--host-id", id, "--label", id, "--data-dir", hubDir]);
     const m = /pairing code: (\S+)/.exec(`${r.stdout}`);
     if (!m) throw new Error(`could not mint this Mac's worker token: ${redact(String(r.stderr || r.stdout).split("\n")[0])}`);
     const res = await fetch(`${hubUrl}/v1/pair`, {
@@ -460,14 +494,23 @@ function createSupervisor(opts) {
           WOLFPACK_EMBED_THREADS: String(opts.embedThreads ?? Math.max(1, Math.floor(os.cpus().length / 2))),
         }
       : {};
-    promoteAppTokens(hubDir);
-    const pairCode = mintHubToken(hubDir);
-    const consoleCode = mintHubToken(hubDir, CONSOLE_TOKEN_FILE, "console");
+    await promoteAppTokens(hubDir);
+    // Safe side by side: the token store takes a file lock.
+    const minting = [mintHubToken(hubDir), mintHubToken(hubDir, CONSOLE_TOKEN_FILE, "console")];
+    await Promise.allSettled(minting);
+    const [pairCode, consoleCode] = await Promise.all(minting);
     await startHubd();
     hubToken = await redeemOrRepair(sup.urls.hubd, pairCode, HUB_TOKEN_FILE, "wolf");
     sup.consoleToken = await redeemOrRepair(sup.urls.hubd, consoleCode, CONSOLE_TOKEN_FILE, "console");
     await ensureWorkerHub(sup.urls.hubd);
     await setUpWorkAccess();
+    // Minted while workerd boots: the window asks right after start. A failure is retried then.
+    const early = { code: newWindowCode(), at: Date.now() };
+    early.code.catch(() => {});
+    windowCode = early;
+    setTimeout(() => {
+      if (windowCode === early) windowCode = null;
+    }, WINDOW_CODE_FRESH_MS).unref();
     await startWorkerd();
     wolfUp = true;
     changed();
@@ -480,10 +523,7 @@ function createSupervisor(opts) {
    */
   async function setUpWorkAccess() {
     const mintToken = async () => {
-      const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "pair", "--kind", "console", "--label", "wolf-work", "--data-dir", hubDir], {
-        env: base({}),
-        encoding: "utf8",
-      });
+      const r = await hubdCli(["pair", "--kind", "console", "--label", "wolf-work", "--data-dir", hubDir]);
       const m = /pairing code: (\S+)/.exec(`${r.stdout}`);
       if (!m) throw new Error("could not mint a work token");
       const res = await fetch(`${sup.urls.hubd}/v1/pair`, {
@@ -500,7 +540,7 @@ function createSupervisor(opts) {
       secrets = [...secrets, w.token];
     } catch (e) {
       workEnv = {};
-      log(`work items are not set up: ${redact(String(e.message))}`);
+      if (!stopping) log(`work items are not set up: ${redact(String(e.message))}`);
     }
   }
 
@@ -545,8 +585,10 @@ function createSupervisor(opts) {
         ...proxyEnv(),
         ...(opts.modelBaseUrl ? { ANTHROPIC_BASE_URL: opts.modelBaseUrl } : {}),
       }),
+      undefined,
+      `hubd listening on ${sup.urls.hubd} `,
     );
-    await until(healthy(sup.urls.hubd), "hubd", hub);
+    await until(healthy(sup.urls.hubd, hub), "hubd", hub);
     return hub;
   }
 
@@ -583,8 +625,9 @@ function createSupervisor(opts) {
       ["--wolves", wolvesDir, "--port", String(workerdPort), "--host", "127.0.0.1", "--wolfd", shim.command],
       env,
       shim.dir,
+      `workerd: serving ${sup.urls.workerd} `,
     );
-    await until(healthy(sup.urls.workerd), "workerd", wd);
+    await until(healthy(sup.urls.workerd, wd), "workerd", wd);
     await until(
       async () => ((await (await fetch(`${sup.urls.workerd}/v1/wolves`)).json()).wolves ?? []).some((w) => w.status === "online"),
       "the default wolf did not come online",
@@ -747,17 +790,20 @@ function createSupervisor(opts) {
 
   /** A fresh single-use owner pairing code for the app window's browser session (the static console pairs at #/pair?code=…). */
   sup.mintWindowCode = () => {
-    const r = spawnSync(nodeBin, [path.join(runtimeDir, "hubd.mjs"), "pair", "--kind", "console", "--owner", "--label", "app window", "--data-dir", hubDir], {
-      env: base({}),
-      encoding: "utf8",
-    });
+    const ready = windowCode;
+    windowCode = null;
+    return ready && Date.now() - ready.at < WINDOW_CODE_FRESH_MS ? ready.code.catch(newWindowCode) : newWindowCode();
+  };
+  async function newWindowCode() {
+    const r = await hubdCli(["pair", "--kind", "console", "--owner", "--label", "app window", "--data-dir", hubDir]);
     const m = /pairing code: (\S+)/.exec(`${r.stdout}`);
     if (!m) throw new Error(`could not mint a pairing code for the window: ${redact(String(r.stderr || r.stdout).split("\n")[0])}`);
     return m[1];
-  };
+  }
 
   sup.start = async () => {
     stopping = false;
+    windowCode = null;
     windowRunning = false;
     const keyFile = setup();
     for (let attempt = 1; ; attempt++) {
@@ -790,7 +836,8 @@ function createSupervisor(opts) {
   /** Synchronous best-effort SIGTERM of every child and wolfd (logout/shutdown: no time to wait). Does not wait or SIGKILL. */
   sup.killAllSync = () => {
     stopping = true;
-    for (const pid of sup.allPids())
+    // Not the CLI calls: one killed holding tokens.json.lock leaves an immediate relaunch "busy".
+    for (const pid of sup.allPids().filter((p) => !cliCalls.has(p)))
       try {
         process.kill(pid, "SIGTERM");
       } catch {
@@ -806,7 +853,7 @@ function createSupervisor(opts) {
 
   async function killAll(graceMs = 8000) {
     const kids = [...children.values()];
-    const pids = new Set([...kids.map((c) => c.pid), ...wolfdPids()]);
+    const pids = new Set([...kids.map((c) => c.pid), ...wolfdPids(), ...cliCalls]); // CLI calls get no SIGTERM, so one holding the token lock can finish
     for (const c of kids) c.kill("SIGTERM");
     const end = Date.now() + graceMs;
     while (Date.now() < end && [...pids].some(alive)) await new Promise((r) => setTimeout(r, 100));
@@ -867,7 +914,7 @@ function createSupervisor(opts) {
       hub.lineWaiters.add(onLine);
       hub.kill("SIGUSR2");
     });
-  sup.allPids = () => [...children.values()].map((c) => c.pid).concat(wolfdPids());
+  sup.allPids = () => [...children.values()].map((c) => c.pid).concat(wolfdPids(), ...cliCalls);
   return sup;
 }
 

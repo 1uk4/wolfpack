@@ -1,7 +1,7 @@
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { RunawayWatchdog, realKill, type KillRecord } from "./runaway-watchdog.js";
-import { listTagged, parseWolfd, wolfdAlive } from "@wolfpack/engine/tools/proc-tag.js";
+import { listTaggedShared, parseWolfd, wolfdAlive } from "@wolfpack/engine/tools/proc-tag.js";
 
 const children: ChildProcess[] = [];
 const killAll = () => {
@@ -50,7 +50,7 @@ function loops(n: number, tag: string, wolfd: string, extra: Record<string, stri
 function watchdog(tag: string, batches: KillRecord[][] = []) {
   return new RunawayWatchdog(
     {
-      list: () => listTagged().filter((p) => p.owner.startsWith(tag)),
+      list: async () => (await listTaggedShared()).filter((p) => p.owner.startsWith(tag)),
       kill: realKill,
       now: Date.now,
       threadAlive: () => false,
@@ -71,7 +71,7 @@ it("kills 30 orphaned busy loops of a dead thread in one tick", async () => {
   const pids = loops(30, tag, `${OWN}:${process.pid}:${start(process.pid)}`, {}, true);
   await settle(1500);
   const batches: KillRecord[][] = [];
-  watchdog(tag, batches).tick();
+  await watchdog(tag, batches).tick();
   await settle(1000);
   const survivors = pids.filter(alive);
   killAll(); // free the CPU at once, not at afterEach
@@ -86,7 +86,7 @@ it("leaves 30 idle processes of another live wolfd alone", async () => {
   // this test process plays the "other wolfd": alive, same start time
   const pids = loops(30, tag, `bbbb2222:${process.pid}:${start(process.pid)}`);
   await settle(1500);
-  watchdog(tag).tick();
+  await watchdog(tag).tick();
   await settle(1000);
   expect(pids.filter(alive)).toHaveLength(30);
 }, 30_000);
@@ -106,7 +106,7 @@ it("kills 30 idle processes of a dead wolfd (its pid is gone) but spares a KEEP-
   keeper.unref();
   children.push(keeper);
   await settle(1500);
-  watchdog(tag).tick();
+  await watchdog(tag).tick();
   await settle(1000);
   expect(pids.filter(alive)).toEqual([]);
   expect(alive(keeper.pid!)).toBe(true);

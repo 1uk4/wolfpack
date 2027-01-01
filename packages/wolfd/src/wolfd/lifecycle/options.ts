@@ -1,6 +1,7 @@
 /**
  * What a WolfServer is built from: the options wolfd passes it and how feature threads get their conversations.
  */
+import type { PriceTable } from "../ports/usage.js";
 import { type ThreadTier } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
@@ -14,6 +15,7 @@ import type { ActivityPublisher } from "../activity/activity-publisher.js";
 import { workspace } from "../adapters/workspace.js";
 import type { ThreadCostSource } from "../threads/thread-cost.js";
 import type { ThreadHost } from "../threads/thread-tools.js";
+import type { MessageSender } from "../wolf-messages/message-tool.js";
 import type { Children } from "../children/children.js";
 import type { SubagentOptions } from "../children/child-types.js";
 import type { ThreadReviewBridge } from "../threads/thread-review-tool.js";
@@ -27,6 +29,8 @@ export interface WolfServerOptions {
   onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
   /** The hub said a pack-wide skill changed. */
   onPackSkillsChanged?: () => void;
+  onHubResync?: () => void;
+  onHubAlive?: (alive: boolean) => void;
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
@@ -37,7 +41,12 @@ export interface WolfServerOptions {
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
   subagents?: SubagentOptions & { bridge?: { manager?: Children; recordUsage?: (conversationId: string, tokens: number) => void } };
   /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
-  threadBridge?: { host?: ThreadHost };
+  threadBridge?: {
+    host?: ThreadHost;
+    messages?: MessageSender;
+    handoffs?: import("../cards/handoff-rows.js").HandoffRows;
+    refusal?: import("../threads/thread-tools.js").ThreadBridge["refusal"];
+  };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
   /** thread_review's view of the feature threads (status, branch, last reply, open asks). Unset: the tool finds no threads. */
@@ -76,6 +85,7 @@ export interface WolfServerOptions {
   workspaceOps?: { workspacesRoot?: string; storeDir?: string; pnpmPath?: string; validateOrigin?: (origin: string) => boolean };
   /** Restart this wolfd (exit so the supervisor starts it again). Unset = nothing supervises it: /settings/restart answers 409. */
   restart?: () => void;
+  applyCompactionStartAt?: (startAt: number | undefined) => void;
   /** A restart is refused until the process has been up this long (default 60000): systemd's start limit is 5 per 300s. */
   restartMinUptimeMs?: number;
   /** Process uptime in ms. Default process.uptime(); a test seam. */
@@ -122,11 +132,12 @@ export interface WolfServerOptions {
   onTurnEnd?: (conversationId: string) => void;
   /** Per-thread usage totals for the cost route (thread-cost.ts). Unset: every thread reads as zero usage. */
   threadCosts?: ThreadCostSource;
+  usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void> };
 }
 
 /** How feature threads get their engine conversations (new ones, and the persisted ones again after a restart). */
 export interface ThreadConversations {
-  create(): Promise<EngineConversation>;
+  create(kind?: "loop"): Promise<EngineConversation>;
   get(id: string): Promise<EngineConversation | undefined>;
   /** Switch a conversation to a model tier (configure with the tier's resolved model). Unset: no tier switching. */
   setTier?(conv: EngineConversation, tier: ThreadTier, stored?: { provider: string; id: string } | null): Promise<void>;

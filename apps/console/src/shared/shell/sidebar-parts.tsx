@@ -2,7 +2,7 @@
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
 // menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
 import { WorkingShimmer } from "../ui/working-shimmer";
-import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Eye, MessageSquare, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
@@ -12,10 +12,13 @@ import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
+import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ROUTE_DRAG } from "../panes/route-drag";
-import type { FrameWolf } from "./frame-data";
+import { useFramePush, type FrameWolf } from "./frame-data";
+import { hashRoute } from "../manifest";
+import type { WolfCounts } from "../thread/thread-lists";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
 
@@ -67,12 +70,14 @@ export function SectionLink({
   icon: Icon,
   current,
   go,
+  children,
 }: {
   path: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
   current: "page" | undefined;
   go: (route: string, e: MouseEvent) => void;
+  children?: ReactNode;
 }): ReactNode {
   const drag = useRouteDrag(path);
   return (
@@ -85,6 +90,7 @@ export function SectionLink({
     >
       <Icon className="size-3" />
       {label}
+      {children}
     </a>
   );
 }
@@ -203,18 +209,38 @@ export function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps):
   );
 }
 
-/** The wolf's liveness beside its group: a dot plus a word, never colour alone. */
-export function WolfBadge({ wolf }: { wolf: FrameWolf }): ReactNode {
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The wolf's liveness beside its group, never colour alone: offline says so; online shows its thread and sub-agent counts, when known. */
+export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCounts | undefined }): ReactNode {
+  const shown = wolf.online ? counts : undefined;
+  const words = shown ? `, ${counted(shown.threads, "thread")}, ${counted(shown.subagents, "sub-agent")}` : "";
   return (
     <span
       role="status"
-      aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}`}
+      aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}${words}`}
       data-testid="wolf-badge"
       data-online={wolf.online}
-      className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+      className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${wolf.online ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-      <span aria-hidden="true">{wolf.online ? "online" : "offline"}</span>
+      {wolf.online ? null : <span aria-hidden="true">offline</span>}
+      {shown ? (
+        <>
+          <Hint label={counted(shown.threads, "thread")}>
+            <span aria-hidden="true" data-testid="wolf-threads" className="flex items-center gap-0.5">
+              <MessageSquare className="size-3" />
+              {shown.threads}
+            </span>
+          </Hint>
+          <Hint label={`${counted(shown.subagents, "sub-agent")} running`}>
+            <span aria-hidden="true" data-testid="wolf-subagents" className="flex items-center gap-0.5">
+              <Bot className="size-3" />
+              {shown.subagents}
+            </span>
+          </Hint>
+        </>
+      ) : null}
     </span>
   );
 }
@@ -225,7 +251,17 @@ export const HOME_ROLE = "orchestrator";
 export type WolfFold = { expanded: boolean; onToggle: () => void };
 
 /** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. While `working` the mark itself is the shimmer, so the subtitle carries text only. */
-export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWolf; subtitle?: ReactNode; working?: boolean }): ReactNode {
+export function WolfRowBody({
+  wolf,
+  counts,
+  subtitle,
+  working = false,
+}: {
+  wolf: FrameWolf;
+  counts?: WolfCounts | undefined;
+  subtitle?: ReactNode;
+  working?: boolean;
+}): ReactNode {
   return (
     <>
       <span className="min-w-0 grow">
@@ -237,7 +273,7 @@ export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWo
           {subtitle ?? HOME_ROLE}
         </span>
       </span>
-      <WolfBadge wolf={wolf} />
+      <WolfBadge wolf={wolf} counts={counts} />
     </>
   );
 }
@@ -261,7 +297,17 @@ export function WolfFoldButton({ wolf, fold }: { wolf: string; fold: WolfFold })
 }
 
 /** A known wolf with no home thread held: a non-link row in the same look as the home row. */
-export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: WolfMenuProps; fold?: WolfFold }): ReactNode {
+export function WolfHeaderRow({
+  wolf,
+  counts,
+  menu,
+  fold,
+}: {
+  wolf: FrameWolf;
+  counts?: WolfCounts | undefined;
+  menu?: WolfMenuProps | undefined;
+  fold?: WolfFold | undefined;
+}): ReactNode {
   const handle = useWolfHandle(menu);
   return (
     <div
@@ -270,13 +316,13 @@ export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: Wo
       className={cn(
         "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3",
         fold ? "pl-8 max-md:pl-11" : "pl-3",
-        menu && "max-md:pr-12",
+        menu && "pr-9 max-md:pr-12",
         !wolf.online && "opacity-50",
       )}
     >
       {fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
       <div className="flex min-w-0 grow items-center gap-2" {...handle}>
-        <WolfRowBody wolf={wolf} />
+        <WolfRowBody wolf={wolf} counts={counts} />
       </div>
       {menu ? <WolfPrefsMenu {...menu} /> : null}
     </div>
@@ -351,10 +397,25 @@ export function RemoveThreadDialog({
   );
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
-export function NotifyToggle(): ReactNode {
+/** The footer's notification opt-in. Where this device can take push it opens that Settings section; elsewhere it asks the browser for permission; once granted, the needs-you notifier raises one notification per thing waiting for the owner. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
+export function NotifyToggle({ onOpen }: { onOpen?: (() => void) | undefined }): ReactNode {
+  const push = useFramePush().state.kind;
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
+  const look = "flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors";
+  if (perm !== "denied" && (push === "off" || push === "on" || push === "install"))
+    return (
+      <div data-testid="needs-you-notify">
+        <a
+          href={hashRoute("/settings", { page: "notifications" })}
+          onClick={onOpen}
+          data-testid="needs-you-notify-settings"
+          className={`${look} hover:bg-accent hover:text-foreground`}
+        >
+          Notifications
+        </a>
+      </div>
+    );
   if (perm === "none" || perm === "denied") return null;
   const on = perm === "granted";
   return (
@@ -365,7 +426,7 @@ export function NotifyToggle(): ReactNode {
         aria-pressed={on}
         disabled={perm !== "default"}
         onClick={() => void Notification.requestPermission().then(setPerm, () => undefined)}
-        className="flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors enabled:hover:bg-accent enabled:hover:text-foreground"
+        className={`${look} enabled:hover:bg-accent enabled:hover:text-foreground`}
       >
         {on ? "Notifications on" : "Notify me"}
       </button>

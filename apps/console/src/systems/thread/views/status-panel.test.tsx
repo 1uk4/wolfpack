@@ -42,7 +42,7 @@ describe("status-panel", () => {
     await act(async () => {
       root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />);
     });
-    assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
+    assert.ok(host.querySelector('[data-testid="status-panel-body"]') === null);
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
     });
@@ -92,7 +92,7 @@ describe("StatusPanel open state and bound heading", () => {
     await act(async () => {
       root!.render(el);
     });
-    assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
+    assert.ok(host.querySelector('[data-testid="status-panel-body"]') === null);
   });
 
   it("hides the task pin, leaves it out of the pin count and shows the feature heading that opens the feature", async () => {
@@ -141,7 +141,7 @@ describe("StatusPanel open state and bound heading", () => {
     await act(async () => {
       root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />);
     });
-    assert.equal(host.querySelector('[data-testid="status-heading"]'), null);
+    assert.ok(host.querySelector('[data-testid="status-heading"]') === null);
   });
 
   it("hides the task list behind a Tasks toggle; a row opens its task", async () => {
@@ -170,7 +170,7 @@ describe("StatusPanel open state and bound heading", () => {
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
     });
-    assert.equal(host.querySelector('[data-testid="status-tasks"]'), null);
+    assert.ok(host.querySelector('[data-testid="status-tasks"]') === null);
     const t = host.querySelector('[data-testid="status-tasks-toggle"]') as HTMLElement;
     assert.match(t.textContent!, /Tasks \(2\)/);
     await act(async () => {
@@ -242,7 +242,7 @@ describe("StatusPanel strip", () => {
         />,
       );
     });
-    assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
+    assert.ok(host.querySelector('[data-testid="status-panel-body"]') === null);
     assert.match(host.querySelector('[data-testid="status-task"]')!.textContent!, /Fix the lamp/);
     assert.match(host.querySelector('[data-testid="status-pin"]')!.textContent!, /Ship list/);
     await act(async () => {

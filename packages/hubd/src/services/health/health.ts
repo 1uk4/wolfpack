@@ -1,3 +1,4 @@
+import { postStartRejectionCount } from "@wolfpack/engine/crash-guard";
 import type { InventoryEntry } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachineChannel, type LagMonitor } from "@wolfpack/client/node";
 import { type CommandKind, type LinkPresence } from "@wolfpack/protocol";
@@ -27,7 +28,7 @@ export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
   const env = Number(process.env.HUBD_STALL_MS ?? process.env.HUBD_LOOP_STALL_MS);
   const stall = createStallWatch({ thresholdMs: env > 0 ? env : DEFAULT_STALL_MS });
   return {
-    body: () => ({ ...baseHealth("hubd", monitor, hubVersion()), ...(hosts ? { hosts: hosts() } : {}) }),
+    body: () => ({ ...baseHealth("hubd", monitor, hubVersion()), postStartRejections: postStartRejectionCount(), ...(hosts ? { hosts: hosts() } : {}) }),
     self: () => ({
       machine: machineName(),
       kind: "hubd",

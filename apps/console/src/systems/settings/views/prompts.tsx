@@ -128,7 +128,7 @@ function PromptGraphs({ name, prompts }: { name: string; prompts: PromptRow[] })
             <button type="button" onClick={() => setOpen(p.id)} className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-accent">
               <span className="min-w-0 flex-1 truncate font-medium">{p.label}</span>
               <span className="shrink-0 rounded bg-accent px-1.5 text-[10px] uppercase text-muted-foreground">{p.group}</span>
-              <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{p.source === "override" ? "edited" : "default"}</span>
+              <span className="hidden shrink-0 text-xs text-muted-foreground @xl:inline">{p.source === "override" ? "edited" : "default"}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{tk(estimateTokens(p.text))}</span>
             </button>
           </li>

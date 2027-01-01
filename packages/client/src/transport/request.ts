@@ -34,10 +34,15 @@ export interface CallOptions {
   idempotencyKey?: string;
   /** Streams: resume point, sent as `Last-Event-ID`. */
   lastEventId?: string;
+  freshQuery?: () => Record<string, string | number | undefined>; // only stream() reads it: merged over `query`, read again before every connection attempt
   /** Sent as If-None-Match: a conditional GET (`frames.fileConditional`, where a 304 is the answer), or `*` to create (`wolves.putSkill`). */
   ifNoneMatch?: string;
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
+  /** Streams: called for every comment block (`: ka`, `: connected`): the server is there, with nothing to say. */
+  onComment?: () => void;
+  /** Streams: called when a connection that answered ends, for whatever reason. */
+  onDisconnect?: () => void;
   /** The presence watch routes: one lease per id, sent as `x-wolfpack-watch-id`. */
   watchId?: string;
 }
@@ -308,9 +313,8 @@ export class V1Core {
   }
 
   /**
-   * One SSE route as parsed events that survive a dropped connection: remembers the last frame id and reconnects with `Last-Event-ID`
-   * (backoff, at most 8 failed attempts in a row), stops at `[DONE]`, a clean close with nothing
-   * received, or the caller's abort. A 4xx or any non-transient typed error is thrown. A `resync` event is yielded like any other.
+   * One SSE route as parsed events that survive a dropped connection: reconnects from the last frame id (backoff, at most 8 failures in a row),
+   * stops at `[DONE]`, a clean close with nothing received, or abort. A 4xx or other non-transient error is thrown; `resync` is yielded.
    */
   async *stream(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<unknown> {
     const { args } = this.plan(method, path, args0);
@@ -321,7 +325,9 @@ export class V1Core {
       if (args.signal?.aborted) return;
       let got = 0;
       try {
-        for await (const f of this.frames(method, path, { ...args0, ...(lastId !== undefined ? { lastEventId: lastId } : {}) })) {
+        const fresh = args0.freshQuery?.();
+        const attempt = { ...args0, ...(fresh ? { query: { ...args0.query, ...fresh } } : {}), ...(lastId !== undefined ? { lastEventId: lastId } : {}) };
+        for await (const f of this.frames(method, path, attempt)) {
           got++;
           failures = 0;
           if (f.id !== undefined) {
@@ -386,6 +392,7 @@ export class V1Core {
             else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
           }
           // An id-only frame (no data) is a keepalive carrying the cursor: yielded as data "" so `stream` can advance past it.
+          if (block.startsWith(":")) args0.onComment?.();
           if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
           else if (id !== undefined) yield { id, data: "" };
         }
@@ -398,6 +405,7 @@ export class V1Core {
         /* already closed */
       }
       hook.close?.();
+      args0.onDisconnect?.();
     }
   }
 }

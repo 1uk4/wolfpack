@@ -22,8 +22,13 @@ export interface ScriptedModel {
 }
 
 /** Responses are consumed in order, one per model request (a tool round is two requests). */
-export function createScriptedModel(script: FauxResponseStep[]): ScriptedModel {
-  const faux = fauxProvider({ provider: SCRIPTED_PROVIDER, api: SCRIPTED_PROVIDER, models: [{ id: SCRIPTED_MODEL }], tokensPerSecond: undefined });
+export function createScriptedModel(script: FauxResponseStep[], extraModels: readonly string[] = []): ScriptedModel {
+  const faux = fauxProvider({
+    provider: SCRIPTED_PROVIDER,
+    api: SCRIPTED_PROVIDER,
+    models: [SCRIPTED_MODEL, ...extraModels].map((id) => ({ id })),
+    tokensPerSecond: undefined,
+  });
   faux.setResponses(script);
   const models = createModels();
   models.setProvider(faux.provider);

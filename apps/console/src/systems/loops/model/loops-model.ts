@@ -1,7 +1,11 @@
 // Loops' pure model: the API shapes (owned by the engine; wiring the real API swaps only ../api), cron in words, countdowns, the status line and the filter.
+import type { LoopListItem, LoopRun } from "@wolfpack/protocol";
+
+export type LoopModel = NonNullable<LoopListItem["loop"]["model"]>;
+
 export type RunStatus = "running" | "waiting" | "ok" | "failed" | "skipped";
 
-export interface Run {
+export interface Run extends Pick<LoopRun, "model" | "fallbackFrom"> {
   runId: string;
   threadId?: string;
   wolf: string;
@@ -33,6 +37,7 @@ export interface LoopItem {
     ifOffline: "skip" | "retry";
     enabled: boolean;
     dropAfterMinutes?: number;
+    model?: LoopModel;
     lastRun?: Run;
   };
   current?: Run;

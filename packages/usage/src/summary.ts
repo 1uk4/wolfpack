@@ -3,7 +3,7 @@
  * `POST /v1/usage` carries and `GET /v1/usage` returns. One pure summariser serves hubd (an all-local hub reading the
  * ledger) and the machine poster (workerd), so the two cannot disagree. Content-free: no session, thread or provider.
  */
-import { STEPS, type Step, type UsageEvent } from "./usage-log.js";
+import { ENGINE_STEP_TO_STEP, STEPS, type Step, type UsageEvent } from "./usage-log.js";
 
 export interface SummaryMeasures {
   calls: number;
@@ -30,13 +30,14 @@ export interface SummaryRow extends SummaryMeasures {
 
 const zero = (): SummaryMeasures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });
 
-/** The step of a ledger event; old rows carry only `use` (`main`, `subagent`, `step:<name>`). */
+/** A stored "other" is re-read from `use`: older engines stored it for memory steps, older rows have no step. */
 function stepOf(e: UsageEvent): Step {
-  if (e.step) return e.step;
+  if (e.step && e.step !== "other") return e.step;
   if (e.use === "main") return "chat";
-  if (e.use === "subagent") return "subagent";
+  if (e.use === "subagent" || e.use.startsWith("subagent:")) return "subagent";
   const named = e.use.startsWith("step:") ? e.use.slice(5) : "";
-  return (STEPS as readonly string[]).includes(named) ? (named as Step) : "other";
+  if ((STEPS as readonly string[]).includes(named)) return named as Step;
+  return Object.hasOwn(ENGINE_STEP_TO_STEP, named) ? ENGINE_STEP_TO_STEP[named as keyof typeof ENGINE_STEP_TO_STEP] : "other";
 }
 
 /** Group ledger events into summary rows by UTC day. Events with no `machine` stamp count as `localMachine`. */

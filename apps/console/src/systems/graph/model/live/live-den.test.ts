@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { LIVE_TUNING } from "./live-tuning.ts";
 import { directTrip } from "./live-badge.ts";
-import { newMotion, restSlot, orbitTarget, tetherStrength, wolfEvent, wolfStep, type WolfCtx } from "./live-den.ts";
+import { newMotion, restSlot, wolfEvent, wolfStep, type WolfCtx } from "./live-den.ts";
 
 /** The wolf state machine from the polish concept (p-den): resting, working, lingering, returning. Timers in ms of wall time. */
-const DEN = { x: 0, y: 0 };
 const ctx = (over: Partial<WolfCtx> = {}): WolfCtx => ({
-  den: DEN,
   rest: { x: 84, y: 0 },
   needsYou: false,
   working: true,
@@ -79,7 +77,7 @@ describe("wolf den state machine", () => {
     assert.equal(m.phase, "lingering", "100 s after the new event is within its 180 s");
   });
 
-  it("a returning wolf ends back on its resting slot at the den and then rests", () => {
+  it("a returning wolf ends back on its resting slot and then rests", () => {
     const m = newMotion(0, 0);
     wolfEvent(m, 0, [{ x: 100, y: 0 }]);
     const t = run(m, 0, 200, ctx());
@@ -90,22 +88,14 @@ describe("wolf den state machine", () => {
     assert.ok(Math.hypot(m.x - 84, m.y) < 1, `settled on its slot (${m.x},${m.y})`);
   });
 
-  it("the den tether strengthens over the linger and is zero otherwise; reduced motion arrives at once", () => {
-    const m = newMotion(0, 0);
-    assert.equal(tetherStrength(m, 0, LIVE_TUNING), 0);
-    wolfEvent(m, 0, [{ x: 100, y: 0 }]);
-    run(m, 0, 40, ctx());
-    const arrived = m.arrivedAt!;
-    assert.equal(tetherStrength(m, arrived, LIVE_TUNING), 0);
-    assert.equal(tetherStrength(m, arrived + 22_500, LIVE_TUNING), 0.5);
-    assert.equal(tetherStrength(m, arrived + 90_000, LIVE_TUNING), 1);
+  it("reduced motion arrives at once", () => {
     const r = newMotion(0, 0);
     wolfEvent(r, 0, [{ x: 100, y: 0 }]);
     wolfStep(r, 100, 0.1, ctx({ reduced: true }));
     assert.equal(r.phase, "lingering");
   });
 
-  it("wolves at rest spread evenly around the den, offline ones a little further out", () => {
+  it("wolves at rest spread evenly around the centre, offline ones a little further out", () => {
     const a = restSlot(0, 3, 0, true, { x: 0, y: 0 }, 1, LIVE_TUNING);
     const b = restSlot(1, 3, 0, true, { x: 0, y: 0 }, 1, LIVE_TUNING);
     const c = restSlot(2, 3, 0, false, { x: 0, y: 0 }, 1, LIVE_TUNING);
@@ -116,33 +106,14 @@ describe("wolf den state machine", () => {
   });
 });
 
-describe("the force model of a wolf round Home", () => {
-  const rest = { x: 84, y: 0 };
-  const W = { homeSpring: 1, threadPull: 1, focusPull: 1, subPull: 1 };
-  it("with no pulls the wolf sits on its rest slot, on the 84 px orbit", () => {
-    assert.deepEqual(orbitTarget(rest, [], [], [], W, false), { x: 84, y: 0 });
-  });
-  it("a thread pull moves it toward the thread but less far than the thread, bounded by the spring", () => {
-    const p = orbitTarget(rest, [{ x: 84, y: 200 }], [], [], W, false);
-    assert.equal(p.x, 84);
-    assert.equal(p.y, 100);
-  });
-  it("more subPull moves it further and a larger homeSpring pulls it back", () => {
-    const sub = [{ x: 84, y: 100 }];
-    assert.equal(orbitTarget(rest, [], [], sub, W, false).y, 50);
-    assert.equal(orbitTarget(rest, [], [], sub, { ...W, subPull: 3 }, false).y, 75);
-    assert.equal(orbitTarget(rest, [], [], sub, { ...W, homeSpring: 3 }, false).y, 25);
-  });
-  it("a focus pull draws it toward the node it reads", () => {
-    assert.equal(orbitTarget(rest, [], [{ x: 84, y: 60 }], [], { ...W, focusPull: 2 }, false).y, 40);
-  });
+describe("the force model of a wolf", () => {
   it("reduced motion gives the target at once, with no travel", () => {
     const m = newMotion(0, 0);
     wolfStep(m, 0, 0.1, ctx({ working: false, reduced: true, rest: { x: 84, y: 100 } }));
     assert.deepEqual([m.x, m.y], [84, 100]);
   });
 
-  it("a trip is one leg from where the wolf is to the spot beside the target, with no intermediate stops, and the way home is straight", () => {
+  it("a trip is one leg from where the wolf is to the spot beside the target, with no intermediate stops, and the way back is straight", () => {
     const m = newMotion(0, 0);
     const via = directTrip({ x: 100, y: 0 }, m, 10, 10, 5, 1);
     assert.deepEqual(via, [{ x: 75, y: 0 }]);

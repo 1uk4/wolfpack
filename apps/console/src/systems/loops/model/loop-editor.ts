@@ -1,5 +1,5 @@
 // The loop editor's pure model: schedule presets <-> cron, validation, the plain-language summary and the settings chips.
-import type { LoopItem } from "./loops-model";
+import type { LoopItem, LoopModel } from "./loops-model";
 import { cronWords } from "./loops-model";
 import { cronOccurrences, validateCron } from "./loops-today";
 
@@ -18,6 +18,7 @@ export interface LoopSettings {
   ifOffline: "skip" | "retry";
   dropAfterMinutes?: number;
   durationMinutes: number;
+  model?: LoopModel | null;
 }
 
 export const DEFAULT_SETTINGS: LoopSettings = { repeat: "0 9 * * 1-5", whenBusy: "wait", ifOffline: "skip", durationMinutes: 15 };
@@ -103,12 +104,15 @@ export interface Validation {
   changed: boolean;
 }
 
+export const sameModel = (a: LoopModel | null | undefined, b: LoopModel | null | undefined): boolean => a?.provider === b?.provider && a?.id === b?.id;
+
 const sameSettings = (a: LoopSettings, b: LoopSettings) =>
   a.repeat.trim() === b.repeat.trim() &&
   a.whenBusy === b.whenBusy &&
   a.ifOffline === b.ifOffline &&
   a.dropAfterMinutes === b.dropAfterMinutes &&
-  a.durationMinutes === b.durationMinutes;
+  a.durationMinutes === b.durationMinutes &&
+  sameModel(a.model, b.model);
 
 export function validateSettings(s: LoopSettings, original?: LoopSettings): Validation {
   const problems: Problems = {};
@@ -151,12 +155,12 @@ export function describeLoop(s: LoopSettings, wolf?: string): string {
   return `Runs ${schedulePhrase(s.repeat)}${wolf ? ` on ${wolf}` : ""}; if ${who} is busy ${busy}, if ${who} is offline ${off}${drop}. Each run stops after ${s.durationMinutes} min.`;
 }
 
-/** The chips of the detail panel, in order. */
-export function loopChips(l: LoopItem): string[] {
+export function loopChips(l: LoopItem, modelName?: string): string[] {
   return [
     cronWords(l.loop.repeat),
     ...(l.assignee ? [l.assignee] : []),
     l.domain,
+    ...(l.loop.model ? [`Model: ${modelName ?? l.loop.model.id}`] : []),
     `${l.durationMinutes} min cap`,
     l.loop.whenBusy === "wait" ? "waits if busy" : "runs in parallel",
     l.loop.ifOffline === "skip" ? "skips if offline" : "retries if offline",
@@ -170,6 +174,7 @@ export const settingsOf = (l: LoopItem): LoopSettings => ({
   ifOffline: l.loop.ifOffline,
   ...(l.loop.dropAfterMinutes !== undefined ? { dropAfterMinutes: l.loop.dropAfterMinutes } : {}),
   durationMinutes: l.durationMinutes,
+  ...(l.loop.model ? { model: l.loop.model } : {}),
 });
 
 /** "Thu 08:00, Fri 08:00, Mon 08:00": the next `count` runs in `tz`; "" when none. */

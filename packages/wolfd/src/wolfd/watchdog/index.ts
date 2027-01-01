@@ -1,5 +1,5 @@
 import os from "node:os";
-import { listTagged, liveCmdIds, setWolfdIdentity, wolfdAlive } from "@wolfpack/engine/tools/proc-tag.js";
+import { listTaggedSweep, liveCmdIds, reapsSettled, setWolfdIdentity, taggedOwners, wolfdAlive } from "@wolfpack/engine/tools/proc-tag.js";
 import { RunawayWatchdog, WATCHDOG_DEFAULTS, realKill, type KillRecord, type WatchdogConfig } from "./runaway-watchdog.js";
 
 export interface WatchdogOptions {
@@ -17,13 +17,14 @@ export interface WatchdogOptions {
 export interface WatchdogHandle {
   turnEnd(thread: string): void;
   state: RunawayWatchdog["state"];
-  stop(): void;
+  /** Ends the timer. → settles once the reaps in flight have signalled; may be called again. */
+  stop(): Promise<unknown>;
 }
 
 /** Starts the per-interval watchdog (unref'd timer). `enabled: false` returns a handle that does nothing. */
 export function startWatchdog(o: WatchdogOptions): WatchdogHandle {
   const ownWolfd = setWolfdIdentity();
-  if (o.enabled === false) return { turnEnd: () => {}, state: () => ({ kills: [], load: undefined, lastTickAt: undefined }), stop: () => {} };
+  if (o.enabled === false) return { turnEnd: () => {}, state: () => ({ kills: [], load: undefined, lastTickAt: undefined }), stop: reapsSettled };
   const cfg: WatchdogConfig = {
     intervalS: o.intervalS ?? WATCHDOG_DEFAULTS.intervalS,
     orphanGraceS: o.orphanGraceS ?? WATCHDOG_DEFAULTS.orphanGraceS,
@@ -32,7 +33,8 @@ export function startWatchdog(o: WatchdogOptions): WatchdogHandle {
   };
   const wd = new RunawayWatchdog(
     {
-      list: listTagged,
+      list: () => listTaggedSweep(),
+      owners: taggedOwners,
       kill: realKill,
       now: Date.now,
       threadAlive: o.threadAlive,
@@ -46,22 +48,21 @@ export function startWatchdog(o: WatchdogOptions): WatchdogHandle {
     cfg,
   );
   const timer = setInterval(() => {
-    try {
-      wd.tick();
-    } catch {
+    wd.tick().catch(() => {
       /* next tick retries */
-    }
+    });
   }, cfg.intervalS * 1000);
   timer.unref();
   return {
     turnEnd: (thread) => {
-      try {
-        wd.turnEnd(thread);
-      } catch {
+      wd.turnEnd(thread).catch(() => {
         /* the watchdog tick retries */
-      }
+      });
     },
     state: () => wd.state(),
-    stop: () => clearInterval(timer),
+    stop: () => {
+      clearInterval(timer);
+      return Promise.all([wd.stop(), reapsSettled()]);
+    },
   };
 }

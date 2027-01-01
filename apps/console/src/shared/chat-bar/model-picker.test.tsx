@@ -1,4 +1,4 @@
-/** Seam: ModelPicker (src/shared/chat-bar/model-picker) and useModelCatalog over a fake SDK client. Catches: a non-Anthropic catalog provider listed with no UI change, the default row and footer being opt-in props, the hook asking the hub with and without a wolf. Misses: layout, and the settings pages around it. */
+/** Seam: ModelPicker (src/shared/chat-bar/model-picker) and useModelCatalog over a fake SDK client. Catches: a non-Anthropic catalog provider listed with no UI change, the default choice and footer being opt-in props, the hook asking the hub with and without a wolf. Misses: layout, and the settings pages around it. */
 import { mountView, unmountView, tick, text } from "../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ function Harness({ withExtras, picks }: { withExtras: boolean; picks: unknown[] 
         picks.push(m);
       }}
       phone={false}
-      {...(withExtras ? { defaultRow: { label: "Wolf default" }, footer: "Sticks to this thread." } : {})}
+      {...(withExtras ? { wolfDefault: { model: null }, footer: "Sticks to this thread." } : {})}
       trigger={({ toggle }) => (
         <button type="button" data-testid="open" onClick={toggle}>
           open
@@ -58,7 +58,7 @@ describe("shared model picker", () => {
     });
     assert.deepEqual(picks, [{ provider: "anthropic", id: "opus" }]);
   });
-  it("shows the default row and footer only when given", async () => {
+  it("offers a default and a footer only when given", async () => {
     const bare = await mountView(<Harness withExtras={false} picks={[]} />, { hash: "#/", api: {} });
     await open(bare.host);
     assert.equal(q(bare.host, "model-default"), null);
@@ -125,7 +125,7 @@ describe("useModelCatalog", () => {
       { hash: "#/", api: {} },
     );
     const btn = host.ownerDocument.querySelector('[aria-label="main model"]') as HTMLElement;
-    assert.equal(seen.el, btn);
+    assert.ok(seen.el === btn);
     assert.equal(btn.getAttribute("aria-expanded"), "false");
     await act(async () => {
       btn.click();

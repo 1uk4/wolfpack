@@ -16,6 +16,7 @@ const SPAWN_TOOLS = [
   "thread_review",
   "thread_message",
   "report_home",
+  "message_wolf",
 ] as const;
 /** What a child always gets: the way to ask its parent a question. */
 const CHILD_ALWAYS_TOOLS = ["ask"];

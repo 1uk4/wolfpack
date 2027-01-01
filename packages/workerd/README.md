@@ -4,7 +4,7 @@ The per-machine daemon. It keeps the machine's link to the hub, proxies `/v1` to
 
 ## Place in the layers
 
-In the daemon group of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`) with `hubd` and `harness`; the three must not import each other (`layers.test.ts` and `no-harness-import.test.ts` check this). It imports `client`, `engine`, `kb-curate`, `kb-read`, `kb-store`, `protocol`, `usage`, `work` and `workspaces`; `hubd` is a dev dependency for integration rigs. Imported by `cli` and the desktop app. Rules: `packages/agents/standards/code-layout.md`.
+In the daemon group of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`) with `hubd` and `wolfd`; the three must not import each other (`pnpm check:imports` checks this). It imports `client`, `engine`, `kb-curate`, `kb-read`, `kb-store`, `protocol`, `usage`, `work` and `workspaces`; `hubd` is a dev dependency for integration rigs. Imported by `cli` and the desktop app. Rules: `packages/agents/standards/code-layout.md`.
 
 ## Entry points
 

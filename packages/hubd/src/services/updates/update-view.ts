@@ -12,6 +12,7 @@ export interface UpdateViewInput {
   manifests: Partial<Record<Channel, ManifestResult>>;
   /** The command kinds a machine advertised in its hello. */
   commands: (hostId: string) => readonly string[];
+  isHubHost?: (hostId: string) => boolean;
 }
 
 /** Old workerds report the bundle's VERSION tag ("console/v0.2.0-main.4"): strip a "<component>/" prefix and a leading v. */
@@ -23,7 +24,7 @@ export function normalizeVersion(v: string | null | undefined): string | null {
   return t ? t : null;
 }
 
-export function buildUpdatesView({ presence, manifests, commands }: UpdateViewInput): UpdatesViewOut {
+export function buildUpdatesView({ presence, manifests, commands, isHubHost = () => true }: UpdateViewInput): UpdatesViewOut {
   const behind = (component: string, channel: Channel, current: string | null): { available: string | null; notesUrl: string | null } => {
     const entry = manifests[channel]?.manifest?.components[component];
     if (!entry) return { available: null, notesUrl: null };
@@ -72,6 +73,7 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
     const consoleEntry = m.entries.find((e) => e.kind === "console");
     for (const [name, v] of Object.entries(entry?.components ?? {})) {
       if (name === "workerd" || (name === "wolfd" && wolfds.length) || (name === "console" && consoleEntry?.version)) continue;
+      if (!isHubHost(m.id) && ["cli", "hubd", "console"].includes(name)) continue;
       found.push({ name, base: name, current: normalizeVersion(v) });
     }
     if (consoleEntry) found.push({ name: "console", base: "console", current: normalizeVersion(consoleEntry.version) });

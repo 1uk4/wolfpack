@@ -327,4 +327,5 @@ export {
   type WorkListResult,
   type WorkRecordResult,
 } from "./read/work-read.js";
+export { forgetWorkRead, recentWorkItem, shareWorkReads } from "./read/work-share.js";
 export { readMemoryNode, readMemoryTree, resetWorkLookupCache } from "./read/memory-tree.js";

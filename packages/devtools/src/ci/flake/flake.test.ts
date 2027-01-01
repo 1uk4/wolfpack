@@ -38,6 +38,8 @@ interface Opts {
   gone?: string;
   now?: string;
   forkPrBodies?: string[];
+  /** Merged PRs; `into` is the branch each went into (wolf/x). */
+  mergedPrs?: { body: string; mergedAt: string; into?: string; fork?: boolean }[];
   /** Run 7 comes from a fork. */
   fork?: boolean;
   /** How many runs GitHub says match, when more than it lists. */
@@ -51,6 +53,14 @@ interface Opts {
   status?: string;
   /** Adds a run 8 whose job log fails, and makes that warning abort the scan. */
   interrupted?: boolean;
+  /** A newer CLI: refuses a log with escape sequences unless given the flag. Otherwise the flag is unknown to it. */
+  newCli?: boolean;
+  /** Every job log read fails with this. */
+  logError?: string;
+  /** Replaces job 11's log. */
+  firstLog?: string;
+  /** Attempt 2's job list fails to load. */
+  listError?: boolean;
 }
 
 /** Run 7 has two attempts: job "vitest" fails then passes, "console-tests" fails twice, "ci" is the aggregate. */
@@ -65,6 +75,7 @@ function world(o: Opts = {}) {
     "3": [],
   };
   const reads: string[] = [];
+  const logCalls: string[] = [];
   const run = { id: 7, head_sha: "abc123", head_branch: "topic", created_at: "2026-03-02T09:00:00Z", html_url: "https://example.test/runs/7" };
   const listed = () => {
     const head_repository = { full_name: o.fork ? "stranger/widget" : "acme/widget" };
@@ -77,6 +88,12 @@ function world(o: Opts = {}) {
       const [a, b] = args;
       if (a === "auth") return "";
       if (a === "repo") return JSON.stringify({ nameWithOwner: "acme/widget" });
+      if (a === "pr" && args.includes("merged")) {
+        // Only those merged into the branch asked for, as the real query does.
+        const into = args[args.indexOf("--base") + 1];
+        const prs = (o.mergedPrs ?? []).filter((pr) => (pr.into ?? "wolf/x") === into);
+        return JSON.stringify(prs.map(({ body, mergedAt, fork }) => ({ body, mergedAt, isCrossRepository: !!fork })));
+      }
       if (a === "pr") {
         const prs = (bodies: string[] = [], isCrossRepository = false) => bodies.map((body) => ({ body, isCrossRepository }));
         return JSON.stringify([...prs(o.prBodies), ...prs(o.forkPrBodies, true)]);
@@ -90,6 +107,7 @@ function world(o: Opts = {}) {
       if (o.interrupted && b?.includes("jobs/81/")) throw new Error("boom");
       const attempt = /attempts\/(\d+)\/jobs/.exec(b ?? "")?.[1];
       if (attempt) {
+        if (o.listError && attempt === "2") throw new Error("HTTP 502");
         const page = Number(/&page=(\d+)/.exec(b ?? "")?.[1] ?? 1);
         const green = Array.from({ length: o.crowd ?? 0 }, (_, i) => job(1000 + i, `green ${i}`, "success", Number(attempt)));
         const all = [...green, ...(jobs[attempt] ?? [])];
@@ -97,11 +115,18 @@ function world(o: Opts = {}) {
       }
       const id = Number(/jobs\/(\d+)\/logs/.exec(b ?? "")?.[1]);
       if (o.expired?.includes(id)) throw new Error(`HTTP ${o.gone ?? "410"}: Gone`);
+      logCalls.push(args.slice(2).join(" "));
+      const flag = args.includes("--allow-escape-sequences");
+      if (o.logError) throw new Error(o.logError);
+      if (!o.newCli && flag) throw new Error("unknown flag: --allow-escape-sequences");
+      if (o.newCli && !flag) throw new Error("api failed: the response contains terminal escape sequences");
       if (o.noParse) return "Lint found 3 problems";
-      return id === 11 ? vitestLog : nodeLog;
+      return id === 11 ? (o.firstLog ?? vitestLog) : nodeLog;
     },
     git(args) {
+      if (args[0] === "remote") return "origin\n";
       if (args[0] === "rev-parse") {
+        if (!o.upstream && args.at(-1) !== "@{upstream}") return "refs/heads/trunk\n";
         if (!o.upstream) throw new Error("no upstream configured");
         return `${o.upstream}\n`;
       }
@@ -128,12 +153,24 @@ function world(o: Opts = {}) {
   const sightings = () => records().filter((r) => r.type === "sighting");
   const scanned = () => records().filter((r) => r.type === "scanned");
   const pass = (name: string, n: number) => void (jobs[n] = [job(n * 10 + 2, name, "success", n)]);
-  return { port, records, sightings, scanned, reads, out, warnings, pass };
+  return { port, records, sightings, scanned, reads, logCalls, out, warnings, pass };
 }
 
 const scan = (w: ReturnType<typeof world>) => {
   runFlake(["scan", "--json"], w.port);
   return JSON.parse(w.out.at(-1)!) as { added: number };
+};
+
+/** A scan that may end non-zero: its exit code, message and the JSON it still printed. */
+const ending = (w: ReturnType<typeof world>) => {
+  let code = 0;
+  let message = "";
+  try {
+    runFlake(["scan", "--json"], w.port);
+  } catch (err) {
+    ({ exitCode: code, message } = err as Error & { exitCode: number });
+  }
+  return { code, message, json: JSON.parse(w.out.at(-1) ?? "null") as { added: number; unread: number } };
 };
 
 describe("flake scan", () => {
@@ -146,6 +183,34 @@ describe("flake scan", () => {
       ["pkg/src/gamma.test.ts", "gamma", "default", "Error: Test timed out in 5000ms.", "confirmed"],
       ["apps/console/src/panel.test.ts", "opens the panel", "console", "AssertionError [ERR_ASSERTION]: 1 == 2", "unconfirmed"],
     ]);
+  });
+
+  it("reads a job log a newer CLI refuses by asking again with its flag", () => {
+    const w = world({ newCli: true });
+    expect(scan(w).added).toBe(4);
+  });
+
+  it("keeps no terminal escape sequence, of any kind, in the flake log or the warnings", () => {
+    const osc = "\u001b]0;title\u0007\u001b]8;;https://example.test/x\u001b\\";
+    const firstLog = [` FAIL  pkg/src/${osc}alpha.test.ts > ${osc}adds\u001b(B`, `Error: \u001bP1$r\u001b\\${osc}broke`].join("\n");
+    const w = world({ firstLog });
+    scan(w);
+    expect(w.sightings()[0]).toMatchObject({ file: "pkg/src/alpha.test.ts", name: "adds", error: "Error: broke" });
+    const failing = world({ logError: `api failed: ${osc}HTTP 502` });
+    expect(ending(failing).message).not.toContain("\u001b");
+    expect(failing.warnings[0]).toBe("job 11 (vitest): no log: api failed: HTTP 502");
+  });
+
+  it("never sends the flag to a CLI that returns the log plainly", () => {
+    const w = world();
+    expect(scan(w).added).toBe(4);
+    expect(w.logCalls).toEqual(["", ""]);
+  });
+
+  it("does not retry another log error with the flag", () => {
+    const w = world({ logError: "HTTP 502: Bad Gateway" });
+    ending(w);
+    expect(w.logCalls).toEqual(["", ""]);
   });
 
   it("adds nothing on a second scan, and skips a corrupt line with a warning", () => {
@@ -206,14 +271,42 @@ describe("flake scan", () => {
   });
 
   it.each([
-    ["a job log failed to load", { expired: [11], gone: "502" }],
-    ["a run under 7 days old answers 404, which may be a token without access", { expired: [11], gone: "404" }],
-    ["the run is not completed", { status: "in_progress" }],
-  ])("does not mark a run scanned when %s", (_why, o) => {
+    ["a job log failed to load", { expired: [11], gone: "502" }, 7],
+    ["a run under 7 days old answers 404, which may be a token without access", { expired: [11], gone: "404" }, 7],
+    ["the run is not completed", { status: "in_progress" }, 0],
+  ])("does not mark a run scanned when %s", (_why, o, code) => {
     const w = world(o);
-    scan(w);
+    expect(ending(w).code).toBe(code);
     expect(w.sightings().length).toBeGreaterThan(0);
     expect(w.scanned()).toEqual([]);
+  });
+
+  it("saves what it read, reports the count and first reason, and reads the run again next time", () => {
+    const o: Opts = { expired: [11], gone: "502" };
+    const w = world(o);
+    const first = ending(w);
+    expect(first).toMatchObject({ code: 7, json: { added: 1, unread: 1 } });
+    expect(first.message).toContain("1 CI log");
+    expect(first.message).toContain("job 11 (vitest): no log: HTTP 502");
+    expect(w.sightings().map((r) => r.name)).toEqual(["opens the panel"]);
+    o.expired = [];
+    expect(ending(w)).toMatchObject({ code: 0, json: { added: 3, unread: 0 } });
+    expect(w.scanned().map((r) => r.runId)).toEqual([7]);
+  });
+
+  it("exits 7, not 'nothing found', when no log could be read", () => {
+    const w = world({ logError: "HTTP 502" });
+    expect(ending(w)).toMatchObject({ code: 7, json: { added: 0, unread: 2 } });
+  });
+
+  it("counts a job list it could not read", () => {
+    const w = world({ listError: true });
+    expect(ending(w)).toMatchObject({ code: 7, json: { unread: 1 } });
+  });
+
+  it("exits 0 when the only unread logs have expired", () => {
+    const w = world({ expired: [11, 12] });
+    expect(ending(w)).toMatchObject({ code: 0, json: { unread: 0 } });
   });
 
   it("keeps the progress of earlier runs when a later run aborts the scan", () => {
@@ -299,6 +392,25 @@ describe("flake next", () => {
 
   it("ignores a flake-id marker in a PR from a fork", () => {
     expect(picked({ log: two, forkPrBodies: ["flake-id: often"] })).toBe("often");
+  });
+
+  const upstream = "refs/remotes/origin/wolf/x";
+  const merged = { body: "Fix.\nflake-id: often\n", mergedAt: "2026-02-03T00:00:00Z" };
+
+  it("leaves out a test whose fix was merged, as a PR into the base, after its last sighting", () => {
+    expect(picked({ log: two, upstream, mergedPrs: [merged] })).toBe("recent");
+  });
+
+  it("brings it back on a sighting after the merge, judged by what happened since", () => {
+    const log = two + logOf(attempt("parked", "2026-02-02T12:00:00Z"), sighting("often", 4, "2026-02-10T00:00:00Z"));
+    expect(next({ log, upstream, mergedPrs: [merged] })).toMatchObject({ sightingsTotal: 1, ciLogData: { name: "often" } });
+  });
+
+  it.each([
+    ["from a fork", { fork: true }],
+    ["into another branch", { into: "other" }],
+  ])("ignores a merged PR %s", (_why, more) => {
+    expect(picked({ log: two, upstream, mergedPrs: [{ ...merged, ...more }] })).toBe("often");
   });
 
   it("brings a fixed test back on a newer sighting, judged by what happened since the fix", () => {

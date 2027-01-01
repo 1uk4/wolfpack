@@ -28,6 +28,8 @@ function setup(
     now?: () => number;
     titles?: Record<string, string>;
     slow?: boolean;
+    decided?: Set<string>;
+    asked?: Set<string>;
   } = {},
 ) {
   let t = 1_000_000;
@@ -45,6 +47,8 @@ function setup(
       };
     },
     pendingRequests: () => state.requests as never,
+    decidedMessages: () => o.decided ?? new Set(),
+    toolAskIds: () => o.asked ?? new Set(),
     now: o.now ?? (() => t),
   });
   return {
@@ -76,6 +80,39 @@ describe("needs-you aggregate", () => {
     expect(out.items[1]).toMatchObject({ kind: "card", headline: "Pick a name", wolf: "luna", threadTitle: "Naming" });
     expect(out.items[2]!.headline).toBe("Which one?");
     expect(out.items[0]).toMatchObject({ kind: "approval", workId: "work-wolfpack-AAA", requestId: "r1" });
+  });
+
+  it("counts a promoted message once, as the request, and keeps the card of one that was not promoted", async () => {
+    const row = (callId: string, messageId: string) => ({
+      callId,
+      threadId: "home",
+      raisedAt: "2026-12-01T10:00:00Z",
+      card: { tool: "message_wolf", fields: [], meta: { row: "message", messageId } },
+    });
+    const { ny } = setup({
+      answers: { alpha: { cards: [row("c1", "msg-1"), row("c2", "msg-2")], threads: [thread("home", "Home")] } },
+      requests: [{ id: "r1", kind: "message", status: "pending", messageId: "msg-1", from: "alpha", to: "beta", requestedAt: "2026-12-01T11:00:00Z" }],
+    });
+    const out = await ny.read(owner, { include: "message" });
+    expect(out.items.map((i) => i.key)).toEqual(["card:alpha:home:c2", "approval:r1"]);
+    expect(out.counts).toMatchObject({ total: 2, card: 1, approval: 1 });
+    // A caller who cannot see the request keeps the card.
+    expect((await ny.read({ all: false, wolf: () => true }, {})).items.map((i) => i.key)).toEqual(["card:alpha:home:c1", "card:alpha:home:c2"]);
+  });
+
+  it("drops the card of a message decided since the wolf last answered", async () => {
+    const decided = new Set<string>();
+    const row = {
+      callId: "c1",
+      threadId: "home",
+      raisedAt: "2026-12-01T10:00:00Z",
+      card: { tool: "message_wolf", fields: [], meta: { row: "message", messageId: "msg-1" } },
+    };
+    const { ny, reads } = setup({ decided, answers: { alpha: { cards: [row], threads: [thread("home", "Home")] } } });
+    expect((await ny.read(owner, {})).counts.card).toBe(1);
+    decided.add("msg-1");
+    expect((await ny.read(owner, {})).items).toEqual([]);
+    expect(reads.n).toBe(1);
   });
 
   it("walks a sub-agent's card up to its host thread and survives a parent cycle", async () => {
@@ -174,12 +211,27 @@ describe("needs-you aggregate", () => {
         pendingRequests: () => [],
         titleOf: () => new Map([["work-docs-L1", "digest"]]),
         loopAttention: () => [{ workId: "work-docs-L1", runId: "r1", raisedAt: "2026-12-01T09:00:00Z", text: "approve it" }],
+        loopRun: (w, r) => (w === "work-docs-L1" && r === "r1" ? { wolf: "wolf-a", threadId: "t9" } : undefined),
       });
     const seen = await mk().read({ all: false, domain: (d) => d === "docs" }, {});
     expect(seen.items.map((i) => i.key)).toEqual(["loop:work-docs-L1"]);
+    expect(seen.items[0]).toMatchObject({ wolf: "wolf-a", threadId: "t9" });
     const hidden = await mk().read({ all: false, domain: (d) => d === "other" }, {});
     expect(hidden.items).toEqual([]);
     expect(hidden.counts.loop).toBe(0);
+  });
+
+  it("leaves wolf and threadId off a loop entry whose run is gone", async () => {
+    const ny = createNeedsYou({
+      readWolves: async () => ({ answers: new Map(), unavailable: [], wolves: [] }),
+      pendingRequests: () => [],
+      loopAttention: () => [{ workId: "work-docs-L1", runId: "old", raisedAt: "2026-12-01T09:00:00Z", text: "approve it" }],
+      loopRun: () => undefined,
+    });
+    const got = await ny.read({ all: true }, {});
+    expect(got.items).toHaveLength(1);
+    expect(got.items[0]).not.toHaveProperty("threadId");
+    expect(got.items[0]).not.toHaveProperty("wolf");
   });
 
   it("pages over the sorted order with a cursor while counts cover everything", async () => {
@@ -192,5 +244,21 @@ describe("needs-you aggregate", () => {
     const p3 = await ny.read(owner, { limit: 2, cursor: p2.next! });
     expect(p3.items.map((i) => i.callId)).toEqual(["c5"]);
     expect(p3.next).toBeNull();
+  });
+});
+
+describe("needs-you tool calls", () => {
+  it("drops a wolf's card for a call the hub lists, and keeps another wolf's card that names the same id", async () => {
+    const asking = (callId: string) => ({
+      callId,
+      threadId: "t1",
+      raisedAt: "2026-01-01T00:00:00.000Z",
+      card: { tool: "ask", fields: [], meta: { row: "tool-ask", askId: "ask-1" } },
+    });
+    const { ny } = setup({
+      answers: { a: { cards: [asking("c1")], threads: [] }, b: { cards: [asking("c2")], threads: [] } },
+      asked: new Set(["a:ask-1"]),
+    });
+    expect((await ny.read({ all: true }, { include: "tool_call" })).items.map((i) => i.wolf)).toEqual(["b"]);
   });
 });

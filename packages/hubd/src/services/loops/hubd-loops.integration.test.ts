@@ -52,7 +52,14 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
     const p = parseLinkFrame(d.toString());
     if (p.ok && p.frame.t === "cmd") {
       cmds.push(p.frame);
-      ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { status: "started", threadId: `t-loop-${cmds.length}` } }));
+      ws.send(
+        JSON.stringify({
+          t: "cmd.result",
+          id: p.frame.id,
+          ok: true,
+          data: { status: "started", threadId: `t-loop-${cmds.length}`, model: { provider: "acme", id: "small-1" } },
+        }),
+      );
     }
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
@@ -101,7 +108,7 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
   const now = await act(cast.operator, "run");
   expect(now.status).toBe(200);
   const run2 = (await now.json()) as { runId: string; status: string; threadId: string };
-  expect(run2).toMatchObject({ status: "running", threadId: "t-loop-2" });
+  expect(run2).toMatchObject({ status: "running", threadId: "t-loop-2", model: { provider: "acme", id: "small-1" } });
   expect((await act(cast.operator, "run")).status).toBe(409);
   const needs = async () =>
     (
@@ -112,10 +119,18 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
       await fetch(`${hub.url}/v1/work/${id}/loop/runs/${run2.runId}/result`, {
         method: "POST",
         headers: { ...json, ...cast.wolves.alpha! },
-        body: JSON.stringify({ status: "ok", summary: "needs a look", needsYou: "approve the digest PR" }),
+        body: JSON.stringify({
+          status: "ok",
+          summary: "needs a look",
+          needsYou: "approve the digest PR",
+          model: { provider: "acme", id: "large-1" },
+          fallbackFrom: { provider: "acme", id: "gone-1" },
+        }),
       })
     ).status,
   ).toBe(200);
+  const history = (await (await fetch(`${hub.url}/v1/work/${id}/loop/runs`, { headers: cast.operator })).json()) as { items: unknown[] };
+  expect(history.items[0]).toMatchObject({ runId: run2.runId, model: { provider: "acme", id: "large-1" }, fallbackFrom: { provider: "acme", id: "gone-1" } });
   expect(await needs()).toMatchObject([{ key: `loop:${id}`, headline: "digest: approve the digest PR" }]);
   const record = await (await fetch(`${hub.url}/v1/work/${id}/record`, { headers: cast.operator })).text();
   expect(record).toContain("ok · ");

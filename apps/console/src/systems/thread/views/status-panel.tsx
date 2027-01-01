@@ -45,6 +45,7 @@ export interface StatusPanelProps {
   /** Compacts the thread and refreshes its context; absent on a read-only source (no button). */
   onCompact?: (() => Promise<unknown>) | undefined;
   turnRunning?: boolean | undefined;
+  compactionSize?: ReactNode;
 }
 
 function pinLabel(p: StoredPin, objects: readonly Pin[]): string {
@@ -66,6 +67,7 @@ export function StatusPanel({
   gitRow,
   onCompact,
   turnRunning = false,
+  compactionSize,
 }: StatusPanelProps): ReactNode {
   // The bound-task pin (agent pin tool objectId "task") stays in the store but is not counted as a pin: the task chip in the strip carries it.
   const pins = useThreadPins(threadId).filter((p) => p.kind !== "task");
@@ -193,9 +195,17 @@ export function StatusPanel({
                     aria-valuemin={0}
                     aria-valuemax={100}
                     {...(view.percent !== null ? { role: "meter", "aria-valuenow": view.percent } : {})}
-                    className="h-1.5 w-full overflow-hidden rounded bg-muted"
+                    className="relative h-1.5 w-full overflow-hidden rounded bg-muted"
                   >
                     <div className={cn("h-full", view.warn ? "bg-status-attention" : "bg-primary")} style={{ width: `${Math.min(view.percent ?? 0, 100)}%` }} />
+                    {context.window && context.startAt !== undefined && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="compaction-mark"
+                        className="absolute inset-y-0 w-0.5 bg-foreground/60"
+                        style={{ left: `${Math.min((context.startAt / context.window) * 100, 100)}%` }}
+                      />
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>
@@ -210,6 +220,7 @@ export function StatusPanel({
                         Compact
                       </button>
                     )}
+                    {compactionSize}
                   </div>
                   {failure && (
                     <p role="alert" className="text-xs text-destructive">

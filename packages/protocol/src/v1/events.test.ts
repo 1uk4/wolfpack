@@ -50,6 +50,7 @@ const DATA: Record<string, unknown> = {
   "activity.recorded": { recordId: "r1", verb: "curate-done", workspace: "acme" },
   "graph.changed": { kinds: ["machine", "workspace"], revision: 4 },
   "needs-you.changed": {},
+  "message.changed": { messageId: "msg-1", status: "pending" },
   "stream.resync": {},
 };
 const ev = (type: string) => ({ id: "1", type, at: "2026-12-01T10:00:00Z", actor: { kind: "owner", id: "o" }, data: DATA[type] });
@@ -137,6 +138,18 @@ describe("usage event payloads", () => {
       expect(eventVisibleToScope({ kind: "machine" }, { type })).toBe(false);
       expect(eventVisibleToScope({ kind: "wolf", workspaces: ["w"] }, { type, workspace: "w" })).toBe(false);
     }
+  });
+});
+
+describe("wolf message events", () => {
+  it("carry the id and status only and reach owner and device scopes only", () => {
+    const ok = (data: unknown) => V1EventSchema.safeParse({ ...ev("message.changed"), data }).success;
+    expect(ok({ messageId: "msg-1", status: "declined" })).toBe(true);
+    expect(ok({ messageId: "msg-1", status: "sent", text: "secret" })).toBe(false);
+    expect(eventVisibleToScope({ kind: "owner" }, { type: "message.changed" })).toBe(true);
+    expect(eventVisibleToScope({ kind: "device" }, { type: "message.changed" })).toBe(true);
+    expect(eventVisibleToScope({ kind: "wolf" }, { type: "message.changed" })).toBe(false);
+    expect(eventVisibleToScope({ kind: "machine" }, { type: "message.changed" })).toBe(false);
   });
 });
 

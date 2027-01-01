@@ -1,4 +1,4 @@
-/** The real /v1/graph pack payload (3 wolves, hub, 2 machines, 4 workspaces) reaches the overlay, which then draws Home and every wolf. */
+/** The real /v1/graph pack payload (3 wolves, hub, 2 machines, 4 workspaces) reaches the overlay, which then draws every wolf. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createEventHub } from "./hub.ts";
@@ -49,7 +49,7 @@ function recordingCtx() {
 
 (globalThis as { Path2D?: unknown }).Path2D ??= class {};
 
-test("the real pack graph gives the overlay Home and three wolves with finite positions, and the draw paints them", () => {
+test("the real pack graph gives the overlay three wolves with finite positions, and the draw paints them", () => {
   let overlay: LiveOverlay | null = null;
   const renderer: AttachHost = {
     setOverlay: (o) => {
@@ -87,12 +87,8 @@ test("the real pack graph gives the overlay Home and three wolves with finite po
     }
     const { ctx, calls } = recordingCtx();
     o.draw(ctx, host, 0.5, 2000);
-    const arcsAtHome = calls.filter((c) => (c.fn === "arc" || c.fn === "ellipse") && c.args[0] === 500 && c.args[1] === 400);
-    assert.ok(arcsAtHome.length > 0, "Home disc drawn at the centre");
-    assert.ok(
-      calls.some((c) => c.fn === "stroke" && c.args[0] !== undefined),
-      "Home icon path stroked",
-    );
+    const atCentre = calls.filter((c) => (c.fn === "arc" || c.fn === "ellipse") && c.args[0] === 500 && c.args[1] === 400);
+    assert.equal(atCentre.length, 0, "nothing drawn at the layout centre");
     assert.ok(calls.filter((c) => c.fn === "fill" || c.fn === "drawImage").length >= 3, "wolf bodies painted");
   } finally {
     att.stop();

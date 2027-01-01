@@ -18,6 +18,16 @@ import type { LiveState } from "../../services/registry/live-state.js";
 import type { Registry } from "../../services/registry/registry.js";
 
 const epochs = new Map<string, string>();
+function withMemoryOn(fields: Record<string, unknown>, domain: string | undefined): Record<string, unknown> {
+  const roles = isObject(fields.roles) ? Object.keys(fields.roles) : [];
+  const runtime = fields.runtime ?? {};
+  if (!roles.length || !isObject(runtime)) return fields;
+  const memory = runtime.memory ?? {};
+  if (!isObject(memory)) return fields;
+  const untagged = domain && roles.length > 1 ? { defaultDomain: domain } : {};
+  return { ...fields, runtime: { ...runtime, memory: { live: true, ...untagged, ...memory } } };
+}
+
 /** An import replaces the pack: drop the cached epoch and any file so the next read mints a fresh one (old ETags never match the imported pack). */
 export function forgetPackEpoch(dataDir: string): void {
   const file = join(dirname(packFile(dataDir)), "epoch");
@@ -262,7 +272,8 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
               throw new HubError("invalid_request", `domain ${String(domain)} is not a workspace of this pack`, { field: "domain" });
             fields.roles = { ...(isObject(fields.roles) ? fields.roles : {}), [domain as string]: "contributor" };
           }
-          return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: fields } }, "pack"), out: undefined };
+          const wolf = withMemoryOn(fields, domain as string | undefined);
+          return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: wolf } }, "pack"), out: undefined };
         },
         { check: checkCreate(ifMatch), bootstrap: true },
       );

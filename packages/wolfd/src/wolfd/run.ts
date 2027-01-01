@@ -11,7 +11,7 @@
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
  * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
- * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); the next turn then runs with the new text.
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); see workspace/hub-refresh.ts for which turn gets the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
@@ -47,13 +47,13 @@ import {
 import { resolveToolNames, ReadOnlyTools, readOnlyToolsExcluding } from "@wolfpack/engine/tools";
 import type { SubagentState, ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
-import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
+import { ensureFolderWorkspace, hubWorkspaceId, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
-import { composeProjectContext, effectiveSkills } from "./context/context.js";
+import { composeProjectContext, listedSkills } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
@@ -72,9 +72,17 @@ import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { PackSkills } from "./workspace/pack-skills.js";
+import { startHubRefresh } from "./workspace/hub-refresh.js";
 import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
+import { connectionsHub, seal, toolAsksHub } from "./adapters/connections.js";
+import { createAskFirst } from "./connections/ask-first.js";
+import { createAskHost } from "./connections/ask-host.js";
+import { createConnections, type ConnectionsOptions } from "./connections/connections.js";
+import type { Network } from "@wolfpack/gateway";
+import { systemServices } from "./connections/system.js";
+import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
@@ -118,6 +126,7 @@ export interface StartWolfOptions {
    * read them at construction see the sandbox, not the live roots.
    */
   extraExtensions?: readonly Extension[] | ((rt: ExtensionRuntime) => readonly Extension[]);
+  services?: { connect?: ConnectionsOptions["connect"]; askPollMs?: number };
   /** @internal injected: how the sandbox's local Work server is started (default: hubd work-server child). */
   startWorkServer?: StartWorkServer;
   /** @internal test seam: replaces the librarian sweep's tick (see SweepWorkerConfig.sweepTick). */
@@ -134,6 +143,7 @@ export interface StartWolfOptions {
   usagePriceOverride?: PriceTable;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
+  serviceNetwork?: Network;
 }
 
 export interface ExtensionRuntime {
@@ -158,7 +168,12 @@ export interface RunningWolf {
   /** Set when WOLFPACK_HUB_KB=1: the hub KB mirror sync + contribution feeder. */
   hubKb?: RunningHubKb;
   close(): Promise<void>;
+  renewing?(): boolean;
+  renewalsSaved?(): Promise<void>;
 }
+
+/** Longest a close waits, counted from its start, for leftover reaps still listing; the forced exit in bin/wolfd.ts comes at 10 s. */
+const REAP_WAIT_MS = 4_000;
 
 /** Set by the supervisor that starts wolfd again after an exit (workerd's supervisor sets it; systemd's INVOCATION_ID also counts). */
 export function isSupervised(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -366,9 +381,59 @@ async function startConfigured(
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
   // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
-  // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
-  const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
-  log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
+  // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
+  const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
+  const connections = serviceHub
+    ? createConnections({
+        den: config.den,
+        wolf: config.identity.name,
+        hub: serviceHub,
+        seal,
+        log,
+        ...systemServices(opts.serviceNetwork),
+        ...(opts.services?.connect ? { connect: opts.services.connect } : {}),
+      })
+    : undefined;
+  let opened: { engine: WolfEngine; home?: string; threads?: WolfServer["threads"] } | undefined;
+  const asks =
+    hubTarget && connections
+      ? createAskHost({
+          den: config.den,
+          wolf: config.identity.name,
+          hub: toolAsksHub(hubTarget, config.identity.name),
+          connections,
+          threads: () => opened?.threads,
+          log,
+          pollMs: opts.services?.askPollMs,
+        })
+      : undefined;
+  if (serviceHub && connections && asks)
+    extensions.push(
+      adaptToDurable(
+        createServiceToolsExtension({
+          wolf: config.identity.name,
+          services: connections,
+          askFirst: createAskFirst({ den: config.den, asks, connections, log }),
+          hub: serviceHub,
+          homeConversationId: () => opened?.home,
+          compactions: async (id) => {
+            const stats = await (await opened?.engine.conversations.get(String(id)))?.contextStats();
+            return stats && !stats.compacting ? stats.compactions.count : undefined;
+          },
+          log,
+        }),
+        { wolfDen: config.den, wolfName: config.identity.name },
+      ),
+    );
+  // The hub's workspace id: workspace.yaml `name` (what `workspace push` registers), else the folder id or directory name; a provisioned wolf's wolf.yaml `workspaces:`.
+  const { id: wsId, from: wsIdFrom } = hubWorkspaceId({
+    settings: wsSettings,
+    workspaceDir: config.capability.workspace,
+    wolfHome: dirname(config.file),
+    workspaces: config.identity.domains,
+    defaultDomain: config.memory.defaultDomain,
+  });
+  log(`workspace id ${wsId} (${wsIdFrom})`);
   const wi = hubTarget
     ? new WorkspaceInstructions({
         client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never,
@@ -383,17 +448,7 @@ async function startConfigured(
         log,
       })
     : undefined;
-  const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
-  await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
-  /** Last refresh time: a thread turn refreshes when the hub event marked the workspace dirty or this is older than a minute (a cheap revision check that also covers a missed event). */
-  let lastRefresh = Date.now();
-  const refreshNow = async (ms: number) => {
-    await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), ms);
-    lastRefresh = Date.now();
-  };
-  const refreshIfDue = async (ms: number) => {
-    if (wi?.isDirty(wsId) || packSkills?.isDirty() || (hubTarget && Date.now() - lastRefresh > 60_000)) await refreshNow(ms);
-  };
+  const hubRefresh = await startHubRefresh({ wi, packSkills, wsId, hasHub: !!hubTarget, log });
   /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
   const rootCache = new Map<string, string>();
   const rootFor = (at: string): string => {
@@ -438,7 +493,7 @@ async function startConfigured(
   /** Every input of the prompt that can change while wolfd runs. Read it before composing, never after. */
   const promptKey = () => {
     const snap = wi?.snapshot(wsId);
-    const skills = effectiveSkills(config.den).map((s) => [s.name, s.description, s.path]);
+    const skills = listedSkills(config.den).map((s) => [s.name, s.description, s.path]);
     return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
   };
   const bootKey = promptKey();
@@ -461,6 +516,7 @@ async function startConfigured(
     onReport: (e) => log(`engine report: ${e instanceof Error ? e.message : String(e)}`),
   });
   if (engine.backup) log(`backed up session store to ${engine.backup.dir}`);
+  opened = { engine };
 
   try {
     const desired: ConfigureOptions = {
@@ -502,6 +558,8 @@ async function startConfigured(
     const homeTier = homeSettings.tier;
     const homeStored = loadThreadModel(config.den, "", true);
     const conversation = await engine.conversations.root(desired);
+    opened.home = conversation.id;
+    const forLoop = (o: ConfigureOptions): ConfigureOptions => ({ ...o, tools: o.tools?.filter((t) => !SERVICE_TOOL_NAMES.includes(t)) });
     // Best-effort cleanup: it must never fail startup or a thread open.
     const dropProviderSession = (conv: EngineConversation) => async () => {
       try {
@@ -526,7 +584,7 @@ async function startConfigured(
     // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
     const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const usageLedgerDir = opts.usageLedgerDir ?? join(config.den, "usage-ledger");
-    const threadCosts = new ThreadCosts(usageLedgerDir);
+    const threadCosts = new ThreadCosts(usageLedgerDir, opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {});
     const ingester = usage().createIngester({
       onIngested: () => threadCosts.refresh(),
       den: config.den,
@@ -547,9 +605,9 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
-      create: async () => {
+      create: async (kind) => {
         const key = prompts.sync();
-        const conv = await engine.conversations.create({ ...desired });
+        const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });
         prompts.mark(conv, key);
         return conv;
       },
@@ -568,7 +626,8 @@ async function startConfigured(
         const key = prompts.sync(); // read with no await between it and the composing of `want`
         const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
         if (conv) {
-          await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
+          const tiered = withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model);
+          await reconcile(conv, saved?.kind === "loop" ? forLoop(tiered) : tiered, dropProviderSession(conv));
           prompts.mark(conv, key);
         }
         return conv;
@@ -580,6 +639,11 @@ async function startConfigured(
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
       threadCosts,
+      usageLedger: {
+        dir: usageLedgerDir,
+        refresh: () => ingester.refresh(),
+        ...(opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {}),
+      },
       ...(classifierModel ? { classifierModel } : {}),
       ...(loopDraft ? { loopDraft } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
@@ -597,6 +661,7 @@ async function startConfigured(
       configFile: config.file,
       env,
       modelTable: table,
+      applyCompactionStartAt: (startAt) => engine.setCompactionStartAt(startAt),
       ...(opts.restart ? { restart: opts.restart } : {}),
       ...(env.WOLFPACK_STALL_TIMEOUT_MS !== undefined && Number.isFinite(stallEnv) && stallEnv >= 0 ? { stallTimeoutMs: stallEnv } : {}),
       workspace: cwd, // header git tree: the home thread's git workspace
@@ -621,7 +686,7 @@ async function startConfigured(
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
-              beforeSpawn: () => refreshIfDue(1500),
+              beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),
         workspacesRoot: wsSettings.root,
@@ -663,17 +728,12 @@ async function startConfigured(
       },
       work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
-      ...(wi
-        ? {
-            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => {
-              if (ev.workspace === wsId) wi.onChanged(ev);
-            },
-          }
-        : {}),
-      ...(packSkills ? { onPackSkillsChanged: () => packSkills.onChanged() } : {}),
+      ...(wi ? { onInstructionsChanged: hubRefresh.onInstructionsChanged, onHubResync: hubRefresh.onResync } : {}),
+      ...(packSkills ? { onPackSkillsChanged: hubRefresh.onPackSkillsChanged } : {}),
+      onHubAlive: hubRefresh.onAlive,
       // Also without a hub: the wolf's own skills change while it runs.
       beforeSubmit: async (threadId: string) => {
-        await refreshIfDue(2000);
+        await hubRefresh.forTurn();
         const thread = server.threads.get(threadId);
         // A running turn keeps its prompt; the next idle one picks the change up.
         if (thread && !thread.isRunning) await prompts.apply(thread.conv);
@@ -692,10 +752,36 @@ async function startConfigured(
       },
     });
     await server.attach();
+    opened.threads = server.threads;
     engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
+    connections?.start();
+    asks?.start();
+    const shutdown = async () => {
+      const saved = connections?.stopRenewals();
+      const reapBy = Date.now() + REAP_WAIT_MS;
+      try {
+        if (sweepTimer) clearInterval(sweepTimer);
+        watchdog?.stop();
+        ingester.stop();
+        wi?.close();
+        packSkills?.close();
+        await (asks ?? connections)?.stop();
+        await server.close();
+        await engine.close();
+        wolfModels.dispose();
+        await sandbox?.close();
+        restoreEnv();
+        // asked again: turns that ended during the close have queued reaps too
+        const late = new Promise((r) => setTimeout(r, Math.max(0, reapBy - Date.now())).unref());
+        await Promise.race([watchdog?.stop(), late]);
+      } finally {
+        await saved;
+      }
+    };
+    let closing: Promise<void> | undefined;
     return {
       url,
       config,
@@ -704,16 +790,10 @@ async function startConfigured(
       conversation,
       ...(kbRoots ? { kbRoots } : {}),
       ...(sandbox ? { sandbox } : {}),
-      close: async () => {
-        if (sweepTimer) clearInterval(sweepTimer);
-        watchdog?.stop();
-        ingester.stop();
-        await server.close();
-        await engine.close();
-        wolfModels.dispose();
-        await sandbox?.close();
-        restoreEnv();
-      },
+      // Memoized: a second stop signal must not cut a running close short.
+      close: () => (closing ??= shutdown()),
+      renewing: () => connections?.renewing() ?? false,
+      renewalsSaved: async () => connections?.stopRenewals(),
     };
   } catch (e) {
     await engine.close().catch(() => {});

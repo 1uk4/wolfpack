@@ -20,7 +20,7 @@ export function threadsRoutes(): RouteDef[] {
         // The sidebar draws parents and running subagents only; settled subagents (done/failed/stopped) are most of a long-lived
         // wolf's threads, so they come only with `?all=1`, and without the per-thread workspace lookup.
         const all = url.searchParams.get("all") === "1";
-        const summaries = svc.threads.all().map((t) => t.threadSummary());
+        const summaries = svc.threads.summaries();
         const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
         const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
         const listed = all ? visible : visible.filter((s) => !settledChild(s));

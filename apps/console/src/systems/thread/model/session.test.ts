@@ -158,6 +158,25 @@ describe("ThreadSession echoes", () => {
   });
 });
 
+describe("ThreadSession sent message identity", () => {
+  it("keeps a sent message the same object while the reply streams, and replaces it with the server's copy", async () => {
+    const f = fake();
+    const s = session(f);
+    s.applyDetail(detail([]));
+    f.submit = async () => ({ messageId: "entry-7", disposition: "started" });
+    await s.send({ text: "look", attachments: [{ id: "att1", name: "a.png", mime: "image/png", size: 1 } as never] });
+    const sent = s.getSnapshot().messages[0];
+    s.applyEvent(ev(1000, { type: "turn-start", turnId: "t" }));
+    s.applyEvent(ev(1001, { type: "text-delta", turnId: "t", text: "a" }));
+    s.applyEvent(ev(1002, { type: "text-delta", turnId: "t", text: "b" }));
+    assert.equal(s.getSnapshot().messages.length, 2);
+    assert.equal(s.getSnapshot().messages[0], sent);
+    s.applyDetail(detail([msg("entry-7", "user", "look at this")]));
+    assert.equal(s.getSnapshot().messages[0]!.id, "entry-7");
+    assert.notEqual(s.getSnapshot().messages[0], sent);
+  });
+});
+
 describe("ThreadSession mid-turn echoes (production ack shape)", () => {
   const busyThread = (s: ThreadSession) => s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
   const snap = (s: ThreadSession, rows: ReturnType<typeof msg>[]) => s.applyEvent(ev(6, { type: "snapshot", upToId: 6, thread: detail(rows, { busy: true }) }));
@@ -725,10 +744,82 @@ describe("ThreadSession cards", () => {
       calls.push(ids);
     };
     const s = session(f);
-    s.applyDetail(withCards(pending("g1", { card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", options: [] }] } }), pending("c2")));
+    s.applyDetail(
+      withCards(
+        pending("g1", {
+          card: { tool: "task_graduate", meta: { wolf: "howler" }, fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }] }] },
+        }),
+        pending("c2"),
+      ),
+    );
     await s.answerCard("g1", { picked: { value: ["work-x-a"] } });
     await s.answerCard("c2", { q: { value: "x" } });
     assert.deepEqual(calls, [["work-x-a"]]);
+  });
+
+  describe("graduation approval polls", () => {
+    const grad = pending("g1", {
+      card: {
+        tool: "task_graduate",
+        meta: { wolf: "howler" },
+        fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }, { value: "work-x-b" }] }],
+      },
+    });
+    const picks = (...value: string[]) => ({ picked: { value } });
+    function polls() {
+      const f = fake();
+      const started: { ids: string[]; signal: AbortSignal; finish: () => void }[] = [];
+      (f.api as unknown as { approveGraduations: (ids: string[], wolf: string, raisedAt: string, signal: AbortSignal) => Promise<void> }).approveGraduations = (
+        ids,
+        _wolf,
+        _raisedAt,
+        signal,
+      ) => new Promise<void>((finish) => started.push({ ids, signal, finish }));
+      f.answer = async () => ({ disposition: "queued" });
+      const s = session(f);
+      s.applyDetail(withCards(grad, pending("c2")));
+      return { s, started };
+    }
+
+    it("does not start again for the same picks while the poll runs, and does once it has ended", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      await s.answerCard("g1", picks("work-x-a"));
+      assert.equal(started.length, 1);
+      started[0]!.finish();
+      await Promise.resolve();
+      await s.answerCard("g1", picks("work-x-a"));
+      assert.equal(started.length, 2);
+    });
+
+    it("a changed answer replaces the poll and a skip cancels it", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      await s.answerCard("g1", picks("work-x-b"));
+      assert.deepEqual(
+        started.map((p) => [p.ids, p.signal.aborted]),
+        [
+          [["work-x-a"], true],
+          [["work-x-b"], false],
+        ],
+      );
+      await s.skipCard("g1");
+      assert.equal(started[1]!.signal.aborted, true);
+      assert.equal(started.length, 2);
+    });
+
+    it("a held answer the wolf supersedes cancels its poll", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      s.applyEvent(ev(7, { type: "card-settled", callId: "g1", outcome: "dismissed", closed: "superseded" }));
+      assert.equal(started[0]!.signal.aborted, true);
+    });
+
+    it("never sends an id the card did not offer", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a", "work-x-z"));
+      assert.deepEqual(started[0]!.ids, ["work-x-a"]);
+    });
   });
 
   it("a started answer takes the card out of the stack", async () => {
@@ -1096,5 +1187,98 @@ describe("ThreadSession steer setting", () => {
     s.setSteer(false);
     await s.send({ text: "x" });
     assert.deepEqual(calls, ["reject", "followUp"]);
+  });
+});
+
+describe("ThreadSession hand-off answers", () => {
+  const hand = (meta?: Record<string, unknown>) => pending("h1", { card: { tool: "thread_open", fields: [], ...(meta ? { meta } : {}) } });
+  const open = (meta?: Record<string, unknown>) => {
+    const f = fake();
+    let listed = [hand(meta)];
+    f.getResult = () => detail([], { pendingCards: listed });
+    const s = session(f);
+    s.applyDetail(detail([], { pendingCards: listed }));
+    return { f, s, list: (...cards: never[]) => void (listed = cards) };
+  };
+
+  it("rejects a failed answer after reading the thread again, so the card is there exactly when the wolf still lists it", async () => {
+    for (const [status, listed] of [
+      [404, true],
+      [404, false],
+      [409, false],
+      [500, true],
+    ] as const) {
+      const { f, s, list } = open();
+      f.answer = async () => Promise.reject(Object.assign(new Error("boom"), { status }));
+      if (!listed) list();
+      await assert.rejects(s.answerHandoff("h1", true), /boom/);
+      assert.deepEqual(callIds(s), listed ? ["h1"] : []);
+      assert.equal(s.getSnapshot().error, null);
+    }
+  });
+
+  it("keeps an accepted row card and shows what the wolf now says about it", async () => {
+    const { f, s, list } = open({ row: "handoff" });
+    list(hand({ row: "handoff", state: "opening" }));
+    // wolfd answers every hand-off row with "queued" (cards/handoff-rows.ts): not the held-behind-other-cards "queued".
+    f.answer = async () => ({ disposition: "queued" });
+    await s.answerHandoff("h1", true);
+    assert.equal(cardOf(s, "h1").heldAnswer, undefined);
+    assert.equal(s.getSnapshot().note, null);
+    assert.deepEqual(f.answers, [{ callId: "h1", answers: { confirm: { value: true } } }]);
+    assert.equal(cardOf(s, "h1").card.meta?.["state"], "opening");
+  });
+
+  it("says nothing about holding when the row is gone before the wolf's answer arrives", async () => {
+    const { f, s, list } = open({ row: "handoff" });
+    f.answer = async () => {
+      list();
+      s.applyDetail(detail([]));
+      return { disposition: "queued" };
+    };
+    await s.answerHandoff("h1", false);
+    assert.equal(s.getSnapshot().note, null);
+  });
+
+  it("drops an accepted paged card, and keeps a held one with its answer", async () => {
+    const a = open();
+    await a.s.answerHandoff("h1", true);
+    assert.deepEqual(callIds(a.s), []);
+    const b = open();
+    b.f.answer = async () => ({ disposition: "queued" });
+    await b.s.answerHandoff("h1", true);
+    assert.deepEqual(cardOf(b.s, "h1").heldAnswer, { confirm: { value: true } });
+  });
+
+  it("gives a second press in flight the first one's outcome and refuses the other answer, sending one request", async () => {
+    const { f, s } = open();
+    let fail!: () => void;
+    f.answer = () => new Promise((_, rej) => (fail = () => rej(new Error("boom"))));
+    const first = assert.rejects(s.answerHandoff("h1", true), /boom/);
+    const second = assert.rejects(s.answerHandoff("h1", true), /boom/);
+    await assert.rejects(s.answerHandoff("h1", false), /on its way/);
+    await flush();
+    fail();
+    await Promise.all([first, second]);
+    assert.equal(f.answers.length, 1);
+  });
+});
+
+describe("ThreadSession settled asks", () => {
+  it("keeps the same settled asks while a reply streams, and reads them again when the record changes", () => {
+    const s = session(fake());
+    const asked = (closed?: string) => ({
+      ...msg("a1", "assistant", "asked"),
+      tools: [{ callId: "q1", name: "ask_user", args: {}, card: { tool: "ask_user", title: "Q", fields: [] }, ...(closed ? { closed } : {}) }],
+    });
+    s.applyDetail(detail([asked("skipped")]));
+    const before = s.getSnapshot().settled;
+    assert.deepEqual(Object.keys(before), ["q1"]);
+    s.applyEvent(ev(1000, { type: "turn-start", turnId: "t" }));
+    s.applyEvent(ev(1001, { type: "text-delta", turnId: "t", text: "hi" }));
+    assert.equal(s.getSnapshot().messages.length, 2);
+    assert.equal(s.getSnapshot().settled, before);
+    s.applyDetail(detail([asked()]));
+    assert.deepEqual(Object.keys(s.getSnapshot().settled), []);
   });
 });

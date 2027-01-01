@@ -170,6 +170,53 @@ describe("tools", () => {
     const out = map(start(), tstart("c"), tupd("c", { set: "abcdef" }), tupd("c", { trimStart: 3, append: "XY" }));
     expect(out.filter((e) => e.type === "tool-update").map((e: any) => e.output)).toEqual(["abcdef", "defXY"]);
   });
+  const outputs = (out: ReturnType<typeof map>, callId = "c") => out.flatMap((e) => (e.type === "tool-update" && e.callId === callId ? [e.output] : []));
+
+  it("sends only the end of a long running output, while a call cut off midway still ends with all of it", () => {
+    const long = `${"a".repeat(100_000)}the end`;
+    const out = map(start(), tstart("c"), tupd("c", { set: long }), tupd("c", { append: "!" }), tend("c"));
+    for (const o of outputs(out)) expect(o.length).toBeLessThanOrEqual(513);
+    expect(outputs(out).at(-1)).toMatch(/^….*the end!$/);
+    expect(out.at(-1)).toMatchObject({ type: "tool-end", result: `${long}!`, isError: true });
+  });
+  it("changes a long output's tail length when the output changes, so the console still sees it arrive", () => {
+    const row = `${"x".repeat(99)}\n`;
+    const out = map(start(), tstart("c"), tupd("c", { set: row.repeat(20) }), ...Array.from({ length: 5 }, () => tupd("c", { append: row })));
+    const lengths = outputs(out).map((o) => JSON.stringify(o).length);
+    for (let i = 1; i < lengths.length; i++) expect(lengths[i]).not.toBe(lengths[i - 1]);
+  });
+  it("changes the tail's length when a command's output window slides onto identical text", () => {
+    const repeat = tupd("c", { trimStart: 2, append: "y\n" });
+    const out = map(start(), tstart("c"), tupd("c", { set: "y\n".repeat(1000) }), repeat, repeat, repeat);
+    const lengths = outputs(out).map((o) => o.length);
+    expect(lengths).toHaveLength(4);
+    for (let i = 1; i < lengths.length; i++) expect(lengths[i]).not.toBe(lengths[i - 1]);
+  });
+  it("cuts the first tail after an engine snapshot afresh", () => {
+    const out = map(
+      start(),
+      tstart("c"),
+      tupd("c", { set: "a".repeat(2000) }),
+      ev({ type: "snapshot", entries: [], run: { inputs: [1] }, tools: [{ callId: "c", status: "running", output: "b".repeat(2000) }] }),
+      tupd("c", { append: "b" }),
+    );
+    expect(outputs(out).at(-1)).toBe(`…${"b".repeat(512)}`);
+  });
+  it("tails each of several running calls from its own output after set and trimStart, without splitting a character", () => {
+    const out = map(
+      start(),
+      tstart("a"),
+      tstart("b"),
+      tupd("a", { set: `${"🐺".repeat(1000)}x` }),
+      tupd("b", { set: "b".repeat(2000) }),
+      tupd("a", { trimStart: 1990, append: "end of a" }),
+      tupd("b", { set: "replaced" }),
+    );
+    expect(outputs(out, "a")[0]).toBe(`…${"🐺".repeat(255)}x`);
+    expect(outputs(out, "a")[1]).toBe("🐺🐺🐺🐺🐺xend of a");
+    expect(outputs(out, "b")[1]).toBe("replaced");
+  });
+
   it("a faulted tool (no result entry) ends as an error with its partial output", () => {
     const out = map(start(), tstart("c"), tupd("c", { set: "half" }), tend("c"));
     expect(out.at(-1)).toMatchObject({ type: "tool-end", callId: "c", result: "half", isError: true });

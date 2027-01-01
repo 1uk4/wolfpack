@@ -96,7 +96,7 @@ describe("MermaidBlock", () => {
     const host = await mount(<MermaidBlock source="first" />);
     assert.ok(host.querySelector('[data-src="first"]'));
     await rerender(<MermaidBlock source="slow second" />);
-    assert.equal(host.querySelector('[data-src="first"]'), null);
+    assert.ok(host.querySelector('[data-src="first"]') === null);
     assert.ok(host.querySelector('[data-testid="mermaid-pending"]'));
     await act(async () => {
       pending["slow second"]!('<svg viewBox="0 0 10 10" data-src="second"></svg>');
@@ -106,7 +106,7 @@ describe("MermaidBlock", () => {
   });
   it("offers Expand only inside a page that provides the context, and opens with the source", async () => {
     const bare = await mount(<MermaidBlock source="graph TD" />);
-    assert.equal(bare.querySelector('[aria-label="Expand diagram"]'), null);
+    assert.ok(bare.querySelector('[aria-label="Expand diagram"]') === null);
     act(() => root!.unmount());
     const Probe = (): React.ReactNode => <i data-testid="probe">{useOpenDiagramState().source ?? "none"}</i>;
     const host = await mount(

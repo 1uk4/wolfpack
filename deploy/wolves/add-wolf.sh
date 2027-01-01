@@ -7,17 +7,17 @@
 # host, so you can add a second, third, fourth wolf without a full run.
 #
 # Layout. The first wolf lives at /home/<user>/workspace/den with its Claude
-# config in /home/<user>/.claude. That is one wolf per host: the Telegram bot
-# token lives in the config dir, which is per-USER, so two wolves sharing a
-# user would share a bot. Wolves added by this script therefore get their own:
+# config in /home/<user>/.claude. That is one wolf per host: credentials and
+# plugins live in the config dir, which is per-USER, so two wolves would
+# share them. Wolves added by this script therefore get their own:
 #
 #   /home/<user>/wolves/<name>/den      the Obsidian vault, den (backup: a `backup` machine command comes later)
-#   /home/<user>/wolves/<name>/claude   CLAUDE_CONFIG_DIR — token, plugins, creds
+#   /home/<user>/wolves/<name>/claude   CLAUDE_CONFIG_DIR — plugins, creds
 #   /home/<user>/wolves/<name>/shared   symlink to the shared pack library
 #
 # Same user, so one tmux server (sessions stay addressable as `tmux attach -t
 # <name>`) . The unit file gets CLAUDE_CONFIG_DIR so
-# each wolf reads its own token.
+# each wolf reads its own config.
 #
 # Everything it writes is rendered from the templates next to this script.
 # There is no second copy of the den definition to drift.
@@ -107,51 +107,6 @@ printf '\n%sWhat is this wolf for?%s %sone line, goes in config.yml and its CLAU
 read -rp "  specialty [general assistant]: " SPECIALTY || true
 SPECIALTY="${SPECIALTY:-general assistant}"
 
-# Owner id: reuse the one an existing wolf is already paired with, so the
-# common case is a keypress. It is the Telegram user allowed to DM the bot.
-OWNER_DEFAULT=""
-for a in "$SEED_CFG/channels/telegram/access.json" "$WOLVES_ROOT"/*/claude/channels/telegram/access.json; do
-  [ -f "$a" ] || continue
-  OWNER_DEFAULT=$(python3 -c "
-import json,sys
-try:
-    print((json.load(open(sys.argv[1])).get('allowFrom') or [''])[0])
-except Exception:
-    print('')
-" "$a" 2>/dev/null) || OWNER_DEFAULT=""
-  [ -n "$OWNER_DEFAULT" ] && break
-done
-
-printf '\n%sTelegram.%s %sthe wolf listens on one bot; without it there is no way to DM it%s\n' \
-  "$B" "$R" "$DIM" "$R"
-read -rp "  set up Telegram for this wolf? [Y/n]: " TG_ANS || true
-TG_ANS="${TG_ANS:-y}"
-TELEGRAM=no
-BOT_TOKEN=""
-OWNER_ID=""
-case "$TG_ANS" in
-  [Yy]*)
-    TELEGRAM=yes
-    printf '  %sDM @BotFather → /newbot → copy the token it gives you.%s\n' "$DIM" "$R"
-    while true; do
-      read -rp "  bot token: " BOT_TOKEN || die "input ended — nothing was created"
-      printf '%s' "$BOT_TOKEN" | grep -qE '^[0-9]{6,}:[A-Za-z0-9_-]{30,}$' && break
-      printf '  %sthat does not look like a bot token (digits, colon, then ~35 chars)%s\n' "$RED" "$R"
-    done
-    while true; do
-      if [ -n "$OWNER_DEFAULT" ]; then
-        read -rp "  your Telegram user id [$OWNER_DEFAULT]: " OWNER_ID || die "input ended — nothing was created"
-        OWNER_ID="${OWNER_ID:-$OWNER_DEFAULT}"
-      else
-        printf '  %sDM @userinfobot to find yours.%s\n' "$DIM" "$R"
-        read -rp "  your Telegram user id: " OWNER_ID || die "input ended — nothing was created"
-      fi
-      printf '%s' "$OWNER_ID" | grep -qE '^[0-9]{5,}$' && break
-      printf '  %sa Telegram user id is all digits%s\n' "$RED" "$R"
-    done
-    ;;
-esac
-
 printf '\n%sStart it when the files are in place?%s %sno = build only, start later with systemctl%s\n' \
   "$B" "$R" "$DIM" "$R"
 read -rp "  start now? [Y/n]: " START_ANS || true
@@ -172,11 +127,10 @@ ${B}Plan for '${NAME}' on ${HOST_SHORT}${R}
                  ${DIM}Obsidian vault — CLAUDE.md, SOUL.md, memory/, tasks/,
                  knowledge/, reports/, templates/, .obsidian/${R}
   claude config  ${CFG}
-                 ${DIM}CLAUDE_CONFIG_DIR — its own bot token and plugins${R}
+                 ${DIM}CLAUDE_CONFIG_DIR — its own plugins and credentials${R}
   shared         ${WOLVES_ROOT}/${NAME}/shared -> ${SHARED_DIR}
   service        /etc/systemd/system/${NAME}.service
   specialty      ${SPECIALTY}
-  telegram       $( [ "$TELEGRAM" = yes ] && printf 'yes — token ...%s, owner %s' "${BOT_TOKEN: -6}" "$OWNER_ID" || printf 'no' )
   start now      ${START}
 
   ${DIM}Nothing existing is modified. Tailscale and the Mac-side
@@ -218,9 +172,6 @@ WOLF_SHARED="$SHARED_DIR" \
 WOLF_SEED_CFG="$SEED_CFG" \
 WOLF_REPO="$REPO" \
 WOLF_SPECIALTY="$SPECIALTY" \
-WOLF_TELEGRAM="$TELEGRAM" \
-WOLF_BOT_TOKEN="$BOT_TOKEN" \
-WOLF_OWNER_ID="${OWNER_ID:-$OWNER_DEFAULT}" \
 WOLF_HOST="$HOST_SHORT" \
 WOLF_TS_IP="$TS_IP" \
 python3 - <<'PY'
@@ -236,7 +187,6 @@ cfg      = Path(E["WOLF_CFG"])
 shared   = Path(E["WOLF_SHARED"])
 seed     = Path(E["WOLF_SEED_CFG"])
 repo     = Path(E["WOLF_REPO"])
-telegram = E["WOLF_TELEGRAM"] == "yes"
 
 pw  = pwd.getpwnam(user)
 UID, GID = pw.pw_uid, pw.pw_gid
@@ -287,7 +237,6 @@ ws = repo / "roles" / "workspace"
 tvars = dict(
     wolf_name          = name,
     wolf_user          = user,
-    owner_telegram_id  = E["WOLF_OWNER_ID"] or "",
     inventory_hostname = E["WOLF_HOST"],
     ansible_host       = E["WOLF_TS_IP"] or E["WOLF_HOST"],
 )
@@ -326,6 +275,10 @@ for o in ("app.json", "appearance.json", "core-plugins.json",
     created.append(".obsidian/" + o)
 
 copy(ws / "files" / "stignore", den / ".stignore")
+# Service keys (den/connections) are never synced; Syncthing uses the first matching pattern.
+stignore = (den / ".stignore").read_text()
+if stignore.split("\n", 1)[0] != "/connections":
+    (den / ".stignore").write_text("/connections\n" + stignore)
 created.append(".stignore")
 
 # CLAUDE.md says skills live at ../shared/. In the per-wolf layout that is one
@@ -343,8 +296,8 @@ mkdir(cfg, 0o700)
 seeded_from_existing = (seed / ".credentials.json").exists()
 
 if seeded_from_existing:
-    # Copy the working config wholesale: credentials, the installed telegram
-    # plugin and its marketplace checkout. Building those from scratch would
+    # Copy the working config wholesale: credentials, installed
+    # plugins and their marketplace checkouts. Building those from scratch would
     # mean a fresh OAuth login and a plugin install per wolf.
     copy(seed / ".credentials.json", cfg / ".credentials.json", 0o600)
     for d in ("plugins", "hooks"):
@@ -389,24 +342,6 @@ base["projects"] = {str(den): {"hasTrustDialogAccepted": True}}
 (cfg / ".claude.json").chmod(0o600)
 own(cfg / ".claude.json")
 
-# ----------------------------------------------------------- telegram -------
-if telegram:
-    ch = cfg / "channels" / "telegram"
-    mkdir(ch, 0o700)
-    own(cfg / "channels")
-    (ch / ".env").write_text("TELEGRAM_BOT_TOKEN=%s" % E["WOLF_BOT_TOKEN"])
-    (ch / ".env").chmod(0o600); own(ch / ".env")
-    (ch / "access.json").write_text(json.dumps({
-        "dmPolicy": "allowlist",
-        "allowFrom": [E["WOLF_OWNER_ID"]],
-        "groups": {},
-        "pending": {},
-    }, indent=2))
-    (ch / "access.json").chmod(0o600); own(ch / "access.json")
-    mkdir(ch / "approved")
-    (ch / "approved" / E["WOLF_OWNER_ID"]).write_text(E["WOLF_OWNER_ID"])
-    own(ch / "approved" / E["WOLF_OWNER_ID"])
-
 own_tree(den)
 print("SEEDED_FROM_EXISTING=%s" % ("yes" if seeded_from_existing else "no"))
 PY
@@ -416,8 +351,7 @@ DEN_FILES=$(printf '%s\n' "$SCAFFOLD" | sed -n 's/^DEN_FILES=//p')
 ok "den:    $DEN  (${DEN_FILES:-?} files)"
 ok "config: $CFG"
 printf '%s\n' "$SCAFFOLD" | grep -q '^SEEDED_FROM_EXISTING=yes' \
-  && ok "credentials and telegram plugin copied from $SEED_CFG"
-[ "$TELEGRAM" = yes ] && ok "telegram channel configured (owner $OWNER_ID)"
+  && ok "credentials and plugins copied from $SEED_CFG"
 
 if [ ! -f "$CFG/.credentials.json" ]; then
   warn "no Claude credentials to copy from $SEED_CFG"
@@ -432,15 +366,8 @@ step "writing /etc/systemd/system/${NAME}.service"
 UNIT_SRC="$REPO/deploy/wolves/wolf.service.j2"
 [ -f "$UNIT_SRC" ] || die "unit template not found at $UNIT_SRC"
 
-# A wolf with no Telegram config must not be launched with a channel listener.
-if [ "$TELEGRAM" = yes ]; then
-  CLAUDE_ARGS="--channels plugin:telegram@claude-plugins-official"
-else
-  CLAUDE_ARGS=""
-fi
-
 WOLF_NAME="$NAME" WOLF_USER="$WOLF_USER" WOLF_DEN="$DEN" WOLF_CFG="$CFG" \
-WOLF_UNIT_SRC="$UNIT_SRC" WOLF_CLAUDE_ARGS="$CLAUDE_ARGS" \
+WOLF_UNIT_SRC="$UNIT_SRC" \
 python3 - > "/etc/systemd/system/${NAME}.service" <<'PY'
 import os, jinja2
 E = os.environ
@@ -450,7 +377,6 @@ print(jinja2.Template(src, trim_blocks=True).render(
     wolf_user       = E["WOLF_USER"],
     wolf_den        = E["WOLF_DEN"],
     wolf_config_dir = E["WOLF_CFG"],
-    wolf_claude_args = E["WOLF_CLAUDE_ARGS"],
 ))
 PY
 chmod 0644 "/etc/systemd/system/${NAME}.service"
@@ -481,27 +407,6 @@ if [ "$START" = yes ]; then
     warn "tmux session '${NAME}' not up — wolfpack logs ${NAME}"
   fi
 
-  if [ "$TELEGRAM" = yes ]; then
-    # Readiness is the bot process, not a banner. Claude Code renders the
-    # channel state inside /status ("Listening for messages from ...") and
-    # never prints it to the pane, so capture-pane can never see it — and a
-    # full-screen TUI keeps no scrollback to search anyway. The telegram
-    # plugin writes channels/telegram/bot.pid when its server is up; that
-    # file plus a live PID is the signal.
-    BOT_PID_FILE="$CFG/channels/telegram/bot.pid"
-    printf '    %swaiting for the telegram bot to come up%s' "$DIM" "$R"
-    LISTENING=no
-    for _ in $(seq 1 24); do
-      BOT_PID=$(cat "$BOT_PID_FILE" 2>/dev/null || true)
-      if [ -n "$BOT_PID" ] && kill -0 "$BOT_PID" 2>/dev/null; then
-        LISTENING=yes; break
-      fi
-      printf '.'; sleep 5
-    done
-    printf '\n'
-    [ "$LISTENING" = yes ] && ok "telegram bot up (pid $BOT_PID)" \
-      || warn "no live bot pid in $BOT_PID_FILE — wolfpack attach ${NAME} and run /status"
-  fi
 else
   step "not started (you chose build-only)"
   printf '    start it with:  systemctl enable --now %s\n' "$NAME"
@@ -510,23 +415,14 @@ fi
 ###############################################################################
 # What is left
 ###############################################################################
-# Dashes are legal in a wolf name but not in a shell env var name,
-# so 'snapjack-bi' has to become TELEGRAM_BOT_TOKEN_SNAPJACK_BI.
-UPPER=$(printf '%s' "$NAME" | tr 'a-z-' 'A-Z_')
 cat <<DONE
 
 ${B}${NAME} is built.${R}  ${DIM}wolfpack status${R}
 
 ${B}Still to do — these reach past this host:${R}
 
-  ${CYA}1. The Mac's repo${R}  so the repo records this wolf.
-     record the wolf alongside its packmates:
+  ${CYA}1. The Mac's repo${R}  record the wolf alongside its packmates:
        wolf_name: ${NAME}
-       telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_${UPPER}') }}"
-     .env:
-       TELEGRAM_BOT_TOKEN_${UPPER}=<the token you just pasted>
 
   ${CYA}2. Tailscale${R}  not touched — this wolf shares the host's tailnet identity.
-
-$( [ "$TELEGRAM" = yes ] && printf '  %s4. DM the bot%s to check it answers. Only %s can talk to it.\n' "$CYA" "$R" "$OWNER_ID" )
 DONE

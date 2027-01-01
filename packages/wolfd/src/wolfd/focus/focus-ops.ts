@@ -14,6 +14,7 @@ export interface FocusOpsDeps {
   name: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
+  dormant(): ReadonlyMap<string, { closed: boolean }>;
   emit(draft: WolfEventDraft): void;
   focusStore: FocusStore;
 }
@@ -74,7 +75,7 @@ export class FocusOps {
     };
     const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));
     const seen = new Set(rows.map((r) => r.id));
-    for (const id of this.d.threads.keys()) {
+    for (const id of new Set([...this.d.threads.keys(), ...this.d.dormant().keys()])) {
       if (rows.length >= PRESENCE_MAX_THREADS) break;
       const focus = seen.has(id) ? undefined : focusOf(id);
       if (focus) rows.push({ id, focus });

@@ -64,6 +64,7 @@ function fakeApi() {
   };
   const api = {
     workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
+    threads: { list: async () => ({ items: [], next: null }) },
     wolves: {
       list: async () => ({
         items: [
@@ -219,7 +220,7 @@ describe("Work detail on a fake SDK client", () => {
       </SystemsProvider>
     );
     const plain = await mountView(withKnowledge(), { hash: `#/work?id=${ID}`, api: f.api });
-    assert.equal(plain.host.querySelector('section[aria-label="Knowledge"]'), null);
+    assert.ok(plain.host.querySelector('section[aria-label="Knowledge"]') === null);
     unmountView();
     f.api.work.getRecord = async () => ({
       id: ID,
@@ -235,13 +236,13 @@ describe("Work detail on a fake SDK client", () => {
     assert.deepEqual(links, ["#/kb/entry?id=kb-alpha-Entry01"]);
     unmountView();
     const off = await mountView(withKnowledge(["knowledge"]), { hash: `#/work?id=${ID}`, api: f.api });
-    assert.equal(off.host.querySelector('section[aria-label="Knowledge"]'), null);
+    assert.ok(off.host.querySelector('section[aria-label="Knowledge"]') === null);
   });
 
   it("has no Actions section; three dropdowns sit in the top row (Wolf first), and the Actions menu offers start, release and move but no reassign", async () => {
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: fakeApi().api });
-    assert.equal(m.host.querySelector('section[aria-label="Actions"]'), null);
-    assert.equal(m.host.querySelector("select"), null);
+    assert.ok(m.host.querySelector('section[aria-label="Actions"]') === null);
+    assert.ok(m.host.querySelector("select") === null);
     const row = trigger(m.host, "stage").parentElement!.parentElement!.parentElement!;
     assert.ok(row.contains(trigger(m.host, "actions")));
     assert.ok(row.textContent!.includes("All work"));
@@ -286,7 +287,7 @@ describe("Work detail on a fake SDK client", () => {
       release = r;
     });
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-    assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
+    assert.ok(m.host.querySelector('[data-testid="work-stage-spinner"]') === null);
     await choose(m.host, "stage", /shipped/);
     assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), "true");
     assert.equal(trigger(m.host, "stage").disabled, true);
@@ -297,7 +298,7 @@ describe("Work detail on a fake SDK client", () => {
       await tick();
     });
     assert.equal(trigger(m.host, "stage").getAttribute("aria-busy"), null);
-    assert.equal(m.host.querySelector('[data-testid="work-stage-spinner"]'), null);
+    assert.ok(m.host.querySelector('[data-testid="work-stage-spinner"]') === null);
   });
 
   it("a stage change sends one patch with the stage", async () => {
@@ -426,7 +427,7 @@ describe("Work detail on a fake SDK client", () => {
     f.state.previewExtra = { record: { before: "- a", after: "- a", status: "unchanged" } };
     const same = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
     await click(same.host, /preview graduation/i);
-    assert.equal(same.host.querySelector('[aria-label="Record before the tidy"]'), null);
+    assert.ok(same.host.querySelector('[aria-label="Record before the tidy"]') === null);
   });
 
   it("a preview from an older hub, with no token counts, shows the cost in dollars only", async () => {
@@ -475,7 +476,7 @@ describe("Work detail on a fake SDK client", () => {
   it("the item header shows the Graduate button only when every task has shipped", async () => {
     const f = fakeApi();
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
-    assert.equal(m.host.querySelector('[data-testid="work-detail-graduate"]'), null);
+    assert.ok(m.host.querySelector('[data-testid="work-detail-graduate"]') === null);
     unmountView();
     f.state.items = ITEMS().map((i) => (i.id === "work-alpha-Task001" ? { ...i, stage: "shipped" } : i));
     const m2 = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
@@ -651,7 +652,7 @@ describe("Work item page task graph", () => {
     assert.equal(m.host.querySelector('[data-testid="task-graph-progress"]')!.textContent, "0/1 shipped");
     unmountView();
     const t = await mountView(<WorkPage />, { hash: "#/work?id=work-alpha-Task001", api: f.api });
-    assert.equal(t.host.querySelector('[data-testid="task-graph-progress"]'), null);
+    assert.ok(t.host.querySelector('[data-testid="task-graph-progress"]') === null);
   });
 });
 
@@ -704,7 +705,7 @@ describe("Work approvals on a fake SDK client", () => {
       release();
       await tick();
     });
-    assert.equal(m.host.querySelector('[data-testid="busy-spinner"]'), null);
+    assert.ok(m.host.querySelector('[data-testid="busy-spinner"]') === null);
     assert.equal(button(m.host, /approve/i)!.disabled, false);
     assert.equal(button(m.host, /^reject$/i)!.disabled, false);
   });
@@ -727,7 +728,7 @@ describe("Work approvals on a fake SDK client", () => {
     f.state.requests = [];
     await click(m.host, /^approve$/i);
     assert.deepEqual(f.calls.approve, ["r1", "r1"]);
-    assert.equal(m.host.querySelector('[data-testid="pending-approval"]'), null);
+    assert.ok(m.host.querySelector('[data-testid="pending-approval"]') === null);
   });
 
   it("lists a waiting card on the approvals tab as a link to its thread", async () => {

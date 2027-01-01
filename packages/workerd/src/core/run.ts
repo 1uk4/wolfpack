@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { isFreshMachine, syncPackModels } from "../services/pack-models.js";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";
-import type { LinkWolf } from "@wolfpack/protocol";
+import type { LinkWolf, WolfSendArgs } from "@wolfpack/protocol";
 import { WorkerRelay } from "../router/relay.js";
 import { KbSync, type KbSyncOptions } from "@wolfpack/kb-store/sync";
 import { startWorkCopySync, type WorkCopySyncLoop } from "@wolfpack/work/node";
@@ -41,9 +41,11 @@ import { ensureDirectToken } from "../router/direct-token.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";
 import type { KbDirectOptions } from "@wolfpack/kb-read";
 import { loadOrCreateMachineKey } from "../adapters/machine-key.js";
-import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
+import { createUsagePoster, hubSummariesEnabled, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
 import { createV1Client } from "@wolfpack/client";
-import { defaultLedgerDir } from "@wolfpack/usage";
+import { defaultLedgerDir, priceOverrideFromEnv } from "@wolfpack/usage";
+import { wolfLimitsSource, wolfUsageSource } from "../adapters/ask-wolf.js";
+import { createLimitsPoster } from "../services/limits-poster.js";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
 import { createPackRuntime, type PackRuntime } from "../services/pack-runtime.js";
 import { instancesOf } from "../services/instances.js";
@@ -265,6 +267,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log(`[workerd] usage: no pack price override: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  // The same override for what workerd itself reads from the ledger.
+  const priceOverride = priceOverrideFromEnv(spawnEnv, (l) => log(`[workerd] ${l}`));
   // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
   // One switch for the activity lane: the feed below scans it, and each wolfd is told where to write it. Off by default.
   const activityFeedOn = opts.activityFeed === true || /^(1|true|on|yes)$/i.test((env.WORKERD_ACTIVITY_FEED ?? "").trim());
@@ -309,13 +313,26 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
       const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
+      const stateDir = opts.configDir ?? workerdConfigDir();
+      const readPack = async () => (await usageClient.pack.get()).pack;
+      const limitsPoster = createLimitsPoster({
+        machine: hubCfg.hostId,
+        wolves: wolfLimitsSource(supervisor),
+        postLimits: (body) => usageClient.usage.recordLimits({ body }),
+        enabled: async () => hubSummariesEnabled(await readPack().catch(() => null), hubCfg.hostId),
+        stateFile: join(stateDir, "limits-posted"),
+        log,
+      });
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
+        ...(priceOverride ? { priceOverride } : {}),
         machine: hubCfg.hostId,
         client: usageClient,
-        stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
+        wolves: wolfUsageSource(supervisor, hubCfg.hostId),
+        stateFile: join(stateDir, "usage-posted.json"),
+        onTick: () => limitsPoster.tick(),
         log,
-        readPack: async () => (await usageClient.pack.get()).pack,
+        readPack,
         intervalMs: usageOpts.intervalMs,
       });
     }
@@ -405,7 +422,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // The watchdog health-checks the port workerd really listens on (`--port` from a join unit, not only WORKERD_PORT).
       port: opts.port ?? workerdPort(env),
       ownDir: dirname(fileURLToPath(import.meta.url)),
-      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfBusy(n) } }),
+      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfRunning(n) } }),
       log,
     });
     // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.
@@ -439,7 +456,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       send: (load) => liveLoadOk && link!.sendFrame({ t: "load", load }),
     });
     // The same ledger the usage poster reads, and only when it runs: a test that injects a hub never reads the real ledger.
-    const wolfTokens = usageOpts ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir() }) : undefined;
+    const wolfTokens = usageOpts
+      ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(), ...(priceOverride ? { priceOverride } : {}) })
+      : undefined;
     presence = createPresenceReporter({
       hostId: hubCfg.hostId,
       machine: machineName(),
@@ -554,6 +573,11 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         : {
             wolves: wolfControl,
             observations: { flush: (wolf: string, workId: string) => supervisor.flushObservations(wolf, workId) },
+            messages: {
+              deliver: (wolf: string, m: { id: string; from: string; text: string }) => supervisor.wolfMessage(wolf, "inbound", m),
+              decided: (wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }) => supervisor.wolfMessage(wolf, "decided", m),
+            },
+            send: (a: WolfSendArgs) => supervisor.wolfSend(a),
             loops: {
               run: (wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }) => supervisor.loopRun(wolf, a),
               draft: (wolf: string, a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }) =>
@@ -716,7 +740,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   link?.start();
   packRuntime?.start();
   outboxFlusher?.start();
-  usagePoster?.start();
+  const usageStart = setTimeout(() => usagePoster?.start(), 30_000);
+  usageStart.unref();
   /** The normal stop sequence; also what workerd.restart runs before it exits 75. */
   let stopping: Promise<void> | undefined;
   /** Memoized: close(), a SIGTERM and workerd.restart may all ask for it; the sequence runs once and every caller awaits the same run. */
@@ -732,11 +757,13 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     if (feed) clearInterval(feed);
     if (signingTimer) clearInterval(signingTimer);
     if (activityFeedTimer) clearInterval(activityFeedTimer);
+    const children = supervisor.stop();
     await outboxFlusher?.stop();
+    clearTimeout(usageStart);
     await usagePoster?.stop();
     await link?.stop();
     await server.close();
-    await supervisor.stop();
+    await children;
     for (const w of workServers) await w.close().catch(() => {});
   }
   return {

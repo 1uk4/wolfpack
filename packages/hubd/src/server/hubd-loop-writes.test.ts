@@ -34,7 +34,7 @@ const setup = async () => {
   const message = async (r: Response) => ((await r.json()) as { error: { message: string } }).error.message;
   const read = async () =>
     (await (await fetch(hub.url + `/v1/work/${task}`, { headers: OP })).json()) as {
-      item: { loop?: { repeat: string; enabled: boolean }; scheduledFor?: string };
+      item: { loop?: { repeat: string; enabled: boolean; model?: unknown }; scheduledFor?: string };
     };
   return { dir, task, patch, message, read };
 };
@@ -123,6 +123,37 @@ describe("loop block writes", () => {
     expect(r.status).toBe(201);
     const body = (await r.json()) as { item: { loop?: { enabled: boolean } } };
     expect(body.item.loop?.enabled).toBe(false);
+  });
+
+  it("a loop's model pick is set, kept when a write omits it, and removed by null", async () => {
+    const { patch, read } = await setup();
+    const off = { ...LOOP, enabled: false };
+    const model = { provider: "acme", id: "small-1" };
+    expect((await patch({ loop: { ...off, model } })).status).toBe(200);
+    expect((await read()).item.loop?.model).toEqual(model);
+    expect((await patch({ loop: { ...off, whenBusy: "parallel" } })).status).toBe(200);
+    expect((await read()).item.loop?.model).toEqual(model);
+    expect((await patch({ loop: { ...off, model: null } })).status).toBe(200);
+    expect((await read()).item.loop).toEqual(off);
+  });
+
+  it("a wolf cannot change only the loop's model pick", async () => {
+    const { patch, read } = await setup();
+    const off = { ...LOOP, enabled: false };
+    expect((await patch({ loop: off })).status).toBe(200);
+    expect((await patch({ loop: { ...off, model: { provider: "acme", id: "small-1" } } }, WOLF)).status).toBe(403);
+    expect((await read()).item.loop).toEqual(off);
+  });
+
+  it("creating a loop with a null model stores no model", async () => {
+    await setup();
+    const r = await fetch(servers[0]!.url + "/v1/work", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...OP },
+      body: JSON.stringify({ kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", loop: { ...LOOP, enabled: false, model: null } }),
+    });
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as { item: { loop?: unknown } }).item.loop).toEqual({ ...LOOP, enabled: false });
   });
 
   it("the .md seed emits the loop so a replay keeps it", () => {

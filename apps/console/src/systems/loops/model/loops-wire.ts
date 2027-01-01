@@ -13,6 +13,8 @@ export function mapRun(r: LoopRun): Run {
     ...(r.endedAt ? { endedAt: r.endedAt } : {}),
     ...(r.dropsAt ? { dropsAt: r.dropsAt } : {}),
     ...(r.summary ? { summary: r.summary } : {}),
+    ...(r.model ? { model: r.model } : {}),
+    ...(r.fallbackFrom ? { fallbackFrom: r.fallbackFrom } : {}),
   };
 }
 
@@ -33,6 +35,7 @@ export function mapLoop(w: LoopListItem): LoopItem {
       ifOffline: w.loop.ifOffline,
       enabled: w.loop.enabled,
       ...(w.loop.dropAfterMinutes !== undefined ? { dropAfterMinutes: w.loop.dropAfterMinutes } : {}),
+      ...(w.loop.model ? { model: w.loop.model } : {}),
       ...(last ? { lastRun: { runId: `~last:${w.id}`, wolf: w.wolf ?? "", status: last.status, endedAt: last.at, summary: last.summary } } : {}),
     },
     ...(w.current ? { current: mapRun(w.current) } : {}),

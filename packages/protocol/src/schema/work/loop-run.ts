@@ -1,6 +1,10 @@
 import { z } from "zod";
+import { ThreadModelRefSchema } from "../commands/commands.js";
 import { LoopBlockSchema } from "./work-writes.js";
 import { LoopDraftBodySchema, LoopDraftResponseSchema, WolfLoopDraftBodySchema } from "./loop-draft.js";
+
+/** `model` is what actually ran; `fallbackFrom` is the loop's pick that could not be used, present only on a fallback. */
+const runModels = { model: ThreadModelRefSchema.optional(), fallbackFrom: ThreadModelRefSchema.optional() };
 
 /** One run of a loop (API contract of the loops engine; the console reads it from GET /v1/loops and the loop.run.* events). */
 export const LoopRunSchema = z
@@ -14,13 +18,14 @@ export const LoopRunSchema = z
     endedAt: z.string().datetime({ offset: true }).optional(),
     dropsAt: z.string().datetime({ offset: true }).optional(),
     summary: z.string().max(140).optional(),
+    ...runModels,
   })
   .strict();
 export type LoopRun = z.infer<typeof LoopRunSchema>;
 
 /** wolfd -> hub: how a run ended. */
 export const LoopRunResultBodySchema = z
-  .object({ status: z.enum(["ok", "failed"]), summary: z.string().max(140), needsYou: z.string().max(140).optional() })
+  .object({ status: z.enum(["ok", "failed"]), summary: z.string().max(140), needsYou: z.string().max(140).optional(), ...runModels })
   .strict();
 export type LoopRunResultBody = z.infer<typeof LoopRunResultBodySchema>;
 
@@ -50,7 +55,7 @@ export const WolfLoopRunBodySchema = z
   .strict();
 /** wolfd's answer: the run started in its own thread, or why not (the loop.run reply data). */
 export const WolfLoopRunResponseSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("started"), threadId: z.string() }),
+  z.object({ status: z.literal("started"), threadId: z.string(), ...runModels }),
   z.object({ status: z.literal("busy") }),
   z.object({ status: z.literal("already_running") }),
   z.object({ status: z.literal("unavailable"), reason: z.string() }),

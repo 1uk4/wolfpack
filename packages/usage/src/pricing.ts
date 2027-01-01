@@ -5,7 +5,7 @@
  * Subscription calls price as their API-equivalent ("notional"), the rest as "computed".
  */
 import { calculateCost, type Usage } from "@earendil-works/pi-ai";
-import { getModels } from "@earendil-works/pi-ai/compat";
+import { getModels, getProviders } from "@earendil-works/pi-ai/compat";
 import { overrideHash, type PriceRates, type PriceTable } from "./price-table.js";
 import { DEFAULT_PRICES } from "./prices/default.js";
 import type { UsageEvent } from "./usage-log.js";
@@ -27,6 +27,28 @@ export function catalogModel(provider: string, model: string): CatalogModel | un
     catalogs.set(provider, byId);
   }
   return byId.get(model) ?? byId.get(model.slice(model.lastIndexOf("/") + 1));
+}
+
+/** A model id's metered listings: how many providers have it, and the rates if they all agree (else null). */
+let byModelId: Map<string, { model: CatalogModel | null; providers: number }> | undefined;
+
+/** The catalog model for an id whose provider is unknown: only when two or more providers list it, all at the same rates. */
+function unambiguousModel(model: string): CatalogModel | undefined {
+  if (!byModelId) {
+    byModelId = new Map();
+    for (const provider of getProviders())
+      for (const m of getModels(provider)) {
+        if (!m.cost.input && !m.cost.output) continue; // a plan's zero rates say nothing about the API price
+        const seen = byModelId.get(m.id);
+        if (!seen) byModelId.set(m.id, { model: m, providers: 1 });
+        else {
+          seen.providers++;
+          if (seen.model && JSON.stringify(seen.model.cost) !== JSON.stringify(m.cost)) seen.model = null;
+        }
+      }
+  }
+  const hit = byModelId.get(model);
+  return hit && hit.providers > 1 ? (hit.model ?? undefined) : undefined;
 }
 
 /** An event before pricing. */
@@ -60,9 +82,12 @@ function stampFor(via: Via, override?: PriceTable): string {
  * `cacheWrite1h` is Anthropic's 1h-retention share of cacheWrite, when known.
  */
 export function priceEvent(e: UnpricedEvent, reported?: number, cacheWrite1h?: number, override?: PriceTable): UsageEvent {
-  if (reported !== undefined && reported > 0) return { ...e, costUsd: reported, costSource: "reported" };
   const subscription = e.billing === "subscription";
-  const hit = resolvePrice(subscription ? "anthropic" : e.provider, e.model, override);
+  if (reported !== undefined && reported > 0) return { ...e, costUsd: reported, costSource: subscription ? "notional" : "reported" };
+  // A plug-in's model is priced as Anthropic's, else by an id the whole catalog agrees on.
+  let hit = resolvePrice(subscription ? "anthropic" : e.provider, e.model, override);
+  const byId = !hit && subscription ? unambiguousModel(e.model) : undefined;
+  if (byId) hit = { model: byId, via: "catalog" };
   if (!hit) return { ...e, costSource: "unknown" };
   const usage: Usage = {
     input: e.input,

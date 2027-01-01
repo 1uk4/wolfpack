@@ -5,6 +5,7 @@ import {
   CommandRequestSchema,
   ConsolePresenceBodySchema,
   ConsolePresenceIdSchema,
+  type InventoryEntry,
   MachineKeyAckBodySchema,
   PackWolfSchema,
   PRESENCE_CONSOLE_BODY_MAX_BYTES,
@@ -20,11 +21,12 @@ import type { Handler } from "../router.js";
 /** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
 const INSTANCE_STALE_MS = 10 * 60_000;
 
-/** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
-function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
+/** A pack reply: body plus `ETag`; a GET with a matching `If-None-Match` is 304, unless it carries `live` state the ETag (pack revision) does not cover. */
+function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply, live = false): void {
   res.setHeader("ETag", `"${r.etag}"`);
+  if (live) res.setHeader("Cache-Control", "no-store");
   const none = req.headers["if-none-match"];
-  if (req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
+  if (!live && req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
     res.writeHead(304);
     return void res.end();
   }
@@ -73,11 +75,11 @@ const putOrPatchPack: Handler = async (ctx, { req, res, identity, m }) => {
 };
 
 const listMachines: Handler = async (ctx, { req, res }) => {
-  return sendPack(req, res, await ctx.packRoutes.listMachines());
+  return sendPack(req, res, await ctx.packRoutes.listMachines(), true);
 };
 
 const getMachine: Handler = async (ctx, { req, res, params }) => {
-  return sendPack(req, res, await ctx.packRoutes.getMachine(params.id!));
+  return sendPack(req, res, await ctx.packRoutes.getMachine(params.id!), true);
 };
 
 const createMachine: Handler = async (ctx, { req, res, identity }) => {
@@ -103,7 +105,7 @@ const patchMachine: Handler = async (ctx, { req, res, params, identity }) => {
 };
 
 const getWolf: Handler = async (ctx, { req, res, params }) => {
-  return sendPack(req, res, await ctx.packRoutes.getWolf(params.name!));
+  return sendPack(req, res, await ctx.packRoutes.getWolf(params.name!), true);
 };
 
 const createWolf: Handler = async (ctx, { req, res, identity }) => {
@@ -143,8 +145,11 @@ const presence: Handler = async (ctx, { res, identity }) => {
   const readable = identity ? ctx.readableDomains(identity) : undefined;
   if (!readable) return send(res, 200, snap);
   const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
+  const names = ({ updateState: u, ...e }: InventoryEntry): InventoryEntry =>
+    u ? { ...e, updateState: { ...u, ...(u.waitingOn ? { waitingOn: u.waitingOn.map((w) => ({ wolf: w.wolf })) } : {}) } } : e;
   return send(res, 200, {
     ...snap,
+    machines: snap.machines.map((m) => ({ ...m, entries: m.entries.map(names) })),
     wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })),
   });
 };
@@ -199,6 +204,10 @@ const machineCommand: Handler = async (ctx, { req, res, params, identity }) => {
   // Console/browser tokens only; the token was verified against tokens.json on this request (a revoked device is 401 above). Body (sealed key bytes) is never logged or stored.
   ctx.gates.ownerCaller(identity); // sealed key.set and restarts: an owner device, like key ack
   const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
+  // Wolf messages reach a machine only from the hub's own delivery: stored, and approved by the owner.
+  if (body.kind.startsWith("message.")) throw new HubError("invalid_request", `${body.kind} is sent by the hub only; post to /v1/messages`);
+  // `wolf.send` submits text as the owner: only a send key may cause it.
+  if (body.kind === "wolf.send") throw new HubError("invalid_request", "wolf.send is sent by the hub only; use POST /v1/send");
   const out = await ctx.commandHub.run(params.id!, body);
   // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
   if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && body.kind === "update.run")

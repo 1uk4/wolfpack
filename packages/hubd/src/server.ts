@@ -36,6 +36,10 @@ import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubPackSkillsRoutes } from "./server/routes/pack-skills.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
+import { createHubConnectionRoutes } from "./server/routes/connections.js";
+import { createGoogleClientStore } from "./services/connections/google-client-store.js";
+import { createHubGoogleClientRoutes } from "./server/routes/google-client.js";
+import { createConnectionStore } from "./services/connections/connection-store.js";
 import { createGates } from "./server/gates.js";
 import { type KbActivity } from "./services/kb/kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./server/socket.js";
@@ -61,7 +65,15 @@ import type { KbRetention } from "@wolfpack/kb-read";
 import { type GraphRouteSettings } from "./services/graph/graph-snapshot.js";
 import { createRegistry, type RegistrySeed } from "./services/registry/registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
+import { SYSTEM_ACTOR } from "./server/actor.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
+import { createHubMessageRoutes } from "./server/routes/messages.js";
+import { createWolfMessageStore } from "./services/messages/wolf-messages.js";
+import { createMessageDelivery, type MessageDelivery } from "./services/messages/delivery.js";
+import { createHubSendKeyRoutes } from "./server/routes/send-keys.js";
+import { createSendKeyStore } from "./services/send-keys/send-key-store.js";
+import { createSendDelivery, type SendDelivery } from "./services/send-keys/send-delivery.js";
+import { createSendOutbox } from "./services/send-keys/send-outbox.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubContributionsRoutes } from "./server/routes/contributions.js";
@@ -70,6 +82,9 @@ import { createHubRebuildRoutes } from "./server/routes/rebuild.js";
 import { createHubActivityRoutes } from "./server/routes/activity.js";
 import { createHubSettingsRoutes } from "./server/routes/settings.js";
 import { createHubUpdatesRoutes } from "./server/routes/updates.js";
+import { createHubPushRoutes } from "./server/routes/push/push.js";
+import { wirePush, type HubPush } from "./server/wire-push.js";
+import type { PushTransport } from "./services/push/webpush.js";
 import { createHubRelayRoutes, createRelayFallback } from "./server/routes/relay.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./server/routes/pack-routes.js";
@@ -178,10 +193,15 @@ export interface HubOptions {
   graduationMaxQueued?: number;
   /** TEST-ONLY: minimum gap between failed deferred-promote deliveries to one machine (default 15 s). */
   pendingPromoteRetryMs?: number;
+  /** @internal TEST-ONLY: the gap after a failed wolf message command. */
+  messageRetryMs?: number;
+  sendRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
   threadRelay?: Partial<ThreadRelaySettings>;
+  /** @internal TEST-ONLY: the HTTP call to a push service (default: fetch). */
+  pushTransport?: PushTransport;
   /** @internal TEST-ONLY: the fetch the update manifest and release notes use (default: the global fetch). */
   updatesFetch?: typeof fetch;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -303,7 +323,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   }, opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   let loopStop: () => Promise<void> = async () => undefined; // the loop scheduler (wireLoops) stops here at shutdown
-  const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
+  const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, limits, kbSettings, requireKnowledge } = await wireStores(opts);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -324,8 +344,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     domainCache,
     writerActor,
     registry: () => registry,
+    onNeedsYouChanged: () => push?.notifier.changed(),
   });
   let registry: ReturnType<typeof createRegistry>;
+  let push: HubPush | undefined;
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const { readBody, writeWork, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor } =
     wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
@@ -383,6 +405,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const staticHost: StaticHost | undefined = opts.staticDir ? createStaticHost(opts.staticDir) : undefined;
   let commandHub!: CommandHub;
   let pendingPromotes: PendingPromotes | undefined;
+  let messageDelivery: MessageDelivery | undefined;
+  const sendKeys = createSendKeyStore(opts.dataDir, opts.now);
+  let sendDelivery: SendDelivery | undefined;
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
   try {
@@ -437,6 +462,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       onPackSummary: (p) => {
         packSummary = p;
       },
+      onReport: (h) => {
+        void messageDelivery?.deliver(h);
+        sendDelivery?.kick(h); // a wolf restarting on a connected machine gives no presence event
+      },
     });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
@@ -456,6 +485,45 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       thread: opts.threadRelay,
     });
     revokeListeners.add((id) => link.closeByToken(id));
+    const wolfMessages = createWolfMessageStore({
+      dataDir: opts.dataDir,
+      approvals,
+      now: () => new Date(opts.now?.() ?? Date.now()),
+      onChange: (m) => void bus.emitV1("message.changed", { messageId: m.id, status: m.status }, { kind: "system", id: "hub" }),
+    });
+    wolfMessages.reconcile();
+    const delivery = createMessageDelivery({
+      store: wolfMessages,
+      write: (fn) => writeWork(SYSTEM_ACTOR, () => fn()),
+      hostOf,
+      run: (h, r) => commandHub.run(h, r),
+      now: () => new Date(opts.now?.() ?? Date.now()),
+      log: (m) => console.error(m),
+      ...(opts.messageRetryMs !== undefined ? { retryMs: opts.messageRetryMs } : {}),
+    });
+    messageDelivery = delivery;
+    link.onPresence((h, p) => {
+      if (p === "online") void delivery.deliver(h, { force: true });
+    });
+    /** A new decision: try the recipient's and the sender's machine at once. */
+    const messageDecided = (id: string): void => {
+      const m = wolfMessages.get(id);
+      for (const h of new Set([hostOf(m.to), hostOf(m.from)])) if (h) void delivery.deliver(h, { force: true });
+    };
+    const sendOutbox = createSendOutbox(opts.dataDir, !sendKeys.damaged);
+    const outgoing = createSendDelivery({
+      outbox: sendOutbox,
+      hostOf,
+      run: (h, r) => commandHub.run(h, r),
+      keyIsOn: sendKeys.has,
+      off: sendKeys.damaged || sendOutbox.damaged,
+      now: () => (opts.now ?? Date.now)(),
+      ...(opts.sendRetryMs !== undefined ? { retryMs: opts.sendRetryMs } : {}),
+    });
+    sendDelivery = outgoing;
+    link.onPresence((h, p) => {
+      if (p === "online") outgoing.kick(h, true);
+    });
     const loopAttention = createLoopAttentionStore(join(opts.dataDir, "loops"));
     const {
       announceGraduated,
@@ -467,11 +535,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableKbDomains,
       decideRequestOnce,
       announceRequestDecided,
+      announceMessageDecided,
     } = wireGraduation(opts, {
       roots,
+      connections: () => connections,
       kbSettings,
       workObservations,
       approvals,
+      wolfMessages,
+      messageDecided,
       bus,
       itemDomain,
       workRev,
@@ -481,6 +553,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       curator: () => curator,
       pendingPromotes: () => pendingPromotes,
       loopAttention: () => loopAttention.list(),
+      loopRun: (workId, runId) => loopRuns.list(workId).find((r) => r.runId === runId),
     });
     const {
       scheduler: loopScheduler,
@@ -500,6 +573,40 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
+    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged(), { google: true });
+    const googleClient = createGoogleClientStore(opts.dataDir);
+    const pruneConnections = () => {
+      const wolves = registry.list("wolves") as { name: string; status?: string }[];
+      try {
+        connections.keepOnly(new Set(wolves.filter((w) => w.status === "active").map((w) => w.name)));
+      } catch (e) {
+        console.error(`hubd: removing a gone wolf's connections failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    if (await registry.readPack().catch(() => undefined)) pruneConnections();
+    registry.onChange(pruneConnections);
+    // A gone wolf's keys go off, so a namesake does not inherit them. Judged on the pack as read: a failed read switches nothing off.
+    const pruneSendKeys = async () => {
+      try {
+        const pack = await registry.readPack();
+        if (!pack || outgoing.off) return;
+        const here = new Set(Object.entries(pack.wolves).flatMap(([name, w]) => (w.status === "retired" ? [] : [name])));
+        if (sendKeys.removeWhere((k) => !here.has(k.wolf))) outgoing.prune();
+      } catch {
+        console.error("hubd: switching off a gone wolf's send keys failed");
+      }
+    };
+    await pruneSendKeys();
+    registry.onChange(() => void pruneSendKeys());
+    registry.onChange(() => {
+      void registry
+        .readPack()
+        .then((pack) => pack && connections.asks.settle(pack.serviceBlocks ?? []))
+        .catch((e) => console.error(`hubd: voiding newly blocked calls failed: ${e instanceof Error ? e.message : String(e)}`));
+    });
+
+    push = await wirePush({ dataDir: opts.dataDir, needsYou, tokens, now: opts.now, transport: opts.pushTransport });
+
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {
       dataDir: opts.dataDir,
@@ -518,6 +625,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       sweepOrphanRequests,
       itemDomain,
       approvals,
+      wolfMessages,
+      sendKeys,
+      sendDelivery: outgoing,
+      announceMessageDecided,
       workObservations,
       flushObservations,
       requireKbDomain,
@@ -528,6 +639,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       announceGraduated,
       announceRequestDecided,
       decideRequestOnce,
+      connections,
       packRoutes,
       workspaceRoutes,
       writerActor,
@@ -554,12 +666,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roleRefusal,
       graphPositions,
       usage,
+      limits,
       activityHistory,
       activityStore,
       actorPresence,
       activityStats,
       host,
       needsYou,
+      push,
       prefs,
       stt,
       receiptsRoot,
@@ -610,11 +724,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const router = createRouter<HubCtx>();
     router.register(createAuthRoutes());
     router.register(createHubPackRoutes());
+    router.register(createHubConnectionRoutes(googleClient));
+    router.register(createHubGoogleClientRoutes(googleClient));
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
     router.register(createHubPackSkillsRoutes());
     router.register(createHubWorkRoutes());
     router.register(createHubApprovalsRoutes());
+    router.register(createHubMessageRoutes());
+    router.register(createHubSendKeyRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubLoopRunRoutes());
@@ -626,6 +744,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubActivityRoutes());
     router.register(createHubSettingsRoutes());
     router.register(createHubUpdatesRoutes());
+    router.register(createHubPushRoutes());
     router.register(createHubRelayRoutes());
     router.fallback(createRelayFallback());
 
@@ -634,6 +753,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     socketId = listening.socketId;
     if (listening.port !== undefined) port = listening.port;
     revisions.start();
+    push.notifier.start();
     // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
     // Delayed a few seconds (unref'd) so startup traffic and the first curator tick go first on a 1-CPU host.
     digestRefreshTimer = setTimeout(() => {
@@ -690,45 +810,61 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     pauseCurator: async () => (curator ? curator.pause() : () => undefined),
     scanKb: async (o) => void (await kbWriter!.exclusive(() => revisions.scan(o))),
     onWorkAppended: (listener) => writer.onAppended(listener),
-    /** Resolves once the writes already queued have drained and the lock is released. Can take up to 5s if a client holds a connection open (forced close after the grace period). */
+    /** Resolves once the writes already queued have drained and the lock is released. Can take up to 5s if a client holds a connection open (forced close after the grace period). Rejects, once everything was tried, if a part failed to close. */
     close: () =>
-      new Promise<void>((resolve) => {
+      new Promise<void>((resolve, reject) => {
         hubClosing = true;
         const at = <T>(name: string, v: T): T => {
           opts.__onCloseStep?.(name);
           return v;
         };
+        const failed: string[] = [];
+        const closing: Promise<void>[] = [];
+        const tried = (name: string, closePart: () => unknown): Promise<void> => {
+          const part = (async () => {
+            try {
+              await closePart();
+            } catch (e) {
+              failed.push(name);
+              console.error(`hubd: closing ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          })();
+          closing.push(part);
+          return part;
+        };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
-        const loopStopped = loopStop();
-        at("health", health?.stop());
+        const loopStopped = tried("loops", () => loopStop());
+        void tried("health", () => at("health", health?.stop()));
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
-        at("revisions", revisions.stop()); // before the KB writer closes
+        void tried("revisions", () => at("revisions", revisions.stop())); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = at(
-          "curator",
-          Promise.all([loopStopped, curator?.close()]).then(() => undefined),
-        )
+        const drained = Promise.all([loopStopped, tried("curator", () => curator?.close())])
           .then(() =>
             Promise.all([
-              at("writer", writer.close()),
-              at("kbWriter", kbWriter!.close()),
-              at("pendingPromotes", pendingPromotes?.drain()),
-              at("kbUsage", kbUsageRef?.close()),
+              tried("writer", () => at("writer", writer.close())),
+              tried("kbWriter", () => at("kbWriter", kbWriter!.close())),
+              tried("pendingPromotes", () => at("pendingPromotes", pendingPromotes?.drain())),
+              tried("messageDelivery", () => at("messageDelivery", messageDelivery?.drain())),
+              tried("kbUsage", () => at("kbUsage", kbUsageRef?.close())),
             ]),
           )
           .then(() => undefined); // drain: announceGraduated fires a record nobody awaits
-        at("watcher", stopWatcher());
-        at("tokens", tokensFlush());
-        at("bus", bus.closeAll());
-        at("linkContrib", linkContrib?.stop());
-        at("commandHub", commandHub.close());
-        at("link", link.closeAll());
+        void tried("curator", () => at("curator", drained));
+        void tried("sendDelivery", () => sendDelivery?.stop());
+        void tried("sendKeys", () => sendKeys.flush());
+        void tried("push", () => push?.notifier.stop());
+        void tried("watcher", () => at("watcher", stopWatcher()));
+        void tried("tokens", () => at("tokens", tokensFlush()));
+        void tried("bus", () => at("bus", bus.closeAll()));
+        void tried("linkContrib", () => at("linkContrib", linkContrib?.stop()));
+        void tried("commandHub", () => at("commandHub", commandHub.close()));
+        void tried("link", () => at("link", link.closeAll()));
         // 2. stop listening and drop idle connections; in-flight requests finish and get their responses;
-        at("server", 0);
+        void tried("server", () => at("server", 0));
         server.close(() => {
           if (opts.socketPath !== undefined) removeSocket(opts.socketPath, socketId);
-          void drained.then(() => resolve());
+          void Promise.all([drained, ...closing]).then(() => (failed.length ? reject(new Error(`hub close failed: ${failed.join(", ")}`)) : resolve()));
         });
         server.closeIdleConnections?.();
         // bus.closeAll() ended the SSE streams, but a response that has just been ended only counts as idle once its final bytes

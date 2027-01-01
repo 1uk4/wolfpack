@@ -10,14 +10,16 @@ import { refusalText } from "../../../shared/app/refusal";
 import { useRunNow, useSaveLoop, type LoopWrite } from "../hooks";
 import { describeLoop, loopChips, settingsOf, type LoopItem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
+import { useModelName } from "./model-row";
 import { RunDot } from "./live";
 import { OpenThreadLink } from "./thread-link";
 import { Countdown, History } from "./run-history";
 
 function Chips({ loop }: { loop: LoopItem }): ReactNode {
+  const modelName = useModelName(loop.assignee, loop.loop.model);
   return (
     <ul aria-label="Settings" className="flex flex-wrap gap-1.5">
-      {loopChips(loop).map((c) => (
+      {loopChips(loop, modelName).map((c) => (
         <li key={c} className="rounded-full border border-border px-2.5 py-0.5 text-xs">
           {c}
         </li>
@@ -61,6 +63,7 @@ const writeOf = (s: LoopSettings): LoopWrite => ({
     whenBusy: s.whenBusy,
     ifOffline: s.ifOffline,
     ...(s.dropAfterMinutes !== undefined ? { dropAfterMinutes: s.dropAfterMinutes } : {}),
+    model: s.model ?? null,
   },
   durationMinutes: s.durationMinutes,
 });

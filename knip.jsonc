@@ -43,7 +43,7 @@
       // preload.cjs has no importer: Electron loads it by path (path.join(__dirname, "preload.cjs") in main.cjs)
       "entry": ["electron/setup/setup.js", "electron/preload.cjs", "scripts/*.mjs"],
     },
-    "packages/memory-extension": { "entry": ["**/*.integration.test.ts"], "ignoreDependencies": ["@earendil-works/pi-durable"] },
+    "packages/memory-extension": { "entry": ["**/*.integration.test.ts", "__fixtures__/ship-child.ts"], "ignoreDependencies": ["@earendil-works/pi-durable"] },
     "packages/browser-extension": { "entry": ["**/*.integration.test.ts"] },
     // tsconfig project reference; entry resolved by path at runtime
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)

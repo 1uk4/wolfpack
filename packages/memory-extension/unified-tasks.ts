@@ -40,7 +40,6 @@ import {
   initiativeOf,
   type GraduationPreview,
   resolveShipPolicy,
-  rollupToParent,
   recordFeatureId,
   renderFeatureView,
   renderFeatureRecord,
@@ -58,9 +57,6 @@ import {
   writeEndedNotice,
   threadOfConversation,
   HttpWorkRecordStore,
-  distillTaskToFeature,
-  sweepPendingDistills,
-  runFinalPass,
   type WorkRecordStore,
   readThreadAutoShipSetting,
   createFocusStore,
@@ -81,12 +77,12 @@ import {
   overrideNote,
   GRADUATION_TIMEOUT_MS,
   WORK_TIMEOUT_MS,
-  shipAndRollup,
   runCreateBatch,
   withDeps,
   type CreateItemArgs,
 } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
+import { createShipSteps, featureWrite, NOTES_PENDING, shipPending, waitForShips } from "./ship-queue.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
 
 type WorkItemKind = CreateWorkInput["kind"];
@@ -107,6 +103,12 @@ export interface TasksConfig {
    * thread and ships on the user's yes; it ships at once when headless (see `canAsk`).
    */
   autoShip?: boolean;
+  /** Longest a tool waits for queued ship distills (a hanging one is left behind after five times this). Test seam. */
+  shipWaitMs?: number;
+  /** Pauses before each further try of a failed ship distill or catch-up (ms). Test seam. */
+  shipRetryMs?: number[];
+  /** Pause before the start's catch-up and between its distills (ms). Test seam. */
+  shipCatchUpMs?: number;
   /** Engine for graduation's distill (default: the wolf's model table). Test seam. */
   engine?: () => Engine;
   /** KB roots for graduation (default: KB_BASE / KB_OPS, den-local state under <den>/kb). Test seam. */
@@ -1082,60 +1084,21 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
       ...(config.drainTimeoutMs ? { timeoutMs: config.drainTimeoutMs } : {}),
     });
 
-  // ── memory.workLog: append — the task's log is flushed, then distilled into its feature (never fails the caller) ──
-  /** Force-drain one item's pending log observations. */
-  async function flushLog(id: string): Promise<void> {
-    if (!appendMode) return;
-    try {
-      await drain([id]);
-    } catch (err) {
-      console.warn("[tasks] work log flush failed:", err instanceof Error ? err.message : String(err));
-    }
-  }
-  async function distillTask(id: string, kind: unknown): Promise<void> {
-    if (!appendMode || !isUnit(kind)) return;
-    const store = workStoreNow();
-    if (!store) return;
-    try {
-      const r = await distillTaskToFeature({ store, engine: graduationEngine(), taskId: id, src: wolfName });
-      if (!r.ok) console.warn("[tasks] ship distill failed:", r.reason);
-    } catch (err) {
-      console.warn("[tasks] ship distill failed:", err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /** Final feature pass: catch-up distills, then one tidy of the feature's Record. Append mode only; never fails the caller. */
-  async function finalPass(featureId: string): Promise<void> {
-    if (!appendMode) return;
-    const store = workStoreNow();
-    if (!store) return;
-    try {
-      const r = await runFinalPass({ client: client.withTimeout(GRADUATION_TIMEOUT_MS), store, engine: graduationEngine(), featureId, src: wolfName });
-      if (!r.ok) console.warn("[tasks] final pass failed:", r.reason);
-    } catch (err) {
-      console.warn("[tasks] final pass failed:", err instanceof Error ? err.message : String(err));
-    }
-  }
-
-  /** Ship an item and fold it into its feature's ## Outcomes (a failed rollup never blocks the ship). Append mode: flush first, distill after; a feature gets its final pass. */
-  const ship = async (id: string) => {
-    await flushLog(id);
-    const item = await shipAndRollup(client, id, rollupToParent);
-    forgetCompletion(id);
-    await distillTask(id, item.kind);
-    if (isDeliverable(item.kind)) await finalPass(id);
-    return item;
-  };
-  /** Move an item to a stage. Archiving is the owner's call: it only flushes and distills (as before), the caller files the request. */
-  const stageItem = async (id: string, to: string) => {
-    if (to === "archived") {
-      await flushLog(id);
-      const item = await client.get(id);
-      await distillTask(id, item.kind);
-      return item;
-    }
-    return client.stage(id, to).finally(() => forgetCompletion(id));
-  };
+  const waitMs = config.shipWaitMs ?? 120_000;
+  const ships = createShipSteps({
+    den: wolfDen,
+    src: wolfName,
+    appendMode,
+    waitMs,
+    client,
+    drain,
+    workStore: workStoreNow,
+    engine: graduationEngine,
+    onShipped: (id) => forgetCompletion(id),
+    ...(config.shipRetryMs ? { retryMs: config.shipRetryMs } : {}),
+    ...(config.shipCatchUpMs === undefined ? {} : { catchUpMs: config.shipCatchUpMs }),
+  });
+  const { flushLog, distillTask, finalPass, waitForNotes, ship, stageItem } = ships;
 
   const ID_NOTE = " Optional id: act on that item instead of the bound one (the reply then warns that it is not the bound item).";
 
@@ -1189,6 +1152,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
     engine: graduationEngine,
     drain,
     ship,
+    settled: ships.settled,
     forget: forgetCompletion,
     threadRunning: () => threadRunningCheckFor(wolfDen),
     onGraduated: (id) => {
@@ -1214,9 +1178,13 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
 
   /** Ship `id` (no confirmation here: the caller gated it). The bound task also advances the binding. */
   async function shipOne(ctx: ToolContext, args: { bindNext?: boolean }, id: string, binding: ActiveBinding | null): Promise<ToolResult> {
+    const warn: string[] = [];
+    // A sub-agent's process or worktree can be gone before a queued job runs.
+    const defer = !isSubagent() && !(await resolveBindingRoot(ctx).catch(() => ({ readOnly: true }))).readOnly;
+    const shipping = { defer, signal: ctx.signal, warn };
     if (id !== binding?.taskId) {
       try {
-        const shippedOther = await ship(id);
+        const shippedOther = await ship(id, shipping);
         const unbindNote = await unbindOthersOf(ctx, id, shippedOther.title);
         // Shipped in order, so the last id of a batch sees every earlier one complete and carries the marker.
         const parentId = shippedOther.partOf as string | undefined;
@@ -1224,10 +1192,20 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
         if (parentId) {
           const fam = await featureWithChildren(shippedOther.domain as string, parentId);
           if (!fam) marker = `\n${SIBLINGS_UNKNOWN}`;
-          else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+          else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) {
+            marker = `\n${featureCompleteLine(parentId)}`;
+            // The end-of-feature report reads the feature's Record straight away.
+            const warning = await waitForNotes(parentId, ctx.signal);
+            if (warning) warn.push(warning);
+          }
         }
         return {
-          content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
+          content: [
+            {
+              type: "text",
+              text: heads([shippedLine(id) + marker, ...warn].join("\n"), { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote,
+            },
+          ],
         };
       } catch (err) {
         return failed(err);
@@ -1236,7 +1214,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
     if (!binding) return { content: [{ type: "text", text: "No task bound. Use task_bind first." }], isError: true };
     try {
       // Ship the task
-      await ship(binding.taskId);
+      await ship(binding.taskId, shipping);
 
       const found = await findItem(binding.taskId);
       const result: string[] = [shippedLine(binding.taskId)];
@@ -1265,7 +1243,12 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
         if (await clearBinding(ctx)) clearCache(binding.taskId);
         else result.push(STAYS_BOUND);
       } else {
-        if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
+        if (othersDone(all, realFeature.id as string, binding.taskId)) {
+          lastOfFeature = realFeature.id as string;
+          // As above, and the feature's cached context is written below.
+          const warning = await waitForNotes(lastOfFeature, ctx.signal);
+          if (warning) warn.push(warning);
+        }
         const openLeft = all.find((s) => s.partOf === realFeature.id && s.id !== binding.taskId && s.archived !== true && !isComplete(s));
         const next = args.bindNext !== false ? openLeft : undefined;
         if (next) {
@@ -1317,7 +1300,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
       if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
 
       return {
-        content: [{ type: "text", text: result.join("\n") }],
+        content: [{ type: "text", text: [...result, ...warn].join("\n") }],
       };
     } catch (err) {
       return failed(err);
@@ -1366,14 +1349,16 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
     name: "wolfpack-tasks",
     runtimes: ["pi-durable"],
 
-    lifecycle: { stop: () => unregisterGraduationActions(wolfDen, graduation.actions) },
+    lifecycle: {
+      stop: () => {
+        ships.stop();
+        return unregisterGraduationActions(wolfDen, graduation.actions);
+      },
+    },
 
-    // Boot-time catch-up for ship distills (append mode, main wolf only): once, in the background, failures swallowed.
+    // Catch-up for lost ship distills (append mode, main wolf only).
     onEngineReady: () => {
-      if (!appendMode || isSubagent()) return;
-      const store = workStoreNow();
-      if (!store) return;
-      void sweepPendingDistills({ client: client.withTimeout(GRADUATION_TIMEOUT_MS), store, engine: graduationEngine(), src: wolfName }).catch(() => {});
+      if (appendMode && !isSubagent()) ships.catchUp(client.withTimeout(GRADUATION_TIMEOUT_MS));
     },
 
     sections: [
@@ -1577,6 +1562,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               };
             }
 
+            const pending = shipPending(wolfDen, binding.taskId, binding.featureId) ? `\n\n${NOTES_PENDING}.` : "";
             const found = await findItem(binding.taskId);
             if (!found) {
               return {
@@ -1593,17 +1579,18 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               /* fall through to whatever is cached */
             }
             const cached = readCache(item.id as string);
-            if (cached) return { content: [{ type: "text", text: `ID: ${item.id}\n${renderFullTask(cached)}` }] };
+            if (cached) return { content: [{ type: "text", text: `ID: ${item.id}\n${renderFullTask(cached)}${pending}` }] };
             return {
               content: [
                 {
                   type: "text",
-                  text: `ID: ${item.id}\nTitle: ${item.title}\nKind: ${item.kind}\nStage: ${item.stage}\nDomain: ${binding.domain}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`,
+                  text: `ID: ${item.id}\nTitle: ${item.title}\nKind: ${item.kind}\nStage: ${item.stage}\nDomain: ${binding.domain}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}${pending}`,
                 },
               ],
             };
           }
           client.copyNote = undefined;
+          const notes = args.id && shipPending(wolfDen, args.id) ? [`${NOTES_PENDING}.`] : [];
           const targetDomains = args.domain ? [args.domain] : domains;
           const depth = args.depth ?? 1;
           const results: string[] = [];
@@ -1687,7 +1674,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           return {
-            content: [{ type: "text", text: results.join("\n\n") + (client.copyNote ? `\n\n${client.copyNote}` : "") }],
+            content: [{ type: "text", text: [...results, ...(client.copyNote ? [client.copyNote] : []), ...notes].join("\n\n") }],
           };
         },
       }),
@@ -1920,9 +1907,16 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           try {
             // The Record belongs to memory: whatever the agent writes, the
             // item's current Record section stays as it is.
-            const { body: current } = await client.getWithBody(found.item.id);
-            const record = extractRecord(current ?? "");
-            await client.updateBody(found.item.id, record ? replaceRecordSection(args.body, record) : args.body);
+            await featureWrite(
+              wolfDen,
+              waitMs,
+              async () => {
+                const { body: current } = await client.getWithBody(found.item.id);
+                const record = extractRecord(current ?? "");
+                await client.updateBody(found.item.id, record ? replaceRecordSection(args.body, record) : args.body);
+              },
+              ctx.signal,
+            );
             if (found.item.id === binding?.taskId) await writeCache(found.item);
             return {
               content: [
@@ -1959,12 +1953,16 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           try {
+            const warn: string[] = [];
             if (args.to === "archived") {
+              // The distills of a task, or into a feature.
+              const warning = await waitForNotes(target, ctx.signal);
+              if (warning) warn.push(warning);
               await stageItem(target, args.to);
               const { requestId, existing } = await fileRequest(target, { kind: "archive" });
-              return text(queuedText(requestId, existing, target, "archive"));
+              return text([queuedText(requestId, existing, target, "archive"), ...warn].join("\n"));
             }
-            const moved = args.to === doneStageName() ? await ship(target) : await stageItem(target, args.to);
+            const moved = args.to === doneStageName() ? await ship(target, { signal: ctx.signal, warn }) : await stageItem(target, args.to);
             if (isActive(moved.stage)) await syncFeatureStage(client, moved).catch(() => {});
             let reply = `${target} → ${args.to}`;
             if (isActive(moved.stage) && !binding && !isSubagent() && !(await resolveBindingRoot(ctx)).readOnly && isUnit(moved.kind)) {
@@ -1978,7 +1976,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               }
             }
             return {
-              content: [{ type: "text", text: heads(reply, { id: target, title: moved.title }, boundRef(binding)) }],
+              content: [{ type: "text", text: heads([reply, ...warn].join("\n"), { id: target, title: moved.title }, boundRef(binding)) }],
             };
           } catch (err) {
             return failed(err);
@@ -2184,6 +2182,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           ),
         }),
         async execute(args: { id?: string; ids?: string[]; named?: string[]; reconcile?: boolean }, ctx: ToolContext): Promise<ToolResult> {
+          // A graduation reads the finished Records. Reconcile only asks the hub what happened.
+          if (!args.reconcile && (await waitForShips(wolfDen, waitMs, ctx.signal)) !== "done")
+            return text(`Not graduated: ${NOTES_PENDING.toLowerCase()}. Call task_graduate again in a few minutes.`, true);
           const wanted = [...new Set([...(args.ids ?? []), ...(args.id ? [args.id] : [])].filter((x) => typeof x === "string" && x))];
           if (!wanted.length) return text("Give an id or ids.", true);
           if (!args.ids?.length) {

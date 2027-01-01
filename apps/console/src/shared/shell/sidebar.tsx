@@ -19,7 +19,16 @@ import { wolfCounts } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf, useFrameSlot } from "./frame-data";
-import { COLLAPSED_KEY, COLLAPSED_MACHINES_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, readSidebarOpen, writeCollapsed, writeSidebarOpen } from "./sidebar-state";
+import {
+  COLLAPSED_KEY,
+  COLLAPSED_MACHINES_KEY,
+  COLLAPSED_THREADS_KEY,
+  publishSidebar,
+  readCollapsed,
+  readSidebarOpen,
+  writeCollapsed,
+  writeSidebarOpen,
+} from "./sidebar-state";
 import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
 import { Den, dragsWolf } from "./sidebar/den";
 import { groupsOnScreen, MachineList } from "./sidebar/machine-list";
@@ -224,8 +233,7 @@ export function Sidebar({
     ...parts.main.map((group) => ({ wolf: group.wolf, group })),
     ...mainHeaders.map((head) => ({ wolf: head.name, head })),
   ];
-  const byMachine =
-    machinesOn && machines !== null && !isFiltering && !onlyWolf ? groupByMachine(machines, listed, (i) => i.wolf) : null;
+  const byMachine = machinesOn && machines !== null && !isFiltering && !onlyWolf ? groupByMachine(machines, listed, (i) => i.wolf) : null;
   const machineFolded = (m: SidebarMachine | null) => m !== null && foldedMachines.includes(m.id);
   const listedGroups = groupsOnScreen(byMachine, machineFolded, [...parts.pinned, ...parts.main]);
   const walk = [...listedGroups, ...(denOpen ? parts.hidden : [])].flatMap((g) => onScreen(g).flatMap((r) => [r.t, ...r.kids]));

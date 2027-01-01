@@ -17,16 +17,8 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import {
-  getHistory,
-  hubNow,
-  noteHubTime,
-  recordHistory,
-  recordLive,
-  recordReadings,
-  subscribeHistory,
-  type LoadPoint,
-} from "../../shared/pack/load-history";
+import { getHistory, hubNow, noteHubTime, recordHistory, recordLive, recordReadings, subscribeHistory, type LoadPoint } from "../../shared/pack/load-history";
+import { packPolls, packWatches, shareByKey } from "./shared-by-key";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -82,26 +74,7 @@ export function usePackLoadRead(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Runs `start` once per `key` while any mounted caller holds it; the last release stops it. */
-function shareByKey<S>(running: WeakMap<object, { members: Set<S>; stop: () => void }>, key: object, member: S, start: (members: Set<S>) => () => void): () => void {
-  let entry = running.get(key);
-  if (!entry) {
-    const members = new Set<S>([member]);
-    entry = { members, stop: start(members) };
-    running.set(key, entry);
-  } else entry.members.add(member);
-  const held = entry;
-  return () => {
-    held.members.delete(member);
-    if (held.members.size > 0) return;
-    running.delete(key);
-    held.stop();
-  };
-}
-
-type RefreshState = { refresh: () => unknown; failed: number };
-const packPolls = new WeakMap<object, { members: Set<{ current: RefreshState }>; stop: () => void }>();
-
+export type RefreshState = { refresh: () => unknown; failed: number };
 /** One poll for however many sidebars are mounted. */
 export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): void {
   const api = useApi();
@@ -172,8 +145,6 @@ function startWatch(api: ReturnType<typeof useApi>): () => void {
     if (wasOn) void unwatchPack(api, id);
   };
 }
-
-const packWatches = new WeakMap<object, { members: Set<object>; stop: () => void }>();
 
 /** Asks the hub for 1 s machine load while any caller is mounted and the tab is visible (the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
 export function usePackWatch(): void {

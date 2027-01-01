@@ -435,7 +435,6 @@ describe("sidebar machine history read", () => {
     assert.equal(reads, 1);
     assert.equal(graphs(host).length, 1);
   });
-
 });
 
 describe("sidebar live load points", () => {

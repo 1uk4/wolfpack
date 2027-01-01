@@ -815,7 +815,7 @@ describe("sidebar: thread states", () => {
     const wolf = rowOf(m.host, "luna");
     assert.ok(wolf.querySelector('[aria-label="1 needs you"]'));
     assert.ok(wolf.querySelector('[aria-label="1 failed"]'));
-    assert.equal(wolf.parentElement!.querySelector("[data-testid=wolf-threads]"), null, "the labels take the counts' room");
+    assert.ok(wolf.parentElement!.querySelector("[data-testid=wolf-threads]") === null, "the labels take the counts' room");
     await click(m.host.querySelector("[data-testid=wolf-fold][data-wolf=luna]"));
     await click(m.host.querySelector("[data-testid=thread-fold]"));
     await click(rowOf(m.host, "Broken helper"));
@@ -836,9 +836,9 @@ describe("sidebar: thread states", () => {
     assert.match(text(rowOf(m.host, "Asks")), /Needs you/);
     assert.ok(rowOf(m.host, "Asks").querySelector("[data-ws-sweep]"));
     assert.match(text(rowOf(m.host, "Packs")), /Compacting…/);
-    assert.equal(rowOf(m.host, "Packs").querySelector("[data-ws-sweep]"), null);
+    assert.ok(rowOf(m.host, "Packs").querySelector("[data-ws-sweep]") === null);
     assert.match(text(rowOf(m.host, "luna")), /Compacting…/);
-    assert.equal(rowOf(m.host, "luna").querySelector("[data-working]"), null);
+    assert.ok(rowOf(m.host, "luna").querySelector("[data-working]") === null);
   });
 
   it("a failed helper opened by its address counts as seen", async () => {
@@ -1049,13 +1049,8 @@ describe("sidebar: Den", () => {
 });
 
 describe("sidebar: machines", () => {
-  const packSystems = [
-    {
-      id: "pack",
-      required: true,
-      slots: { "sidebar.machines": MachinesSource, "sidebar.machine": MachineMeters, "sidebar.wolf": WolfSlot, "sidebar.footer": SidebarFooter },
-    },
-  ] as never;
+  const packSlots = { "sidebar.machines": MachinesSource, "sidebar.machine": MachineMeters, "sidebar.wolf": WolfSlot, "sidebar.footer": SidebarFooter };
+  const packSystems = [{ id: "pack", required: true, slots: packSlots }] as never;
   const packed = (variant: "side" | "phone" | "page" = "side", onlyWolf?: string, slotted = packSystems) => (
     <SystemsContext.Provider value={slotted}>
       <PaneProvider systems={systems}>
@@ -1259,13 +1254,12 @@ describe("sidebar: machines", () => {
         {view}
       </Profiler>
     );
-    const slots = packSystems[0]!.slots;
     const counted = [
       {
         id: "pack",
         required: true,
         slots: {
-          ...slots,
+          ...packSlots,
           "sidebar.machine": (p: { id: string }) => count(`meters ${p.id}`, <MachineMeters {...p} />),
           "sidebar.wolf": (p: { wolf: string; show: "meta" | "ring" }) => count(`wolf ${p.wolf}`, <WolfSlot {...p} />),
         },

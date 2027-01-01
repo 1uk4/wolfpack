@@ -1,7 +1,7 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7847,
+    "apps/console": 7876,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
@@ -29,6 +29,11 @@
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "apps/console",
+      "lines": 29,
+      "reason": "work-wolfpack-My0gJvh: Web Push rules the code cannot show: every push must notify, iOS ignores tags and needs the permission asked inside the tap, the worker holds no token, and why a changed endpoint is re-sent; then the races with a second writer or a tap, the saved list on a cold start, and why push is re-read and a failed one leaves the page to speak; and how an unread status, a kept item and two tabs renewing one subscription are handled"
+    },
     {
       "package": "packages/workspaces",
       "lines": 12,

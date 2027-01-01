@@ -1,13 +1,15 @@
 import { button, mountView, text, tick, unmountView } from "../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { act } from "react";
+import { V1ClientError } from "@wolfpack/client/browser";
 
 const { NeedsYouSection } = await import("./needs-you-section.tsx");
 const { NeedsYouNotify } = await import("./needs-you-notify.tsx");
 const { DesktopNoticeClicks } = await import("./desktop-notice-click.tsx");
 const { SystemsProvider } = await import("./systems-context.tsx");
+const { PushSync } = await import("../push/push-sync.tsx");
 const { memoryKeyValue } = await import("../query/persist.ts");
 const { workLinks } = await import("../../systems/work/links.ts");
 
@@ -100,23 +102,19 @@ function fakeNotification(permission: string) {
   (globalThis as Record<string, unknown>).Notification = N;
   return { made, shown, state };
 }
-/** Web Locks shared with other tabs: `taken` says another tab holds every lock; `asked` records each name requested. */
-function fakeLocks(taken: boolean) {
-  const asked: string[] = [];
-  const request = async (name: string, _o: unknown, cb: (lock: object | null) => Promise<void>) => {
-    asked.push(name);
-    return cb(taken ? null : {});
-  };
-  Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
-  return asked;
-}
+/** Web Locks shared by all tabs; `asked` records each name requested. A shared request joins shared holders only. */
 function sharedLocks() {
-  const held: Array<{ name: string }> = [];
+  const held: Array<{ name: string; mode: string }> = [];
+  const asked: string[] = [];
   const locks = {
-    request: async (name: string, o: { ifAvailable?: boolean }, cb: (lock: object | null) => Promise<void>) => {
+    request: async (name: string, o: { ifAvailable?: boolean; mode?: "shared" }, cb: (lock: object | null) => Promise<void>) => {
+      asked.push(name);
       await Promise.resolve();
-      if (o.ifAvailable && held.some((l) => l.name === name)) return cb(null);
-      const lock = { name };
+      const mode = o.mode ?? "exclusive";
+      const blocked = () => held.some((l) => l.name === name && (mode === "exclusive" || l.mode === "exclusive"));
+      if (o.ifAvailable && blocked()) return cb(null);
+      while (blocked()) await tick(5, { settle: false });
+      const lock = { name, mode };
       held.push(lock);
       try {
         await cb(lock);
@@ -128,8 +126,9 @@ function sharedLocks() {
   };
   Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
   const watching = () => held.filter((l) => l.name === "wolfpack-watching").length;
-  const watchedTabElsewhere = () => void locks.request("wolfpack-watching", {}, () => new Promise<void>(() => {}));
-  return { locks, watching, watchedTabElsewhere };
+  const watchedTabElsewhere = () => void locks.request("wolfpack-watching", { mode: "shared" }, () => new Promise<void>(() => {}));
+  const claimedElsewhere = (key: string) => void locks.request(`wolfpack-notify:${key}`, {}, () => new Promise<void>(() => {}));
+  return { locks, asked, watching, watchedTabElsewhere, claimedElsewhere };
 }
 const page = (visibility: "visible" | "hidden", focused = visibility === "visible") => {
   Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
@@ -172,19 +171,189 @@ describe("needs-you notifications", () => {
     return { arrive };
   }
 
+  interface HubPush {
+    lastError?: string;
+    refuses?: string;
+  }
+  interface PushPage {
+    tabs: ReturnType<typeof sharedLocks>;
+    saved: Map<string, string>;
+    drop(): void;
+    arrive(items: unknown[], stale?: string[]): Promise<void>;
+    reread(): Promise<void>;
+    shown(): number;
+  }
+
+  async function withPush(status: HubPush, steps: (p: PushPage) => Promise<void> = (p) => p.arrive([card])) {
+    const n = fakeNotification("granted");
+    const tabs = sharedLocks();
+    page("hidden");
+    const endpoint = "https://push.example/a";
+    const saved = new Map([["wolfpack.push.endpoint", endpoint]]);
+    let sub: object | null = { endpoint, options: { applicationServerKey: new Uint8Array([1, 2, 3]).buffer } };
+    const g = globalThis as Record<string, unknown>;
+    g.localStorage = { getItem: (k: string) => saved.get(k) ?? null, setItem: () => {}, removeItem: () => {} };
+    (window as unknown as Record<string, unknown>).PushManager = {};
+    Object.assign(navigator, {
+      serviceWorker: Object.assign(new EventTarget(), { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) }),
+    });
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const f = fakeApi(answer([]));
+      const read = async () => {
+        if (status.refuses) throw new V1ClientError(status.refuses as never, "no");
+        return { publicKey: "AQID", subscribed: true, ...(status.lastError ? { lastError: status.lastError } : {}) };
+      };
+      const m = await mountView(
+        <>
+          {section([threadSystem, workSystem])}
+          <SystemsProvider systems={[]} hidden={[]}>
+            <PushSync />
+          </SystemsProvider>
+        </>,
+        { hash: "#/", api: { ...f.api, push: { status: read } } },
+      );
+      const settle = (change: () => void, ms = 100) =>
+        act(async () => {
+          change();
+          await tick(ms);
+        });
+      await settle(() => {});
+      await steps({
+        tabs,
+        saved,
+        drop: () => (sub = null),
+        arrive: (items, stale) => {
+          f.state.answer = answer(items, stale);
+          return settle(() => m.hub.emit("needs-you", "needs-you.changed"), 400);
+        },
+        reread: () => settle(() => mock.timers.tick(60_000), 400),
+        shown: () => n.made.length,
+      });
+      return n.made.length;
+    } finally {
+      unmountView();
+      mock.timers.reset();
+      delete g.localStorage;
+      delete (window as unknown as Record<string, unknown>).PushManager;
+      delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    }
+  }
+  const stored = () => window.dispatchEvent(Object.assign(new window.Event("storage"), { key: "wolfpack.push.endpoint" }));
+  const raised = (minutesAgo: number, over: object = {}) => ({ ...card, raisedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), ...over });
+  const REFUSED = "the push service answered 403";
+  const thenFails = (status: HubPush, items: unknown[]) => async (p: PushPage) => {
+    await p.arrive(items);
+    status.lastError = REFUSED;
+    await p.reread();
+  };
+
+  it("leaves a browser with push on to the hub's push", async () => {
+    assert.equal(await withPush({}), 0);
+  });
+
+  it("speaks when the last push did not arrive", async () => {
+    assert.equal(await withPush({ lastError: REFUSED }), 1);
+  });
+
+  it("shows nothing for a failing push while another tab is watched", async () => {
+    const shown = await withPush({ lastError: REFUSED }, async (p) => {
+      p.tabs.watchedTabElsewhere();
+      await p.arrive([card]);
+    });
+    assert.equal(shown, 0);
+  });
+
+  it("announces what it left to push once a later push does not arrive", async () => {
+    const status: HubPush = {};
+    assert.equal(await withPush(status, thenFails(status, [raised(1)])), 1);
+  });
+
+  it("announces of the kept items only those raised in the last 30 minutes, a fast wolf clock counting as recent", async () => {
+    const status: HubPush = {};
+    const ahead = raised(-10, { key: "card:luna:t2:c2" });
+    assert.equal(await withPush(status, thenFails(status, [raised(31), ahead])), 1);
+  });
+
+  it("keeps an item whose wolf is stale for one read", async () => {
+    const status: HubPush = {};
+    const shown = await withPush(status, async (p) => {
+      const item = raised(1);
+      await p.arrive([item]);
+      await p.arrive([], ["luna"]);
+      await thenFails(status, [item])(p);
+    });
+    assert.equal(shown, 1);
+  });
+
+  it("stays quiet through failed status reads for 5 minutes, then speaks", async () => {
+    const status: HubPush = {};
+    const real = globalThis.setTimeout;
+    let expire: (() => void) | undefined;
+    mock.method(globalThis, "setTimeout", (fn: () => void, ms?: number) => (ms === 300_000 ? void (expire = fn) : real(fn, ms)));
+    try {
+      const shown = await withPush(status, async (p) => {
+        status.refuses = "internal";
+        await p.reread();
+        await p.arrive([raised(1)]);
+        assert.equal(p.shown(), 0);
+        await act(async () => {
+          expire?.();
+          await tick(100);
+        });
+      });
+      assert.equal(shown, 1);
+    } finally {
+      mock.restoreAll();
+    }
+  });
+
+  it("speaks at once when the hub says push is unavailable", async () => {
+    const status: HubPush = {};
+    const shown = await withPush(status, async (p) => {
+      status.refuses = "not_configured";
+      await p.reread();
+      await p.arrive([card]);
+    });
+    assert.equal(shown, 1);
+  });
+
+  it("speaks again after another tab turns push off", async () => {
+    const shown = await withPush({}, async (p) => {
+      await act(async () => {
+        p.saved.clear();
+        stored();
+        await tick(100);
+      });
+      await p.arrive([card]);
+    });
+    assert.equal(shown, 1);
+  });
+
+  it("speaks again after the browser drops the subscription", async () => {
+    const shown = await withPush({}, async (p) => {
+      p.drop();
+      await p.reread();
+      await p.arrive([card]);
+    });
+    assert.equal(shown, 1);
+  });
+
   it("stays quiet in a tab that loses the claim to another tab", async () => {
     const n = fakeNotification("granted");
-    const asked = fakeLocks(true);
+    const tabs = sharedLocks();
+    tabs.claimedElsewhere(card.key);
+    tabs.asked.length = 0;
     page("hidden");
     const m = await mounted();
     await m.arrive([card]);
-    assert.deepEqual(asked, ["wolfpack-notify:card:luna:t1:c1"]);
+    assert.deepEqual(tabs.asked, ["wolfpack-notify:card:luna:t1:c1"]);
     assert.deepEqual(n.made, []);
   });
 
   it("a watched tab claims the item and shows nothing, so no other tab shows it", async () => {
     const n = fakeNotification("granted");
-    const asked = fakeLocks(false);
+    const { asked } = sharedLocks();
     page("visible");
     const m = await mounted();
     await m.arrive([card]);

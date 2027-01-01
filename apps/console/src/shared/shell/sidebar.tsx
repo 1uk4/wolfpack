@@ -805,7 +805,7 @@ export function Sidebar({
       {page ? null : (
         <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
           <AppUpdateRow />
-          <NotifyToggle />
+          <NotifyToggle onOpen={phone ? onClose : undefined} />
           <PackPanel state={packState} fill />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>

@@ -51,6 +51,7 @@ export const ToolWritingEventSchema = base.extend({
   contentIndex: z.number().int().nonnegative(),
   name: z.string(),
 });
+/** `output` of a running call may be only its tail; the whole text comes with tool-end. */
 export const ToolUpdateEventSchema = base.extend({
   type: z.literal("tool-update"),
   turnId,

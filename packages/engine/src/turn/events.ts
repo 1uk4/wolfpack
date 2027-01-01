@@ -12,8 +12,8 @@
  * - Text streams best-effort: message_start may already carry partial text (emitted as a text-delta if nonempty),
  *   message_update text_delta/thinking_delta append. Zero-delta turns are legal. Final text is ALWAYS reconciled from
  *   message_end: any tail not yet streamed is emitted as one trailing text-delta (partial updates are throttled).
- * - Tool events: tool-start (name/callId/args), tool-update carries the FULL accumulated output (engine sends
- *   set/append/trimStart ops; details-only updates are dropped), tool-end carries the result text + isError from the
+ * - Tool events: tool-start (name/callId/args), tool-update carries only the END of the output so far, in a new length
+ *   each time so the console sees it arrive (details-only updates are dropped), tool-end carries the result text + isError from the
  *   result entry (absent entry = faulted tool = isError). Nested tool calls (parentToolCallId) are not surfaced.
  * - Object tools (`show_decision`) additionally yield an `object-upsert` just before their tool-end, for a SUCCESSFUL
  *   call only (rev = successful completed calls so far per objectId, seeded from the attach snapshot; the history fold
@@ -32,6 +32,22 @@
 import type { Actor, ThreadEvent } from "@wolfpack/protocol";
 import type { AgentEvent, SnapshotEvent } from "@earendil-works/pi-durable";
 import { objectFromCall, pinFromCall } from "./objects.js";
+
+const RUNNING_TAIL_CHARS = 512;
+
+export function tail(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const end = s.slice(-max);
+  return `…${/^[\udc00-\udfff]/.test(end) ? end.slice(1) : end}`;
+}
+
+function runningTail(output: string, last: string | undefined): string {
+  if (output.length <= RUNNING_TAIL_CHARS) return output;
+  for (let chars = RUNNING_TAIL_CHARS; ; chars--) {
+    const end = tail(output, chars);
+    if (last === undefined || JSON.stringify(end).length !== JSON.stringify(last).length) return end;
+  }
+}
 
 export type EngineEvent = AgentEvent;
 export type EngineSnapshot = SnapshotEvent;
@@ -94,6 +110,7 @@ interface MapperState {
   /** The in-flight assistant message's text/thinking blocks by content index (tool-call blocks are not tracked). */
   blocks: Map<string, { kind: "text" | "thinking"; index: number; text: string }>;
   tools: Map<string, string>;
+  tails: Map<string, string>;
   /** Object-tool calls in flight: callId -> name + args. */
   objectCalls: Map<string, { name: string; args: unknown }>;
   /** Content indexes whose tool-writing was already emitted for the message in flight. */
@@ -149,6 +166,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
     thinking: "",
     blocks: new Map(),
     tools: new Map(),
+    tails: new Map(),
     objectCalls: new Map(),
     writing: new Set<number>(),
     objectRevs: new Map(),
@@ -260,6 +278,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
     s.thinking = partial.thinking;
     seedBlocks(snap.generation?.message);
     s.tools = new Map(snap.tools.filter((t) => t.status !== "done").map((t) => [t.callId, t.output ?? ""]));
+    s.tails = new Map();
     seedObjects(snap);
     s.turnTextLen = undefined;
   };
@@ -407,7 +426,9 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
         const prev = s.tools.get(e.toolCallId) ?? "";
         const next = "set" in e.output ? e.output.set : prev.slice(e.output.trimStart ?? 0) + (e.output.append ?? "");
         s.tools.set(e.toolCallId, next);
-        out.push({ type: "tool-update", turnId: s.turnId, callId: e.toolCallId, output: next });
+        const output = runningTail(next, s.tails.get(e.toolCallId));
+        s.tails.set(e.toolCallId, output);
+        out.push({ type: "tool-update", turnId: s.turnId, callId: e.toolCallId, output });
         return;
       }
 
@@ -415,6 +436,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
         if (e.parentToolCallId || !s.turnId) return;
         const partial = s.tools.get(e.toolCallId) ?? "";
         s.tools.delete(e.toolCallId);
+        s.tails.delete(e.toolCallId);
         const msg = e.entry?.model?.[0] as { isError?: boolean } | undefined;
         // The object first: the console places it by arrival, so it lands in the message of the call that shows it.
         const call = s.objectCalls.get(e.toolCallId);

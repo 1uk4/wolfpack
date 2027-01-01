@@ -110,8 +110,8 @@ function nerveIds(host: KbDrawHost, pl: KbPulse): string[] {
 export const ITEM_TRAVEL_MS = 900;
 
 /** A memory item's place: born at its wolf, eased out to its orbit round that wolf over ITEM_TRAVEL_MS, then circling it. Reduced motion: on the orbit at once. */
-export function itemPos(body: OrbitBody, slot: number, born: number, wall: number, k: number, reduced: boolean): Pt {
-  const ring = wolfOrbitPos(body, slot, wall, reduced, k);
+export function itemPos(body: OrbitBody, slot: number, born: number, wall: number, k: number, reduced: boolean, lag = 0): Pt {
+  const ring = wolfOrbitPos(body, slot, wall - lag, reduced, k);
   if (reduced) return ring;
   const t = smooth((wall - born) / ITEM_TRAVEL_MS);
   return { x: lerp(body.x, ring.x, t), y: lerp(body.y, ring.y, t) };
@@ -128,6 +128,8 @@ export function drawKbLife(
   focus: KbFocus | null,
   m = KB_UNIT,
   targets?: KbHoverTarget[],
+  /** How far the clock of the endless orbits is behind `wall`: the time the window spent unused. */
+  lag = 0,
 ): void {
   const hasLife = Object.keys(kb.wolves).length > 0 || kb.flights.length > 0 || kb.pulses.length > 0 || Object.keys(kb.curator).length > 0;
   if (!hasLife) return;
@@ -165,7 +167,7 @@ export function drawKbLife(
     const topics = topicsOf(kb, name);
     topics.forEach((t, i) => {
       // Born at the wolf and eased out to its orbit; items past the cap wait beside their wolf.
-      const p = shown >= LIVE_TUNING.kbMaxItems ? beside(b, i, k) : itemPos(b, t.slot, t.born, wall, k, reduced);
+      const p = shown >= LIVE_TUNING.kbMaxItems ? beside(b, i, k) : itemPos(b, t.slot, t.born, wall, k, reduced, lag);
       if (shown < LIVE_TUNING.kbMaxItems) shown++;
       const grow = reduced ? smooth((wall - t.born) / 400) : 1;
       ctx.fillStyle = rgba(b.color, b.alpha);
@@ -182,14 +184,14 @@ export function drawKbLife(
     const at = domainPos(host, domain);
     if (!at) continue;
     const r = host.nodeRadius?.(id) ?? KB_DOMAIN_R * m;
-    const a = reduced ? 0 : wall / 420;
+    const a = reduced ? 0 : (wall - lag) / 420;
     ctx.lineWidth = 2 / k;
     ctx.strokeStyle = rgba(AMBER, 0.9);
     ctx.beginPath();
     ctx.arc(at.x, at.y, r + 3 / k, a, a + (reduced ? Math.PI * 2 : 1.7));
     ctx.stroke();
     if (!reduced) {
-      const g = 0.5 + 0.5 * Math.sin(wall / 260);
+      const g = 0.5 + 0.5 * Math.sin((wall - lag) / 260);
       ctx.fillStyle = rgba(AMBER, 0.08 + 0.1 * g);
       ctx.beginPath();
       ctx.arc(at.x, at.y, r + (6 + 4 * g) / k, 0, Math.PI * 2);
@@ -217,7 +219,7 @@ export function drawKbLife(
       domain: domainPos(host, domain),
       target: resultPos(host, f.result, f.domain),
     };
-    const p = f.kind === "work" && wp ? workFlightPos(f, from.beside ?? wp, wp, wall) : flightPos(f, from, wall, k, reduced);
+    const p = f.kind === "work" && wp ? workFlightPos(f, from.beside ?? wp, wp, wall) : flightPos(f, from, wall, k, reduced, lag);
     if (f.kind !== "work" && !f.result && f.stage !== "fade") {
       const n = (waiting.get(f.wolf) ?? 0) + 1;
       waiting.set(f.wolf, n);
@@ -435,11 +437,11 @@ export interface FlightPlaces {
 }
 
 /** Where a flight is at `wall` (exported for the draw tests): on its wolf's orbit until filed, then straight to the result's node; null = not drawn. */
-export function flightPos(f: KbFlight, at: FlightPlaces, wall: number, k: number, reduced: boolean): Pt | null {
+export function flightPos(f: KbFlight, at: FlightPlaces, wall: number, k: number, reduced: boolean, lag = 0): Pt | null {
   const { body } = at;
   // A flight made from a topic dot carries on from the dot's place (no second trip from the wolf).
-  if (f.born !== undefined && body && (f.stage === "queued" || f.stage === "travel")) return itemPos(body, f.slot, f.born, wall, k, reduced);
-  const orbit = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : (at.node ?? null);
+  if (f.born !== undefined && body && (f.stage === "queued" || f.stage === "travel")) return itemPos(body, f.slot, f.born, wall, k, reduced, lag);
+  const orbit = body ? wolfOrbitPos(body, f.slot, wall - lag, reduced, k) : (at.node ?? null);
   const start = at.node ?? at.beside ?? null;
   const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
   switch (f.stage) {

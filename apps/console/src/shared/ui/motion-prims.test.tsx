@@ -1,13 +1,15 @@
-/** Seam: shared/ui motion.ts, progress-ring, page-loader, working-shimmer rendered to markup. Misses the actual animation. */
+/** Seam: shared/ui motion.ts, progress-ring, page-loader, working-shimmer rendered to markup, and the endless ones in a DOM as focus comes and goes. Misses the actual animation. */
 import "../../testing/dom";
-import React from "react";
+import React, { act } from "react";
 import assert from "node:assert/strict";
-import { describe, it, afterEach } from "node:test";
+import { describe, it, afterEach, mock } from "node:test";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { motionEnabled } from "./motion.ts";
 import { ProgressRing } from "./progress-ring.tsx";
 import { PageLoader } from "./page-loader.tsx";
 import { WorkingShimmer } from "./working-shimmer.tsx";
+import { BrailleSpinner } from "./braille-spinner.tsx";
 
 describe("motionEnabled", () => {
   afterEach(() => {
@@ -74,5 +76,45 @@ describe("WorkingShimmer", () => {
     const html = renderToStaticMarkup(<WorkingShimmer color="#60a5fa" label="working…" />);
     assert.match(html, /working…/);
     assert.match(html, /#60a5fa/);
+  });
+});
+
+describe("endless animations", () => {
+  it("hold while the window is not in use and carry on when it is", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const doc = document as unknown as { hasFocus?: () => boolean };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const focus = (on: boolean) =>
+      act(async () => {
+        doc.hasFocus = () => on;
+        window.dispatchEvent(new window.Event(on ? "focus" : "blur"));
+      });
+    const frame = () => host.querySelector("[data-testid='braille-spinner']")!.textContent;
+    const sweep = () => host.querySelector("[data-ws-sweep]")!.getAttribute("style") ?? "";
+    const step = () => act(async () => mock.timers.tick(80));
+    try {
+      await act(async () =>
+        root.render(
+          <>
+            <BrailleSpinner />
+            <WorkingShimmer color="#60a5fa" />
+          </>,
+        ),
+      );
+      await focus(false);
+      const held = frame();
+      await step();
+      assert.equal(frame(), held);
+      assert.match(sweep(), /animation-play-state:\s*paused/);
+      await focus(true);
+      await step();
+      assert.notEqual(frame(), held);
+      assert.doesNotMatch(sweep(), /paused/);
+    } finally {
+      act(() => root.unmount());
+      delete doc.hasFocus;
+      mock.timers.reset();
+    }
   });
 });

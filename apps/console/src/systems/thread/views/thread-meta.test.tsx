@@ -45,6 +45,24 @@ function Harness({ start }: { start: boolean }) {
   return status(w);
 }
 
+describe("ThreadStatus away", () => {
+  it("holds the status text still while the window is not in use", async () => {
+    const doc = document as unknown as { hasFocus?: () => boolean };
+    const { api } = fakeApi();
+    const m = await mountView(status(true), { hash: "#/", api });
+    const style = () => m.host.querySelector("[data-testid=thread-working]")!.getAttribute("style") ?? "";
+    try {
+      await act(async () => {
+        doc.hasFocus = () => false;
+        window.dispatchEvent(new window.Event("blur"));
+      });
+      assert.match(style(), /animation-play-state:\s*paused/);
+    } finally {
+      delete doc.hasFocus;
+    }
+  });
+});
+
 describe("ThreadStatus turn timer", () => {
   it("puts the turn timer right after the Working text, before the cost and the badge", async () => {
     const { api } = fakeApi();

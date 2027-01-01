@@ -4,7 +4,7 @@ import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { WorkingShimmer } from "../../../shared/ui/working-shimmer";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
@@ -69,6 +69,7 @@ import { SettledAsk } from "./ask/settled-ask";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
 import { PanePanelProvider, usePanelOpen, usePanePanel } from "./panel-host";
+import { useTopOffset } from "./use-top-offset";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const leaveToList = (): void => goTo("#/threads");
@@ -77,33 +78,6 @@ const isNotFound = (e: unknown): boolean => {
   const x = e as { status?: unknown; code?: unknown } | null;
   return x?.status === 404 || x?.code === "not_found";
 };
-
-/**
- * How far the page root sits below the top of the document: a banner the shell shows above the page ("Reconnecting to the hub…")
- * pushes it down, and a height of the whole viewport would then overflow behind the phone tab bar. Measured, not assumed,
- * because the shell is not ours to read; re-measured when the body resizes (a banner appears or goes) and on window resize.
- */
-function useTopOffset(active: boolean): [(el: HTMLElement | null) => void, number] {
-  const [top, setTop] = useState(0);
-  const [el, setEl] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (!el || !active) return;
-    // The shell's top banner appears and goes away without resizing body, so no observer reliably sees it.
-    // Read the root's top once per frame (one rect read); setState bails out when the value is unchanged.
-    const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
-    measure();
-    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
-    const caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : (h: number) => clearTimeout(h);
-    let handle = 0;
-    const loop = () => {
-      measure();
-      handle = raf(loop);
-    };
-    handle = raf(loop);
-    return () => caf(handle);
-  }, [el, active]);
-  return [setEl, top];
-}
 
 /**
  * A thread page: header, transcript, and a dock slot. Reads through the thread data layer (detail, then the live stream).

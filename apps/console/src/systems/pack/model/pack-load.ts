@@ -1,4 +1,4 @@
-// The sidebar Pack panel's rows (work-wolfpack-5wm3L66): each machine with its load and heat, and its wolves with their share of the
+// The sidebar machine list's rows (work-wolfpack-5wm3L66): each machine with its load and heat, and its wolves with their share of the
 // machine's RAM and their last-24 h tokens, from GET /v1/presence. Pure; the view draws what this returns.
 import type { UpdateState } from "@wolfpack/client/runtime";
 import type { PresenceView } from "../../../shared/sdk";

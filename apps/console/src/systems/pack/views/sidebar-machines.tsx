@@ -5,14 +5,21 @@ import { graphSegments, LoadGraph } from "../../../shared/pack/load-graph";
 import { hubNow, newerPoint } from "../../../shared/pack/load-history";
 import type { SidebarMachine } from "../../../shared/pack/machine-groups";
 import { LoadRing } from "../../../shared/pack/load-ring";
+import { wolfLink } from "../../../shared/thread/thread-state";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { useMachineHistory, usePackFeed, usePackLoadRead, usePackPoll, usePackWatch } from "../hooks";
 import { compactMb, type LoadMachine } from "../model/pack-load";
 import { machineFailed, usePackUpdate } from "./pack-update";
 
 function sidebarMachines(machines: LoadMachine[]): SidebarMachine[] {
-  // The shell sets `updating`: it follows from the wolves it already reads.
-  return machines.map((m) => ({ id: m.id, name: m.name, online: m.online, updating: false, wolves: m.wolves.map((w) => w.name) }));
+  const now = Date.now();
+  return machines.map((m) => ({
+    id: m.id,
+    name: m.name,
+    online: m.online,
+    updating: wolfLink({ online: m.online, update: m.updateState }, now) === "updating",
+    wolves: m.wolves.map((w) => w.name),
+  }));
 }
 
 function Watch(): null {
@@ -38,12 +45,13 @@ function OnlineMeters({ m }: { m: LoadMachine }): ReactNode {
   const points = useMachineHistory(m.id);
   if (m.loadPct === undefined) return null;
   const fresh = m.at === undefined ? undefined : newerPoint(points, m.at);
-  // The reading the memory graph ends on, unless the poll is newer than the stream.
-  const mem = fresh
+  // The reading the memory graph ends on, unless the poll is newer than it: than the stream, or than the last reading that had memory.
+  const last = fresh
     ? graphSegments(points ?? [], "mem", hubNow())
         .at(-1)
-        ?.at(-1)?.y
+        ?.at(-1)
     : undefined;
+  const mem = last && (fresh?.memPct !== undefined || m.memPct === undefined || last.at >= (m.at ?? 0)) ? last.y : undefined;
   const ring = (key: "cpu" | "mem", name: string, value: number) => (
     <LoadRing
       label={`${m.name} ${name} ${Math.round(value)}%`}

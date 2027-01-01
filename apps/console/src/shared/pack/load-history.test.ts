@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { appendHistory, appendLive, mergeReadings, newerPoint, type PolledMachine } from "./load-history.ts";
+import { after, beforeEach, describe, it } from "node:test";
+import {
+  appendHistory,
+  appendLive,
+  getHistory,
+  mergeReadings,
+  newerPoint,
+  recordHistory,
+  recordLive,
+  resetHistoryForTests,
+  type PolledMachine,
+} from "./load-history.ts";
 
 const m = (id: string, at: number, loadPct: number, online = true): PolledMachine => ({ id, online, at, loadPct });
 
@@ -57,23 +67,85 @@ describe("appendLive", () => {
   });
 });
 
-describe("live points and sessionStorage", () => {
-  it("never writes a live point to sessionStorage", async () => {
-    const store = new Map<string, string>();
-    Object.assign(globalThis, {
-      window: {
-        location: { origin: "http://x" },
-        sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
-      },
-    });
-    const { recordHistory, recordLive, resetHistoryForTests } = await import("./load-history.ts");
-    resetHistoryForTests();
-    recordLive("a", { at: 1000, cpuPct: 5, memPct: 6 });
-    recordHistory([m("a", 60_000, 40)], 60_000);
-    const saved = JSON.parse([...store.values()][0]!);
-    assert.deepEqual(saved, { a: [{ at: 60_000, cpuPct: 40 }] });
+const store = new Map<string, string>();
+const storage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+};
+const KEY = "wolfpack:pack-load-history:http://x";
+const withStorage = (sessionStorage: object) => {
+  Object.assign(globalThis, { window: { location: { origin: "http://x" }, sessionStorage } });
+  resetHistoryForTests();
+};
+
+describe("history and sessionStorage", () => {
+  beforeEach(() => {
+    store.clear();
+    withStorage(storage);
+  });
+  after(() => {
     resetHistoryForTests();
     delete (globalThis as { window?: unknown }).window;
+  });
+
+  it("never writes a live point to sessionStorage", () => {
+    recordLive("a", { at: 1000, cpuPct: 5, memPct: 6 });
+    recordHistory([m("a", 60_000, 40)], 60_000);
+    assert.deepEqual(JSON.parse(store.get(KEY)!), { a: [{ at: 60_000, cpuPct: 40 }] });
+  });
+
+  it("restores the polled points after a reload", () => {
+    recordHistory([m("a", 30_000, 40)], 30_000);
+    recordHistory([m("a", 60_000, 50)], 60_000);
+    resetHistoryForTests();
+    assert.deepEqual(getHistory(), {
+      a: [
+        { at: 30_000, cpuPct: 40 },
+        { at: 60_000, cpuPct: 50 },
+      ],
+    });
+  });
+
+  it("drops stored points older than 3 minutes at the next write", () => {
+    store.set(
+      KEY,
+      JSON.stringify({
+        a: [
+          { at: 100_000, cpuPct: 1 },
+          { at: 500_000, cpuPct: 2 },
+        ],
+        b: [{ at: 100_000, cpuPct: 3 }],
+      }),
+    );
+    recordHistory([m("a", 560_000, 4), m("b", 1, 5, false)], 560_000);
+    assert.deepEqual(getHistory(), {
+      a: [
+        { at: 500_000, cpuPct: 2 },
+        { at: 560_000, cpuPct: 4 },
+      ],
+      b: [],
+    });
+  });
+
+  it("starts empty when the stored history is malformed or in the old {at, pct} shape", () => {
+    for (const raw of ["not json", JSON.stringify({ a: [{ at: "x", cpuPct: 1 }] }), JSON.stringify({ a: [{ at: 1000, pct: 40 }] })]) {
+      store.set(KEY, raw);
+      resetHistoryForTests();
+      assert.deepEqual(getHistory(), {}, raw);
+    }
+  });
+
+  it("keeps the history in memory when sessionStorage throws", () => {
+    const boom = () => {
+      throw new Error("denied");
+    };
+    withStorage({ getItem: boom, setItem: boom });
+    recordHistory([m("a", 30_000, 40)], 30_000);
+    recordHistory([m("a", 60_000, 50)], 60_000);
+    assert.deepEqual(
+      getHistory().a!.map((p) => p.cpuPct),
+      [40, 50],
+    );
   });
 });
 

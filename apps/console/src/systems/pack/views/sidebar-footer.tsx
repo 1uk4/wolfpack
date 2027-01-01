@@ -33,7 +33,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
               aria-label={`Retry update on ${m.name}`}
               disabled={retryable.every((r) => u.locked.has(r.machine!))}
               onClick={() => retryable.forEach(u.retry)}
-              className="min-h-11 px-2 underline"
+              className="min-h-11 px-2 underline md:min-h-6"
             >
               Retry
             </button>
@@ -46,7 +46,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
         </span>
       ))}
       {held ? (
-        <a href={UPDATES_HREF} className="flex min-h-11 items-center px-3 underline hover:text-foreground">
+        <a href={UPDATES_HREF} className="flex min-h-11 items-center px-3 underline hover:text-foreground md:min-h-6">
           {held}
         </a>
       ) : null}
@@ -58,13 +58,13 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
   const q = usePackLoadRead();
   const u = usePackUpdate();
   const retry = (
-    <button type="button" aria-label="Retry loading the pack" onClick={() => void q.refresh()} className="min-h-11 px-2 underline">
+    <button type="button" aria-label="Retry loading the pack" onClick={() => void q.refresh()} className="min-h-11 px-2 underline md:min-h-6">
       Retry
     </button>
   );
   return (
     <div data-testid="sidebar-footer" className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground">
-      <div className="flex min-h-11 shrink-0 items-center gap-2 px-3">
+      <div className="flex min-h-11 shrink-0 items-center gap-2 px-3 md:min-h-7">
         <span className="grow">
           {online} of {total} online
         </span>
@@ -77,7 +77,7 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
             {retry}
           </div>
         ) : (
-          <p className="px-3 pb-2">Loading…</p>
+          <p className="px-3 pb-2 md:pb-1">Loading…</p>
         )
       ) : (
         <>
@@ -87,7 +87,7 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
               {retry}
             </div>
           ) : null}
-          {q.data.length === 0 ? <p className="px-3 pb-2">No machines reporting.</p> : null}
+          {q.data.length === 0 ? <p className="px-3 pb-2 md:pb-1">No machines reporting.</p> : null}
           <PackUpdateLine u={u} hosts={q.data} />
           {q.data.map((m) => (
             <MachineNotes key={m.id} m={m} u={u} />

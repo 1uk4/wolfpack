@@ -1,4 +1,4 @@
-/** Seam: Update everything and the Pack header button as rendered: labels, the lock while machines update, and the commands they send. */
+/** Seam: Update everything and the sidebar footer button as rendered: labels, the lock while machines update, and the commands they send. */
 import { button, mountView, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";

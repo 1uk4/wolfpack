@@ -153,7 +153,6 @@ export function usePackUpdate(): PackUpdate {
   };
 }
 
-/** The footer's one text button. */
 export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
   if (!u.kind) {
     return u.hubFailed ? (
@@ -173,7 +172,7 @@ export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
         disabled={u.kind === "updating"}
         aria-busy={u.kind === "updating" || undefined}
         onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
-        className={`flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
+        className={`flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs md:min-h-6 font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
           u.kind === "retry" ? "text-destructive" : "text-primary"
         }`}
       >
@@ -218,7 +217,7 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
     <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground">
       <span>{u.version ? `${u.version} ready` : "Update ready"}</span>
       {u.notes ? (
-        <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground">
+        <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground md:min-h-6">
           What's new
         </button>
       ) : null}
@@ -226,7 +225,7 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
         <span key={key(r)} className="min-w-0 truncate text-destructive">
           {r.name} · {r.machine ?? "hub"} update failed
           {r.machine !== null ? (
-            <button type="button" disabled={u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline">
+            <button type="button" disabled={u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline md:min-h-6">
               Retry
             </button>
           ) : null}

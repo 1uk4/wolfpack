@@ -27,7 +27,6 @@ export const COLLAPSED_KEY = "wolfpack:sidebar-collapsed-wolves";
 /** Threads whose helpers the owner folded, kept per browser. */
 export const COLLAPSED_THREADS_KEY = "wolfpack:sidebar-collapsed-threads";
 
-/** Machines the owner folded in the list, kept per browser. */
 export const COLLAPSED_MACHINES_KEY = "wolfpack:sidebar-collapsed-machines";
 
 export function readCollapsed(store: Store, key: string): string[] {

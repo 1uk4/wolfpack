@@ -3,7 +3,7 @@ import { fakeHub, location, mountView, text, tick, unmountView } from "../../../
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { V1ClientError } from "@wolfpack/client/browser";
-import { act } from "react";
+import { act, useState } from "react";
 
 const storage = () => {
   const mem = new Map<string, string>();
@@ -151,6 +151,23 @@ describe("sidebar machine meters", () => {
     await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at: at - 1000, load: load(50, 60, 10) } }));
     await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at, load: noMem } }));
     assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 52%", "zulu Memory 60%"]);
+  });
+
+  it("shows the poll's memory value when it is newer than the last reading that has one", async () => {
+    const hub = fakeHub();
+    const at = Date.now();
+    let polledAt = 1000;
+    const p = () => ({ ...presence(), machines: presence().machines.map((m) => ({ ...m, at: polledAt })) });
+    const { host } = await mountView(view(), { hash: "#/", hub, api: api({}, p) });
+    await tick();
+    const emit = (t: number, l: object) => act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at: t, load: l } }));
+    await emit(at - 1000, load(50, 60, 10));
+    polledAt = at - 500;
+    await act(async () => hub.emit("pack.machines", "presence.changed", {}));
+    await tick();
+    const { memPct: _, ...noMem } = load(52, 0, 10);
+    await emit(at, noMem);
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 52%", "zulu Memory 72%"]);
   });
 
   it("says update failed on an offline machine's row", async () => {
@@ -346,6 +363,55 @@ describe("sidebar live-load watch: rollback and pause", () => {
     } finally {
       setVis("visible");
       unmountView();
+    }
+  });
+});
+
+describe("sidebar machine list mounted twice", () => {
+  it("runs one poll timer and one watch until the last one unmounts", async () => {
+    // The 30 s poll timers are held here and fired by hand; every other timer stays real.
+    const pending = new Map<object, () => void>();
+    const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+    mock.method(globalThis, "setTimeout", (fn: () => void, ms?: number) => {
+      if (ms !== 30_000) return real.set(fn, ms);
+      const handle = {};
+      pending.set(handle, fn);
+      return handle;
+    });
+    mock.method(globalThis, "clearTimeout", (h: never) => void (pending.delete(h) || real.clear(h)));
+    mock.timers.enable({ apis: ["setInterval"] });
+    let gets = 0;
+    const calls: string[] = [];
+    let show!: (n: number[]) => void;
+    function Both() {
+      const [list, set] = useState([1, 2]);
+      show = set;
+      return list.map((k) => <MachinesSource key={k} watch onChange={() => {}} />);
+    }
+    const a = api({ watch: async () => void calls.push("PUT"), unwatch: async () => void calls.push("DELETE") }, () => (gets++, presence()));
+    const polls = async () => {
+      const before = gets;
+      const due = [...pending.values()];
+      pending.clear();
+      await act(async () => due.forEach((fn) => fn()));
+      await tick();
+      return [due.length, gets - before];
+    };
+    try {
+      await mountView(<Both />, { hash: "#/", api: a });
+      await tick();
+      assert.deepEqual(calls, ["PUT"]);
+      assert.deepEqual(await polls(), [1, 1]);
+      await act(async () => show([2]));
+      await act(async () => mock.timers.tick(20_000));
+      assert.deepEqual(calls, ["PUT", "PUT"]);
+      assert.deepEqual(await polls(), [1, 1]);
+      await act(async () => show([]));
+      assert.deepEqual(calls, ["PUT", "PUT", "DELETE"]);
+      assert.deepEqual(await polls(), [0, 0]);
+    } finally {
+      unmountView();
+      mock.restoreAll();
     }
   });
 });

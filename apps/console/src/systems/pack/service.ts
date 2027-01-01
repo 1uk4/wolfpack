@@ -80,7 +80,7 @@ export const queries = {
     },
     meta: { persist: true },
   }),
-  /** The sidebar Pack panel: every machine's load and its wolves' memory and 24 h tokens, from presence (workerd reports every 30 s). */
+  /** The sidebar machine list: every machine's load and its wolves' memory and 24 h tokens, from presence (workerd reports every 30 s). */
   load: (api: Api): QueryDef<LoadMachine[]> => ({
     queryKey: keys.load(),
     queryFn: async ({ signal }) => packLoad(await api.presence.get(undefined, { signal })),

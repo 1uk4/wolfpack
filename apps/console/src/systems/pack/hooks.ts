@@ -82,8 +82,31 @@ export function usePackLoadRead(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
+/** Runs `start` once per `key` while any mounted caller holds it; the last release stops it. */
+function shareByKey<S>(running: WeakMap<object, { members: Set<S>; stop: () => void }>, key: object, member: S, start: (members: Set<S>) => () => void): () => void {
+  let entry = running.get(key);
+  if (!entry) {
+    const members = new Set<S>([member]);
+    entry = { members, stop: start(members) };
+    running.set(key, entry);
+  } else entry.members.add(member);
+  const held = entry;
+  return () => {
+    held.members.delete(member);
+    if (held.members.size > 0) return;
+    running.delete(key);
+    held.stop();
+  };
+}
+
+type RefreshState = { refresh: () => unknown; failed: number };
+const packPolls = new WeakMap<object, { members: Set<{ current: RefreshState }>; stop: () => void }>();
+
+/** One poll for however many sidebars are mounted. */
 export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): void {
-  useHealthRefresh(q, PACK_LOAD_POLL_MS);
+  const api = useApi();
+  const state = useRefreshState(q);
+  useEffect(() => shareByKey(packPolls, api, state, (members) => startRefresh(PACK_LOAD_POLL_MS, () => members.values().next().value!.current)), [api, state]);
 }
 /** One machine's last 3 min of load: filled from the hub after a reload, then by the live stream. Sample mode supplies a made-up one. */
 export function useMachineHistory(id: string): LoadPoint[] | undefined {
@@ -113,45 +136,49 @@ export function usePackFeed(machines: LoadMachine[] | undefined): void {
     recordLive(row.id, point);
   });
 }
-/** Asks the hub for 1 s machine load while the caller is mounted and the tab is visible (the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
+function startWatch(api: ReturnType<typeof useApi>): () => void {
+  const id = `w${Math.random().toString(36).slice(2, 12)}`;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+  };
+  const start = () => {
+    if (timer !== undefined) return;
+    let read = false;
+    const watch = async () => {
+      if (!(await watchPack(api, id)) || read) return;
+      read = true;
+      const past = await readLoadHistory(api);
+      if (!past) return;
+      noteHubTime(past.now);
+      for (const m of past.machines) recordReadings(m.id, m.points);
+    };
+    void watch();
+    timer = setInterval(() => void watch(), WATCH_RENEW_MS);
+  };
+  const onVis = () => {
+    if (document.visibilityState !== "hidden") return start();
+    const wasOn = timer !== undefined;
+    stop();
+    if (wasOn) void unwatchPack(api, id); // paused: drop the lease now so the hub stops asking workers for 1 s load
+  };
+  if (document.visibilityState !== "hidden") start();
+  document.addEventListener("visibilitychange", onVis);
+  return () => {
+    document.removeEventListener("visibilitychange", onVis);
+    const wasOn = timer !== undefined;
+    stop();
+    if (wasOn) void unwatchPack(api, id);
+  };
+}
+
+const packWatches = new WeakMap<object, { members: Set<object>; stop: () => void }>();
+
+/** Asks the hub for 1 s machine load while any caller is mounted and the tab is visible (the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
 export function usePackWatch(): void {
   const api = useApi();
-  useEffect(() => {
-    const id = `w${Math.random().toString(36).slice(2, 12)}`;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const stop = () => {
-      if (timer !== undefined) clearInterval(timer);
-      timer = undefined;
-    };
-    const start = () => {
-      if (timer !== undefined) return;
-      let read = false;
-      const watch = async () => {
-        if (!(await watchPack(api, id)) || read) return;
-        read = true;
-        const past = await readLoadHistory(api);
-        if (!past) return;
-        noteHubTime(past.now);
-        for (const m of past.machines) recordReadings(m.id, m.points);
-      };
-      void watch();
-      timer = setInterval(() => void watch(), WATCH_RENEW_MS);
-    };
-    const onVis = () => {
-      if (document.visibilityState !== "hidden") return start();
-      const wasOn = timer !== undefined;
-      stop();
-      if (wasOn) void unwatchPack(api, id); // paused: drop the lease now so the hub stops asking workers for 1 s load
-    };
-    if (document.visibilityState !== "hidden") start();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      const wasOn = timer !== undefined;
-      stop();
-      if (wasOn) void unwatchPack(api, id);
-    };
-  }, [api]);
+  useEffect(() => shareByKey(packWatches, api, {}, () => startWatch(api)), [api]);
 }
 export function useHealth(): QueryShape<HealthView> {
   return useServiceQuery(queries.health(useApi()));
@@ -292,31 +319,40 @@ export const HEALTH_POLL_MS = 8000;
 export const HEALTH_POLL_MAX_MS = 60000;
 
 export function useHealthRefresh(q: Pick<QueryShape<unknown>, "refresh" | "error">, baseMs: number = HEALTH_POLL_MS): void {
-  const state = useRef({ refresh: q.refresh, failed: 0 });
+  const state = useRefreshState(q);
+  useEffect(() => startRefresh(baseMs, () => state.current), [baseMs, state]);
+}
+
+function useRefreshState(q: Pick<QueryShape<unknown>, "refresh" | "error">): { current: RefreshState } {
+  const state = useRef<RefreshState>({ refresh: q.refresh, failed: 0 });
   state.current.refresh = q.refresh;
   state.current.failed = q.error ? Math.max(state.current.failed, 1) : 0;
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const next = () => {
-      const wait = Math.min(HEALTH_POLL_MAX_MS, baseMs * 2 ** Math.min(state.current.failed, 6));
-      timer = setTimeout(async () => {
-        if (stopped) return;
-        try {
-          await state.current.refresh();
-        } catch {
-          /* the query keeps the error */
-        }
-        if (state.current.failed > 0) state.current.failed++;
-        if (!stopped) next();
-      }, wait);
-    };
-    next();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [baseMs]);
+  return state;
+}
+
+function startRefresh(baseMs: number, state: () => RefreshState): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const next = () => {
+    const wait = Math.min(HEALTH_POLL_MAX_MS, baseMs * 2 ** Math.min(state().failed, 6));
+    timer = setTimeout(async () => {
+      if (stopped) return;
+      try {
+        await state().refresh();
+      } catch {
+        /* the query keeps the error */
+      }
+      // The last holder may have left while the read ran; there is then no state to read.
+      if (stopped) return;
+      if (state().failed > 0) state().failed++;
+      next();
+    }, wait);
+  };
+  next();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+  };
 }
 
 /** A machine's update subscription; `null`: nothing to ask (offline, or the machine cannot answer). */

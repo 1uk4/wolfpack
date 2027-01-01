@@ -10,7 +10,6 @@ import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
 import { groupByMachine, type SidebarMachine } from "../pack/machine-groups";
 import { useMachinesShown } from "../pack/machines-pref";
-import { wolfLink, type WolfLink } from "../thread/thread-state";
 import { useIsWide } from "../ui/use-media";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
@@ -23,7 +22,7 @@ import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfP
 import { COLLAPSED_KEY, COLLAPSED_MACHINES_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, readSidebarOpen, writeCollapsed, writeSidebarOpen } from "./sidebar-state";
 import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
 import { Den, dragsWolf } from "./sidebar/den";
-import { MachineRow } from "./sidebar/machine-row";
+import { groupsOnScreen, MachineList } from "./sidebar/machine-list";
 import { SubagentRow } from "./sidebar/helper-row";
 import { markFailureSeen, useSeenFailures } from "./seen-failures";
 import { sumAttention } from "../thread/attention";
@@ -225,26 +224,10 @@ export function Sidebar({
     ...parts.main.map((group) => ({ wolf: group.wolf, group })),
     ...mainHeaders.map((head) => ({ wolf: head.name, head })),
   ];
-  const linkOf = (m: SidebarMachine): WolfLink => {
-    if (m.online) return "online";
-    const updating = m.wolves.some((name) => {
-      const w = wolfByName.get(name);
-      return w !== undefined && wolfLink(w, Date.now()) === "updating";
-    });
-    return updating ? "updating" : "offline";
-  };
   const byMachine =
-    machinesOn && machines !== null && !isFiltering && !onlyWolf
-      ? groupByMachine(
-          machines.map((m) => ({ ...m, updating: linkOf(m) === "updating" })),
-          listed,
-          (i) => i.wolf,
-        )
-      : null;
+    machinesOn && machines !== null && !isFiltering && !onlyWolf ? groupByMachine(machines, listed, (i) => i.wolf) : null;
   const machineFolded = (m: SidebarMachine | null) => m !== null && foldedMachines.includes(m.id);
-  const listedGroups = byMachine
-    ? byMachine.filter((b) => !machineFolded(b.machine)).flatMap((b) => b.items.flatMap((i) => (i.group ? [i.group] : [])))
-    : [...parts.pinned, ...parts.main];
+  const listedGroups = groupsOnScreen(byMachine, machineFolded, [...parts.pinned, ...parts.main]);
   const walk = [...listedGroups, ...(denOpen ? parts.hidden : [])].flatMap((g) => onScreen(g).flatMap((r) => [r.t, ...r.kids]));
   const flip = (key: string, set: Dispatch<SetStateAction<string[]>>, id: string) =>
     set((list) => {
@@ -401,34 +384,6 @@ export function Sidebar({
     <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} {...wolfExtras(w.name)} />
   );
   const renderItem = (i: (typeof listed)[number]): ReactNode[] => (i.group ? renderGroup(i.group) : i.head ? [header(i.head)] : []);
-  const renderMachine = ({ machine, items }: NonNullable<typeof byMachine>[number]): ReactNode => {
-    const rows = items.map((i) => <div key={i.wolf}>{renderItem(i)}</div>);
-    if (!machine)
-      return (
-        <div key="no-machine" className="mt-3">
-          {rows}
-        </div>
-      );
-    const folded = machineFolded(machine);
-    const link = linkOf(machine);
-    const total = sumAttention(items.map((i) => wolfAttention(i.group, wolfByName.get(i.wolf), needs, errored)));
-    return (
-      <div key={machine.id}>
-        <MachineRow
-          machine={machine}
-          link={link}
-          folded={folded}
-          onToggle={() => flip(COLLAPSED_MACHINES_KEY, setFoldedMachines, machine.id)}
-          holds={folded && focusedPath === THREADS_PATH && items.some((i) => i.group?.rows.some((r) => [r.t, ...r.kids].some((t) => t.id === focusedThread)))}
-          // The machine's own Offline label already covers its wolves.
-          below={folded ? { ...total, offline: link === "offline" ? 0 : total.offline } : undefined}
-          Meters={Meters}
-        />
-        {folded ? null : <div className="ml-2.5">{rows}</div>}
-      </div>
-    );
-  };
-
   // A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
   const shown = phone || page || (open && !narrow);
   // The machine list is reported only while its feed is mounted: drop it with the feed rather than show it stale.
@@ -602,7 +557,15 @@ export function Sidebar({
           <>
             {isFiltering ? null : <NeedsYouSection />}
             {byMachine ? (
-              byMachine.map(renderMachine)
+              <MachineList
+                list={byMachine}
+                folded={machineFolded}
+                onToggle={(id) => flip(COLLAPSED_MACHINES_KEY, setFoldedMachines, id)}
+                renderItem={renderItem}
+                attention={(i) => wolfAttention(i.group, wolfByName.get(i.wolf), needs, errored)}
+                openThread={focusedPath === THREADS_PATH ? focusedThread : null}
+                Meters={Meters}
+              />
             ) : (
               <>
                 {parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (

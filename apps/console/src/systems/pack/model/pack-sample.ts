@@ -1,6 +1,6 @@
 import type { LoadMachine } from "./pack-load";
 
-/** Review data for the sidebar Pack panel: set localStorage `wolfpack:pack-sample` = "1" to show it instead of the hub's presence. */
+/** Review data for the sidebar machine list: set localStorage `wolfpack:pack-sample` = "1" to show it instead of the hub's presence. */
 export const PACK_SAMPLE_KEY = "wolfpack:pack-sample";
 const w = (name: string, rssMb: number, memShare: number, tokens: number, usd: number) => ({ name, online: true, rssMb, memShare, tokens, usd });
 export const PACK_SAMPLE: LoadMachine[] = [

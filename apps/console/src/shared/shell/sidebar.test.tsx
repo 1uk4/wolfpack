@@ -2,8 +2,8 @@
 import { mountView, text, tick, unmountView } from "../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { act, useState } from "react";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { act, Profiler, useState, type ReactNode } from "react";
 
 const mem = new Map<string, string>();
 const localStorage = {
@@ -45,6 +45,7 @@ const { RolledUp } = await import("./sidebar/state-line.tsx");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SystemsContext } = await import("../slots.tsx");
 const { setWide } = await import("../../testing/dom.ts");
+const { recordLive } = await import("../pack/load-history.ts");
 const { SidebarFooter } = await import("../../systems/pack/views/sidebar-footer.tsx");
 const { MachinesSource, MachineMeters, WolfSlot } = await import("../../systems/pack/views/sidebar-machines.tsx");
 
@@ -1055,10 +1056,10 @@ describe("sidebar: machines", () => {
       slots: { "sidebar.machines": MachinesSource, "sidebar.machine": MachineMeters, "sidebar.wolf": WolfSlot, "sidebar.footer": SidebarFooter },
     },
   ] as never;
-  const packed = (variant: "side" | "phone" | "page" = "side") => (
-    <SystemsContext.Provider value={packSystems}>
+  const packed = (variant: "side" | "phone" | "page" = "side", onlyWolf?: string, slotted = packSystems) => (
+    <SystemsContext.Provider value={slotted}>
       <PaneProvider systems={systems}>
-        <Sidebar systems={systems} variant={variant} />
+        <Sidebar systems={systems} variant={variant} onlyWolf={onlyWolf} />
       </PaneProvider>
     </SystemsContext.Provider>
   );
@@ -1077,6 +1078,7 @@ describe("sidebar: machines", () => {
   let machines: ReturnType<typeof machine>[];
   let wolves: { name: string; machine: string; state: string }[];
   let watches = 0;
+  let unwatches = 0;
   const packApi = () => ({
     ...api,
     wolves: { list: async () => ({ items: wolves }) },
@@ -1088,21 +1090,22 @@ describe("sidebar: machines", () => {
         hub: { machine: "hub", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
       }),
       watch: async () => void watches++,
-      unwatch: async () => {},
+      unwatch: async () => void unwatches++,
     },
     updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: false, components: [] }) },
   });
   beforeEach(() => {
     watches = 0;
+    unwatches = 0;
     machines = [machine("m2", "zulu", "online", ["luna"]), machine("m1", "alpha", "online", ["rex"])];
     wolves = [
       { name: "luna", machine: "m2", state: "online" },
       { name: "rex", machine: "m1", state: "online" },
     ];
   });
-  const mount = async (variant?: "side" | "phone" | "page") => {
+  const mount = async (variant?: "side" | "phone" | "page", slotted?: typeof packSystems) => {
     unmountView();
-    const m = await mountView(packed(variant), { hash: "#/work", api: packApi(), prefs });
+    const m = await mountView(packed(variant, undefined, slotted), { hash: "#/work", api: packApi(), prefs });
     await act(async () => {
       await tick();
     });
@@ -1220,6 +1223,62 @@ describe("sidebar: machines", () => {
     assert.doesNotMatch(text(machineRow(m.host, "m2")), /Offline/);
     assert.match(text(machineRow(m.host, "m1")), /Offline/);
     assert.equal(dots(m.host), 0);
+  });
+
+  it("search and ?wolf= stay flat and release the machine watch", async () => {
+    mem.set("wolfpack:sidebar-machines", "1");
+    const m = await mount();
+    assert.deepEqual([names(m.host), watches, unwatches], [["m1", "m2"], 1, 0]);
+    await type(m.host.querySelector("[data-testid=session-search]"), "Rex");
+    assert.deepEqual([names(m.host), unwatches], [[], 1]);
+    unmountView();
+    watches = 0;
+    const one = await mountView(packed("page", "rex"), { hash: "#/threads?wolf=rex", api: packApi(), prefs });
+    await act(async () => {
+      await tick();
+    });
+    assert.deepEqual([names(one.host), watches], [[], 0]);
+    assert.ok(row(one.host, "rex"));
+  });
+
+  it("keeps the Den as the list's last row with machines on", async () => {
+    mem.set("wolfpack:sidebar-machines", "1");
+    store.set("console.sidebar", { wolfPrefs: { pinned: [], hidden: ["rex"] } });
+    const m = await mount();
+    assert.deepEqual(names(m.host), ["m1", "m2"]);
+    assert.match(text(m.host.querySelector("#session-list")!.lastElementChild!), /^Den/);
+  });
+
+  it("a 1 s reading rerenders no wolf row and no other machine's meters", async () => {
+    mem.set("wolfpack:sidebar-machines", "1");
+    // The load graphs tick every second on their own; hold that timer.
+    mock.timers.enable({ apis: ["setInterval"] });
+    const commits: string[] = [];
+    const count = (id: string, view: ReactNode) => (
+      <Profiler id={id} onRender={() => void commits.push(id)}>
+        {view}
+      </Profiler>
+    );
+    const slots = packSystems[0]!.slots;
+    const counted = [
+      {
+        id: "pack",
+        required: true,
+        slots: {
+          ...slots,
+          "sidebar.machine": (p: { id: string }) => count(`meters ${p.id}`, <MachineMeters {...p} />),
+          "sidebar.wolf": (p: { wolf: string; show: "meta" | "ring" }) => count(`wolf ${p.wolf}`, <WolfSlot {...p} />),
+        },
+      },
+    ] as never;
+    try {
+      await mount(undefined, counted);
+      commits.length = 0;
+      await act(async () => recordLive("m2", { at: Date.now(), cpuPct: 50, memPct: 40 }));
+      assert.deepEqual([...new Set(commits)], ["meters m2"]);
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   it("shows one footer with the wolves online in the side, phone and phone page views", async () => {

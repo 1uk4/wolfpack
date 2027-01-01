@@ -25,7 +25,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
   return (
     <>
       {failed.length > 0 ? (
-        <span data-testid="pack-machine-update-failed" className="flex items-center gap-1 px-3 text-destructive">
+        <span data-testid="pack-machine-update-failed" className="flex items-center gap-1 px-3 text-destructive max-md:pr-0">
           {m.name}: update failed
           {retryable.length > 0 ? (
             <button
@@ -41,13 +41,17 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
         </span>
       ) : null}
       {errors.map((e) => (
-        <span key={e} data-testid="pack-machine-error" className="px-3 text-destructive">
+        <span key={e} data-testid="pack-machine-error" className="px-3 text-destructive max-md:order-1 max-md:w-full">
           {m.name}: {e}
         </span>
       ))}
       {held ? (
-        <a href={UPDATES_HREF} className="flex min-h-11 items-center px-3 underline hover:text-foreground md:min-h-6">
-          {held}
+        <a
+          href={UPDATES_HREF}
+          title={held}
+          className="flex min-h-11 items-center px-3 underline hover:text-foreground max-md:order-1 max-md:w-full max-md:min-w-0 md:min-h-6"
+        >
+          <span className="max-md:truncate">{held}</span>
         </a>
       ) : null}
     </>
@@ -63,8 +67,12 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
     </button>
   );
   return (
-    <div data-testid="sidebar-footer" className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground">
-      <div className="flex min-h-11 shrink-0 items-center gap-2 px-3 md:min-h-7">
+    // Below md the notes flow as a wrapping row, so the update line and the first failure share a line; waiting machines sort last.
+    <div
+      data-testid="sidebar-footer"
+      className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground max-md:flex-row max-md:flex-wrap max-md:content-start max-md:items-center"
+    >
+      <div className="flex min-h-11 shrink-0 items-center gap-2 px-3 max-md:w-full md:min-h-7">
         <span className="grow">
           {online} of {total} online
         </span>
@@ -72,22 +80,22 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
       </div>
       {q.data === undefined ? (
         q.error ? (
-          <div role="alert" className="flex items-center gap-2 px-3 text-destructive">
+          <div role="alert" className="flex items-center gap-2 px-3 text-destructive max-md:w-full">
             <span className="grow">Could not load the pack.</span>
             {retry}
           </div>
         ) : (
-          <p className="px-3 pb-2 md:pb-1">Loading…</p>
+          <p className="px-3 pb-2 max-md:w-full md:pb-1">Loading…</p>
         )
       ) : (
         <>
           {q.error ? (
-            <div role="alert" className="flex items-center gap-2 px-3">
+            <div role="alert" className="flex items-center gap-2 px-3 max-md:w-full">
               <span className="grow">Couldn't refresh</span>
               {retry}
             </div>
           ) : null}
-          {q.data.length === 0 ? <p className="px-3 pb-2 md:pb-1">No machines reporting.</p> : null}
+          {q.data.length === 0 ? <p className="px-3 pb-2 max-md:w-full md:pb-1">No machines reporting.</p> : null}
           <PackUpdateLine u={u} hosts={q.data} />
           {q.data.map((m) => (
             <MachineNotes key={m.id} m={m} u={u} />

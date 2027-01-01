@@ -214,7 +214,7 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
     u.rows.filter((r) => !hosts.some((h) => onHost(r, h))),
   );
   return (
-    <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground">
+    <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground max-md:max-w-full max-md:shrink-0 max-md:pr-0">
       <span>{u.version ? `${u.version} ready` : "Update ready"}</span>
       {u.notes ? (
         <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground md:min-h-6">

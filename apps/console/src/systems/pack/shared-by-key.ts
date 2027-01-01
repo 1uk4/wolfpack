@@ -1,5 +1,5 @@
 // What every mounted sidebar shares: one machine poll and one live-load watch per api.
-import type { RefreshState } from "./hooks";
+export type RefreshState = { refresh: () => unknown; failed: number };
 
 type Running<S> = WeakMap<object, { members: Set<S>; stop: () => void }>;
 export const packPolls: Running<{ current: RefreshState }> = new WeakMap();

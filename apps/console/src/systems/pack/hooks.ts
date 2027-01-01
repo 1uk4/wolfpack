@@ -18,7 +18,7 @@ import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/f
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
 import { getHistory, hubNow, noteHubTime, recordHistory, recordLive, recordReadings, subscribeHistory, type LoadPoint } from "../../shared/pack/load-history";
-import { packPolls, packWatches, shareByKey } from "./shared-by-key";
+import { packPolls, packWatches, shareByKey, type RefreshState } from "./shared-by-key";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -74,7 +74,6 @@ export function usePackLoadRead(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-export type RefreshState = { refresh: () => unknown; failed: number };
 /** One poll for however many sidebars are mounted. */
 export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): void {
   const api = useApi();

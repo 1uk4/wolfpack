@@ -1,7 +1,6 @@
 "use client";
 // The owner's left sidebar; a click navigates the focused pane, and data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
-import { PHONE_ICON_RESERVE } from "../thread/bar-icon";
 import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Search, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
@@ -609,8 +608,8 @@ export function Sidebar({
         ) : null}
       </div>
       {page && !wide && Footer ? (
-        // Stuck above the floating chat icon: main scrolls (and a banner makes even a short list scroll), so in flow it would pass under it.
-        <div className="sticky bottom-0 z-10 bg-background p-2" style={{ paddingBottom: PHONE_ICON_RESERVE }}>
+        // Stuck to the bottom: main scrolls (and a banner makes even a short list scroll). The right padding keeps clear of the floating chat icon.
+        <div className="sticky bottom-0 z-10 bg-background pb-1 pl-2 pr-16">
           <Footer online={wolvesOnline} total={wolves.length} />
         </div>
       ) : null}

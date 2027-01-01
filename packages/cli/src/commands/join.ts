@@ -66,6 +66,38 @@ export interface JoinDeps {
   log: (m: string) => void;
   /** Default workerd entry (beside the running bundle). */
   defaultWorkerd: () => string;
+  runUserRoot?: string;
+}
+
+function startUserService(d: JoinDeps): void {
+  const dir = path.join(d.runUserRoot ?? "/run/user", String(d.uid));
+  const bus = path.join(dir, "bus");
+  const derived = existsSync(dir)
+    ? { ...d.env, XDG_RUNTIME_DIR: dir, ...(existsSync(bus) ? { DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus}` } : {}) }
+    : undefined;
+  const sc = `XDG_RUNTIME_DIR=${dir} systemctl --user`;
+  const commands = [`sudo loginctl enable-linger ${d.user}`, `${sc} daemon-reload`, `${sc} enable --now ${SERVICE_NAME}`].join("\n");
+  const first = d.env.XDG_RUNTIME_DIR ? d.env : derived;
+  if (!first)
+    throw new CliError(
+      "failed",
+      `this shell has no systemd user session (${dir} does not exist). The machine is paired and the service is written; run:\n${commands}`,
+    );
+  let failed = tryStart(d, first);
+  if (failed && d.env.XDG_RUNTIME_DIR && derived) failed = tryStart(d, derived);
+  if (failed) throw new CliError("failed", `${failed}\n${commands}`);
+}
+
+function tryStart(d: JoinDeps, env: NodeJS.ProcessEnv): string | undefined {
+  const sc = (...a: string[]) => d.run("systemctl", ["--user", ...a], env);
+  const r1 = sc("daemon-reload");
+  const r2 = r1.status === 0 ? sc("enable", "--now", `${SERVICE_NAME}.service`) : r1;
+  if (r2.status !== 0) return `systemctl --user failed: ${(r2.stderr || r2.stdout).trim()}\nIs a systemd user session running? Run:`;
+  const r3 = sc("restart", `${SERVICE_NAME}.service`); // pick up a rewritten unit on re-run
+  const r4 = r3.status === 0 ? sc("is-active", `${SERVICE_NAME}.service`) : r3;
+  if (r4.status !== 0)
+    return `the worker service did not start: ${(r4.stderr || r4.stdout).trim() || "not active"}\nSee: journalctl --user -u ${SERVICE_NAME}\nTo start it by hand, run:`;
+  return undefined;
 }
 
 /** http(s) hub URL without a trailing slash. */
@@ -276,23 +308,9 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   } else if (d.platform === "linux") {
     writeAtomic(file, systemdUnit(p));
     if (!o.noStart) {
-      const sc = (...a: string[]) => d.run("systemctl", ["--user", ...a]);
-      const r1 = sc("daemon-reload");
-      const r2 = r1.status === 0 ? sc("enable", "--now", `${SERVICE_NAME}.service`) : r1;
-      if (r2.status !== 0)
-        throw new CliError(
-          "failed",
-          `systemctl --user failed: ${(r2.stderr || r2.stdout).trim()}\nIs a systemd user session running? Log in again, or run \`systemctl --user daemon-reload\`.`,
-        );
-      const r3 = sc("restart", `${SERVICE_NAME}.service`); // pick up a rewritten unit on re-run
-      const r4 = r3.status === 0 ? sc("is-active", `${SERVICE_NAME}.service`) : r3;
-      if (r4.status !== 0)
-        throw new CliError(
-          "failed",
-          `the worker service did not start: ${(r4.stderr || r4.stdout).trim() || "not active"}\nSee: journalctl --user -u ${SERVICE_NAME}`,
-        );
       const l = d.run("loginctl", ["enable-linger", d.user]);
       if (l.status !== 0) d.log(`note: could not enable linger; to start the worker at boot without a login run: sudo loginctl enable-linger ${d.user}`);
+      startUserService(d);
     }
   } else {
     throw new CliError("failed", `join supports Linux and macOS, not ${d.platform}`);

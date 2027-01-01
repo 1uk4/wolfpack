@@ -4,10 +4,12 @@
  * that is what stops an idle slot when nobody runs a command. Stopping signals the whole group (next and its workers), then SIGKILLs it.
  * PREVIEW_SLOT_TICK_MS (default 30 s) sets how often it checks. Node builtins only.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { createDebugCollector } from "./runtime-preview-debug.mjs";
 import { createSlotProxy } from "./runtime-preview-slot-proxy.mjs";
 
 const [home, port, next, app, idle] = process.argv.slice(2);
@@ -25,10 +27,26 @@ const freePort = () =>
     });
   });
 const inner = staticMode ? await freePort() : Number(port);
+const git = (...args) => {
+  try {
+    return execFileSync("git", args, { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+};
+let debug;
+try {
+  const shape = await import(pathToFileURL(path.resolve(app, "../../packages/debug/dist/index.js")).href);
+  const header = () => {
+    const changed = git("status", "--porcelain");
+    return { commit: git("rev-parse", "--short=12", "HEAD"), dirty: changed === null ? null : changed !== "" };
+  };
+  debug = createDebugCollector({ parse: shape.parseRecord, dir: path.join(home, ".wolfpack", "preview", "debug"), header });
+} catch {}
 const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], {
   cwd: app,
   stdio: "inherit",
-  env: process.env,
+  env: debug ? { ...process.env, NEXT_PUBLIC_PREVIEW_DEBUG: "1" } : process.env,
 });
 // The slot port answers only once next itself accepts connections: a next that dies at start must never look like a ready slot.
 const waitInner = async () => {
@@ -52,6 +70,7 @@ if (staticMode) {
     ui: { host: "127.0.0.1", port: inner },
     hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN },
     onRequest: () => touch(),
+    debug,
   }).listen(Number(port), "127.0.0.1");
 }
 // Every HTTP request counts as use: the record's lastUsed is bumped (at most every 10 s), so a slot someone is looking at never idles out.

@@ -35,6 +35,7 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
     NEXT_PUBLIC_DESIGN_CATALOGUE: process.env.NEXT_PUBLIC_DESIGN_CATALOGUE === "1" ? "1" : "0",
+    NEXT_PUBLIC_PREVIEW_DEBUG: process.env.NEXT_PUBLIC_PREVIEW_DEBUG === "1" ? "1" : "0",
     ...(consoleVersion ? { NEXT_PUBLIC_CONSOLE_VERSION: consoleVersion } : {}),
   },
   images: { unoptimized: true },

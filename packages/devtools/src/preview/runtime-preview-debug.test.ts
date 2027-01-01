@@ -1,0 +1,78 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { parseRecord } from "@wolfpack/debug";
+// @ts-expect-error plain .mjs script
+import { createDebugCollector } from "./runtime-preview-debug.mjs";
+// @ts-expect-error plain .mjs script
+import { createSlotProxy } from "./runtime-preview-slot-proxy.mjs";
+
+const open: http.Server[] = [];
+const dirs: string[] = [];
+const listen = async (s: http.Server) => {
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  open.push(s);
+  return (s.address() as AddressInfo).port;
+};
+const tmp = () => (dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), "debug-runs-"))), dirs.at(-1)!);
+afterEach(() => {
+  open.splice(0).forEach((s) => s.close());
+  dirs.splice(0).forEach((d) => fs.rmSync(d, { recursive: true }));
+});
+
+const NOW = Date.UTC(2030, 0, 10);
+const front = async (dir: string, reached: string[] = []) => {
+  const hub = await listen(http.createServer((q, r) => (reached.push(q.url!), r.end("hub"))));
+  const debug = createDebugCollector({ parse: parseRecord, dir, header: () => ({ commit: "abc123", dirty: false }), now: () => NOW });
+  const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: `http://127.0.0.1:${hub}`, token: "SECRET" }, debug }));
+  return `http://127.0.0.1:${port}/__debug`;
+};
+const record = { v: 1, t: 5, src: "console", kind: "span", name: "request", ms: 3 };
+const send = (base: string, records: unknown[], headers: Record<string, string> = {}) =>
+  fetch(`${base}/records`, { method: "POST", headers, body: records.map((r) => JSON.stringify(r)).join("\n") });
+const lines = async (base: string) =>
+  (await (await fetch(`${base}/run`)).text())
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
+
+describe("preview debug collector", () => {
+  it("keeps the listed records of a run under a header, drops the rest, and sends nothing to the hub", async () => {
+    const reached: string[] = [];
+    const base = await front(tmp(), reached);
+    expect((await fetch(`${base}/run`)).status).toBe(404);
+    const res = await send(base, [record, { ...record, text: "a message" }], { authorization: "Bearer browser-token" });
+    expect(await res.json()).toEqual({ accepted: 1, rejected: 1 });
+    const [header, ...records] = await lines(base);
+    expect(header).toMatchObject({ v: 1, commit: "abc123", dirty: false, build: "next-dev", dataSize: null, conditions: ["live-hub"], repeat: 1 });
+    expect(typeof header.load).toBe("number");
+    expect(records).toEqual([record]);
+    expect(reached).toEqual([]);
+  });
+
+  it("answers only this machine's own pages", async () => {
+    const base = await front(tmp());
+    expect((await send(base, [record], { origin: "https://example.com" })).status).toBe(403);
+    expect((await fetch(`${base}/run`)).status).toBe(404);
+  });
+
+  it("removes runs older than 7 days and all but the last 20 when a new run starts", async () => {
+    const dir = tmp();
+    const old = (name: string, ageDays: number) => {
+      fs.writeFileSync(path.join(dir, name), "{}\n");
+      const at = new Date(NOW - ageDays * 86_400_000);
+      fs.utimesSync(path.join(dir, name), at, at);
+    };
+    old("expired.jsonl", 8);
+    for (let i = 0; i < 25; i++) old(`recent-${i}.jsonl`, i / 100);
+    await send(await front(dir), [record]);
+    const left = fs.readdirSync(dir);
+    expect(left).toHaveLength(20);
+    expect(left).not.toContain("expired.jsonl");
+    expect(left).toContain("recent-18.jsonl");
+    expect(left).not.toContain("recent-19.jsonl");
+  });
+});

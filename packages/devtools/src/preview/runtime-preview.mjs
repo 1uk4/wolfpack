@@ -60,8 +60,7 @@ import { buildCommands, choosePm, isDirty, probePnpm, worktrees } from "./runtim
 const realGit = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /** Bump when the script changes behaviour: the CLI runs the highest version it finds, and a copy is never replaced by a lower one. */
-export const PREVIEW_VERSION = 26;
-
+export const PREVIEW_VERSION = 27;
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const COPIED_SCRIPTS = [
   "runtime-preview.mjs",
@@ -75,6 +74,7 @@ const COPIED_SCRIPTS = [
   "runtime-preview-slots.mjs",
   "runtime-preview-slot-run.mjs",
   "runtime-preview-slot-proxy.mjs",
+  "runtime-preview-debug.mjs",
 ];
 
 /** Copy this command and its imports out of the runtime tree, so `off` works after checking out a branch that lacks them. */

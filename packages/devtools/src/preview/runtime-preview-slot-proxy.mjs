@@ -54,7 +54,7 @@ function serveStatic(dir, req, res) {
 }
 
 /** → http.Server (not listening). `ui` = {host, port} of next dev, or `staticDir` = a built export served from disk; `hub` = {url, token?}. */
-export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
+export function createSlotProxy({ ui, staticDir, hub, onRequest, debug }) {
   const hubUrl = new URL(hub.url);
   const secure = hubUrl.protocol === "https:";
   const target = (url) => (isApiPath(url) ? { host: hubUrl.hostname, port: Number(hubUrl.port) || (secure ? 443 : 80) } : ui);
@@ -63,6 +63,10 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
     if (!isLocal(req)) {
       res.writeHead(403, { "content-type": "application/json" });
       res.end(REFUSAL);
+      return;
+    }
+    if (debug && req.url?.startsWith("/__debug/")) {
+      debug.handle(req, res);
       return;
     }
     onRequest?.();

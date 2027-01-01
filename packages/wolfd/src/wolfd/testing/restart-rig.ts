@@ -11,7 +11,7 @@ export type Reply =
   | { text: string; after?: Promise<unknown> }
   | { tool: string; input: unknown }
   | { tools: { tool: string; input: unknown }[]; say?: string }
-  | { hang: true };
+  | { hang: true; say?: string };
 
 export interface ModelCall {
   first: string;
@@ -27,7 +27,7 @@ function sse(res: http.ServerResponse, reply: Reply, n: number): void {
   });
   if ("hang" in reply) {
     send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: "partial " } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: reply.say ?? "partial " } });
     return;
   }
   if ("text" in reply) {
@@ -256,6 +256,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       followers.push(f);
       return f;
     },
+    url: () => url,
     calls,
     workPosts,
     hub,

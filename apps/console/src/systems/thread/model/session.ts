@@ -391,7 +391,13 @@ export class ThreadSession {
     if (event.type === "snapshot") {
       const loaded = [...this.older, ...this.view.messages];
       this.view = this.withoutClosed(reduceThread(this.view, event));
-      this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
+      const tail = event.thread.messages.at(-1)?.id;
+      const movedToLive = this.view.messages.at(-1)?.id === tail ? undefined : tail;
+      this.swapBase(
+        loaded.filter((m) => m.id !== movedToLive),
+        this.view.messages,
+        hasMoreOf(event.thread),
+      );
       this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
       this.change();
       return;

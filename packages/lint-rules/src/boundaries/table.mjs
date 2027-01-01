@@ -472,6 +472,23 @@ export default [
     },
   },
   {
+    id: "console-lazy-elkjs",
+    enforces: "Console code reaches elkjs only through loadElk in settings/model/load-elk.ts.",
+    why: "It is 1.4 MB and used by one settings diagram: a direct import puts it back into the first load of every page.",
+    files: [CONSOLE],
+    except: CONSOLE_TESTS,
+    runtimeOnly: true,
+    deny: [{ specifier: /^elkjs(\/|$)/ }],
+    allow: [{ path: "apps/console/src/systems/settings/model/load-elk.ts", reason: "the one place that loads it, with import() when a diagram is drawn" }],
+    examples: {
+      good: [
+        { file: VIEW, code: `import type { ELK } from "elkjs/lib/elk-api";\nexport type X = ELK;\n` },
+        { file: "apps/console/src/systems/settings/model/load-elk.ts", code: `export const x = import("elkjs/lib/elk.bundled.js");\n` },
+      ],
+      bad: [imports(VIEW, "elkjs/lib/elk.bundled.js"), imports(VIEW, "elkjs"), { file: VIEW, code: `export const x = import("elkjs/lib/elk.bundled.js");\n` }],
+    },
+  },
+  {
     id: "gateway-standalone",
     enforces: "packages/gateway imports no other Wolfpack package.",
     why: "A locked helper process reuses the gateway, so it knows nothing about Wolfpack: take what it needs as a parameter or an interface.",

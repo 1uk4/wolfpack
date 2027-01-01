@@ -1,7 +1,8 @@
-// Pure layered layout for the Flow view (elkjs): triggers first and stores last, orthogonal edges, labels placed by ELK. No DOM: sizes are a deterministic text estimate.
+// Pure layered layout for the Flow view (elkjs): triggers first and stores last, orthogonal edges, labels placed by ELK. No DOM: sizes are a deterministic text estimate. elkjs is fetched at the first layout.
 import type { SystemMap } from "@wolfpack/protocol";
-import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
+import type { ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import { edgeText } from "./edge-text";
+import { loadElk } from "./load-elk";
 import { flowLanes, type FlowNode } from "./system-map";
 
 export interface LayoutNodeIn {
@@ -102,8 +103,6 @@ export function estimateLabelSize(text: string): { w: number; h: number } {
   return { w, h: 8 + lines * 14 };
 }
 
-const elk = new ELK();
-
 /** Edges that point back to a node already on the path (depth-first from the nodes nothing points at, in input order). */
 function backEdges(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Set<string> {
   const out = new Map<string, LayoutEdgeIn[]>();
@@ -182,7 +181,7 @@ async function runElk(nodes: LayoutNodeIn[], edges: LayoutEdgeIn[]): Promise<Elk
       };
     }),
   };
-  return elk.layout(input);
+  return (await loadElk()).layout(input);
 }
 
 function assemble(nodes: LayoutNodeIn[], allEdges: LayoutEdgeIn[], g: ElkNode): FlowLayout {

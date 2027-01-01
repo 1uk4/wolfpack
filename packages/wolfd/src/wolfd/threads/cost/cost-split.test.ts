@@ -156,10 +156,7 @@ describe("thread cost split", () => {
 
   it("ranks helpers by tokens out when their money is of different billing kinds", async () => {
     childThreadStore(den).save([child("7"), child("8")]);
-    appendLedger(ledger, [
-      row({ session: "conv-7", costUsd: 5, output: 1 }),
-      row({ session: "conv-8", billing: "subscription", costUsd: 1, output: 100 }),
-    ]);
+    appendLedger(ledger, [row({ session: "conv-7", costUsd: 5, output: 1 }), row({ session: "conv-8", billing: "subscription", costUsd: 1, output: 100 })]);
     expect((await open().split(HOME)).topHelpers.map((h) => h.id)).toEqual(["testwolf/sub-8", "testwolf/sub-7"]);
   });
 });

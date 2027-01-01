@@ -42,7 +42,10 @@ const TASKS = {
   graph: { nodes: ["done", "done", "done", "doing", "todo"].map((status, i) => ({ id: `t${i}`, label: `Task ${i}`, status })), edges: [] },
 };
 const GIT = { branch: "feat/lamp", base: "wolf/alpha", ahead: 13, behind: 0, dirty: true, changed: 3, head: null };
-const HELPERS = [{ id: "c1", title: "rows-fixes", agent: "worker", step: "tests" }, { id: "c2", title: "rows-review", agent: "reviewer" }];
+const HELPERS = [
+  { id: "c1", title: "rows-fixes", agent: "worker", step: "tests" },
+  { id: "c2", title: "rows-review", agent: "reviewer" },
+];
 
 const api = (split: unknown, compact: { runs: number }) => ({
   threads: {
@@ -91,7 +94,8 @@ const pointer = (el: Element, type: "pointerover" | "pointerout") =>
   run(() => el.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerType: "mouse", relatedTarget: document.body })));
 const escape = (el: Element) => run(() => el.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" })));
 const focusIn = (el: Element) => run(() => el.dispatchEvent(new window.Event("focusin", { bubbles: true })));
-const focusOut = (el: Element, to: Element) => run(() => el.dispatchEvent(Object.assign(new window.Event("focusout", { bubbles: true }), { relatedTarget: to })));
+const focusOut = (el: Element, to: Element) =>
+  run(() => el.dispatchEvent(Object.assign(new window.Event("focusout", { bubbles: true }), { relatedTarget: to })));
 const leave = async (el: Element) => {
   await pointer(el, "pointerout");
   await run(() => {});

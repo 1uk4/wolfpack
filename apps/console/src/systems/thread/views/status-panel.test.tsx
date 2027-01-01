@@ -197,7 +197,7 @@ describe("StatusPanel strip", () => {
       root!.render(
         <StatusPanel
           threadId="t"
-         
+
           feature={null}
           objects={[]}
           boundTask="work-x-T1"

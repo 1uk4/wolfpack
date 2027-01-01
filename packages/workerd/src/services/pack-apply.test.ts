@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyWolfTierOverrides, loadModelTable, loadWolfConfig, resolveWolfModel } from "@wolfpack/engine";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
+import { hubWorkspaceId, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { applyPack } from "./pack-apply.js";
@@ -260,6 +261,24 @@ describe("applyPack", () => {
 
     await apply(picked(), changed);
     expect(runs().runs).toBe("openrouter/vendor/pack-main");
+  });
+
+  it("a new wolf asks the hub for the workspace it was created in, not for its placeholder directory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-ws-"));
+    dirs.push(dir);
+    const pack = packWith((p) => {
+      (p.wolves as Record<string, unknown>) = { howler: { machine: "mac", roles: { acme: "contributor", beta: "reader" } } };
+    });
+    const wolvesDir = join(dir, "wolves");
+    const host = { wolves: () => [], restart: async () => {} };
+    await applyPack({ host, stateDir: dir, pack, prev: undefined, provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    const wolfHome = join(wolvesDir, "howler");
+    const { config } = loadWolfConfig(join(wolfHome, "wolf.yaml"));
+    const idFor = (workspaceDir: string) =>
+      hubWorkspaceId({ settings: loadWorkspaceSettings({ workspaceDir, wolfHome }), workspaceDir, wolfHome, workspaces: config.identity.domains }).id;
+    expect(idFor(config.capability.workspace)).toBe("acme");
+    mkdirSync(join(dir, "my-project"));
+    expect(idFor(join(dir, "my-project"))).toBe("my-project");
   });
 
   const provisionSetup = (mutate: (p: any) => void = () => {}) => {

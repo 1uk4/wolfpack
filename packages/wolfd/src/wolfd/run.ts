@@ -47,7 +47,7 @@ import {
 import { resolveToolNames, ReadOnlyTools, readOnlyToolsExcluding } from "@wolfpack/engine/tools";
 import type { SubagentState, ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
-import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
+import { ensureFolderWorkspace, hubWorkspaceId, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
@@ -425,9 +425,15 @@ async function startConfigured(
         { wolfDen: config.den, wolfName: config.identity.name },
       ),
     );
-  // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
-  const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
-  log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
+  // The hub's workspace id: workspace.yaml `name` (what `workspace push` registers), else the folder id or directory name; a provisioned wolf's wolf.yaml `workspaces:`.
+  const { id: wsId, from: wsIdFrom } = hubWorkspaceId({
+    settings: wsSettings,
+    workspaceDir: config.capability.workspace,
+    wolfHome: dirname(config.file),
+    workspaces: config.identity.domains,
+    defaultDomain: config.memory.defaultDomain,
+  });
+  log(`workspace id ${wsId} (${wsIdFrom})`);
   const wi = hubTarget
     ? new WorkspaceInstructions({
         client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never,

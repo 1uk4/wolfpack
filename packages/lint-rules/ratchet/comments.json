@@ -22,7 +22,7 @@
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3503,
+    "packages/wolfd": 3512,
     "packages/work": 238,
     "packages/workerd": 1486,
     "packages/workspaces": 368,
@@ -56,7 +56,7 @@
     },
     {
       "package": "packages/wolfd",
-      "lines": 24,
+      "lines": 33,
       "reason": "work-wolfpack-lxZs4En: which hub change a turn or spawn waits for, when the event stream is trusted and when waiting stops, how refreshes are ordered, shared, given up and closed"
     },
     {

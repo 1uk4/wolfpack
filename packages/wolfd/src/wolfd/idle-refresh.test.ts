@@ -21,7 +21,7 @@ afterEach(async () => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fakeHub() {
-  const state = { text: "rules one", hold: false, asked: 0, fail: false, resync: false, down: false, abandoned: 0 };
+  const state = { text: "rules one", hold: false, asked: 0, fail: false, holdOnConnect: false, down: false, abandoned: 0 };
   const held: (() => void)[] = [];
   const streams: ServerResponse[] = [];
   const server = createServer((req, res) => {
@@ -33,12 +33,13 @@ async function fakeHub() {
     if (path === "/v1/events") {
       res.writeHead(200, { "content-type": "text/event-stream" });
       if (state.down) return void res.end();
-      res.write(":ok\n\n");
       streams.push(res);
-      if (state.resync) {
-        state.hold = true;
+      // As the real hub: a first connection's made-up cursor is answered with `resync`, then the opening comment.
+      if (req.headers["last-event-id"] === "0:0") {
+        if (state.holdOnConnect) state.hold = true;
         send("resync", {}, res);
       }
+      res.write(": connected\n\n");
     } else if (/\/instructions$/.test(path)) {
       state.asked++;
       const text = state.text;
@@ -71,13 +72,15 @@ async function fakeHub() {
     state.down = true;
     for (const s of streams.splice(0)) s.end();
   };
+  /** The stream can be opened again; the client retries only after its backoff. */
+  const restore = () => void (state.down = false);
   const env = { WOLFPACK_HUB_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, WOLFPACK_HUB_TOKEN: "t" };
-  return { state, env, release, announce, beat, drop, send, server, connected: () => streams.length > 0 };
+  return { state, env, release, announce, beat, drop, restore, send, server, connected: () => streams.length > 0 };
 }
 
-async function boot(step?: (n: number) => Promise<ReturnType<typeof fauxAssistantMessage> | undefined>, resyncOnConnect = false) {
+async function boot(step?: (n: number) => Promise<ReturnType<typeof fauxAssistantMessage> | undefined>, holdOnConnect = false) {
   const hub = await fakeHub();
-  hub.state.resync = resyncOnConnect;
+  hub.state.holdOnConnect = holdOnConnect;
   const prompts: string[] = [];
   const answer: FauxResponseStep = async (ctx) => {
     prompts.push(JSON.stringify(ctx.messages.filter((m) => (m.role as string) === "system")));
@@ -86,6 +89,8 @@ async function boot(step?: (n: number) => Promise<ReturnType<typeof fauxAssistan
   const w = await startTestWolf({ script: Array.from({ length: 64 }, () => answer), env: hub.env });
   live.push(w);
   await expect.poll(hub.connected).toBe(true);
+  // The connection's resync has its own refresh: let it land.
+  await sleep(100);
   const turn = async (threadId = w.home) => {
     await w.client.submit(threadId, "go", { whenBusy: "reject" });
     for await (const _ of w.client.watchTurn(threadId));
@@ -234,7 +239,6 @@ describe("a change the hub announced", () => {
 
   it("is not made up by the first connection's resync, and the next real one is still waited for", async () => {
     const t = await boot(undefined, true);
-    await sleep(200);
     const first = t.turn();
     await expect.poll(() => t.prompts.length, SOON).toBe(1);
     await first;
@@ -273,13 +277,46 @@ describe("a change the event stream may have missed", () => {
     expect(t.prompts.at(-1)).toContain("rules two");
   });
 
-  it("reaches the first message after the stream dropped", async () => {
+  it("reaches the first message after the stream dropped, however fresh the last refresh is", async () => {
     const t = await boot();
     await t.turn();
-    await t.idle();
     t.hub.drop();
     await sleep(100);
     changed(t);
+    await t.turn();
+    expect(t.prompts.at(-1)).toContain("rules two");
+  });
+
+  it("reaches the first message after a sleep that follows a wait which ran out", async () => {
+    const t = await givenUp();
+    t.hub.release();
+    t.hub.beat();
+    await sleep(200);
+    await t.turn();
+    changed(t);
+    t.unheard();
+    t.hub.state.text = "rules three";
+    await t.turn();
+    expect(t.prompts.at(-1)).toContain("rules three");
+  });
+
+  it("holds one message of a burst when the stream is down and the hub does not answer", async () => {
+    const t = await boot();
+    await t.turn();
+    t.hub.drop();
+    await sleep(100);
+    t.hub.state.hold = true;
+    expect(await held(t)).toBe(true);
+    expect(await held(t)).toBe(false);
+    expect(await held(t)).toBe(false);
+  });
+
+  it("is still looked for when the clock was set back over a dead stream", async () => {
+    const t = await boot();
+    await t.turn();
+    changed(t);
+    const earlier = Date.now() - 3_600_000;
+    vi.spyOn(Date, "now").mockReturnValue(earlier);
     await t.turn();
     expect(t.prompts.at(-1)).toContain("rules two");
   });
@@ -337,6 +374,26 @@ describe("a sub-agent spawn", () => {
     await t.idle();
     await t.turn();
     await expect.poll(() => childPrompt(t)).toContain("rules two");
+  });
+
+  it("is not held again for a hub that a turn has just given up on with the stream down", async () => {
+    let t!: Awaited<ReturnType<typeof boot>>;
+    let returned = 0;
+    let spawned = 0;
+    t = await boot(async (n) => {
+      if (n === 3) spawned = performance.now();
+      if (n !== 2) return undefined;
+      returned = performance.now();
+      return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "look", name: "tester" }), { stopReason: "toolUse" });
+    });
+    addTester(t.w);
+    await t.turn();
+    t.hub.drop();
+    await sleep(100);
+    t.hub.state.hold = true;
+    await t.turn();
+    await expect.poll(() => spawned).toBeGreaterThan(0);
+    expect(spawned - returned).toBeLessThan(1_000);
   });
 
   it("does not stop later turns from waiting when its own shorter wait runs out", async () => {

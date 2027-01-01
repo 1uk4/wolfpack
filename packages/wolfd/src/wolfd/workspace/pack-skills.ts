@@ -56,14 +56,15 @@ export class PackSkills {
   refresh(): Promise<void> {
     if (this.queued) return this.queued;
     if (this.out && this.out.seen >= this.changes) return this.out.result;
-    this.queued = this.running
-      .then(() => {
-        this.queued = undefined;
-        const result: Promise<void> = this.fetch().finally(() => (this.out = undefined));
-        this.out = { seen: this.changes, result };
-        return result;
-      })
-      .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err));
+    this.queued = this.running.then(() => {
+      this.queued = undefined;
+      // Caught here: a caller that joins the running fetch gets this promise too.
+      const result: Promise<void> = this.fetch()
+        .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err))
+        .finally(() => (this.out = undefined));
+      this.out = { seen: this.changes, result };
+      return result;
+    });
     this.running = this.queued;
     return this.running;
   }

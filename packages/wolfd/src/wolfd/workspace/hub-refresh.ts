@@ -18,18 +18,24 @@ export async function startHubRefresh(o: {
   const startedFresh = wi?.snapshot(wsId).source === "hub";
   let lastRefresh = Date.now();
   let lastRefreshed: Promise<unknown> = Promise.resolve();
-  /** How often the hub has spoken, and its count when a turn's wait got nothing: no more waiting until it rises. */
+  /** How often the hub has spoken: an announced change, or its return after a silence. */
   let heard = 0;
   let resynced = false;
-  let gaveUpAt = -1;
+  /** `heard` at the first connection's resync, which repeats what startup fetched: not waited for while events are trusted. */
+  let startupAt = -1;
+  /** The last turn's wait that got nothing: `heard` as it began, and whether events were trusted then. */
+  let gaveUp: { at: number; trusted: boolean } | undefined;
   /** When the event stream last showed life; 0 since it dropped, unset before it ever did. */
   let aliveAt: number | undefined;
   // Wall clock, so a sleep counts as silence. Over twice the hub's 20 s keepalive: more is a sleep or a half-open stream.
-  const eventsTrusted = () => Date.now() - (aliveAt ?? 0) < 45_000;
+  // Either direction: a clock set back must not keep a dead stream trusted.
+  const eventsTrusted = () => Math.abs(Date.now() - (aliveAt ?? 0)) < 45_000;
+  /** No more waiting until the hub speaks. A wait given up while events were trusted does not outlive that trust. */
+  const stuck = (trusted: boolean) => gaveUp?.at === heard && (trusted || !gaveUp.trusted);
   const isDirty = () => wi?.isDirty(wsId) || packSkills?.isDirty();
-  /** Starts a refresh when a hub event marked something dirty or the last one is over a minute old (a missed event). */
+  /** Starts a refresh on an announced change, and when one may have been missed: events not trusted, or the last one over a minute old. */
   const refreshIfDue = () => {
-    if (!isDirty() && !(o.hasHub && Date.now() - lastRefresh > 60_000)) return;
+    if (!isDirty() && !(o.hasHub && (!eventsTrusted() || Date.now() - lastRefresh > 60_000))) return;
     lastRefresh = Date.now();
     lastRefreshed = Promise.all([wi?.refresh(wsId), packSkills?.refresh()]).catch(failed);
   };
@@ -37,17 +43,21 @@ export async function startHubRefresh(o: {
     /** A turn waits for an announced change, or for any refresh that is out when one may have gone unheard. */
     async forTurn(): Promise<void> {
       refreshIfDue();
-      if (gaveUpAt === heard || (!isDirty() && eventsTrusted())) return;
+      const trusted = eventsTrusted();
+      if (trusted && (!isDirty() || startupAt === heard)) return;
+      if (stuck(trusted)) return;
       const at = heard;
       const done = await withTimeout(
         lastRefreshed.then(() => true),
         2000,
       );
-      if (!done || isDirty()) gaveUpAt = at;
+      if (!done || isDirty()) gaveUp = { at, trusted };
     },
     /** A sub-agent keeps its instructions for its whole run, so a spawn waits for any refresh that is out. */
     async forSpawn(): Promise<void> {
       refreshIfDue();
+      // With the stream down every spawn would pay for the same silent hub again.
+      if (!eventsTrusted() && stuck(false)) return;
       await withTimeout(lastRefreshed, 1500);
     },
     onInstructionsChanged(ev: InstructionsChanged): void {
@@ -60,8 +70,7 @@ export async function startHubRefresh(o: {
       packSkills?.onChanged();
     },
     onResync(): void {
-      // The first connection's resync repeats what startup just fetched: refresh, but no turn waits for it.
-      if (startedFresh && !resynced) gaveUpAt = heard;
+      if (startedFresh && !resynced) startupAt = heard;
       resynced = true;
       wi?.onChanged({ workspace: wsId, name: "instructions", revision: 0, deleted: false });
       wi?.refresh(wsId).catch(failed);

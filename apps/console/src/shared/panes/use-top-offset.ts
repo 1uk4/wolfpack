@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { subscribeWindowActive, windowActive } from "../../../shared/ui/window-active";
+import { subscribeWindowActive, windowActive } from "../ui/window-active";
 
 const BACKSTOP_MS = 1000;
 

@@ -3,6 +3,7 @@
  * Root, autosquash and merge style come from `workspace.yaml` `adapter.config`. The `workspaces:` block of
  * wolf.yaml is a fallback for one release: used only when the file is absent, with one warning per load.
  */
+import { basename, join } from "node:path";
 import { ADAPTER_CAPABILITIES, type AdapterKind, type Capabilities, type Capability } from "@wolfpack/work";
 import { folderWorkspacePath } from "./folder.js";
 import { findWorkspaceFile, readWorkspaceFile, WorkspaceFileError, type MergeStyle, type WorkspaceFile } from "./workspace-file.js";
@@ -97,4 +98,22 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
     capabilities: capabilitiesOf(inferred),
     warnings,
   };
+}
+
+export function hubWorkspaceId(o: {
+  settings: WorkspaceSettings;
+  workspaceDir: string;
+  wolfHome: string;
+  workspaces: readonly string[];
+  defaultDomain?: string;
+}): {
+  id: string;
+  from: "workspace.yaml name" | "folder id" | "directory name" | "wolf.yaml workspaces";
+} {
+  if (o.settings.file?.name) return { id: o.settings.file.name, from: "workspace.yaml name" };
+  if (o.settings.cwd) return { id: basename(o.settings.cwd), from: "folder id" };
+  const own = o.workspaceDir === join(o.wolfHome, "workspace") && !o.workspaces.includes("workspace");
+  const picked = own ? (o.defaultDomain ?? o.workspaces[0]) : undefined;
+  if (picked) return { id: picked, from: "wolf.yaml workspaces" };
+  return { id: basename(o.workspaceDir), from: "directory name" };
 }

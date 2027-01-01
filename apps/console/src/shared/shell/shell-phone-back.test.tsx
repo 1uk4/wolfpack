@@ -47,11 +47,13 @@ type Systems = Parameters<typeof Shell>[0]["systems"];
 const systems = [
   {
     id: "thread",
+    links: {},
     nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }],
     routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }],
   },
   {
     id: "work",
+    links: {},
     nav: [{ label: "Work", icon: () => null, route: "work", group: "work" }],
     routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }],
   },
@@ -168,7 +170,7 @@ describe("needs-you notifications", () => {
       m.hub.emit("needs-you", "needs-you.changed");
       await tick(400);
     });
-    assert.deepEqual(made, ["Needs you:luna"]);
+    assert.deepEqual(made, ["luna:Question: x"]);
     delete (globalThis as Record<string, unknown>).Notification;
     delete (document as unknown as Record<string, unknown>).visibilityState;
   });

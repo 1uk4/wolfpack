@@ -6,7 +6,7 @@ import type { SystemManifest } from "../manifest";
 import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { ChatBarHost } from "../chat-bar/chat-bar";
-import { ReplyNotifier } from "./reply-notifier";
+import { DesktopNoticeClicks } from "./desktop-notice-click";
 import { NeedsYouNotify } from "./needs-you-notify";
 import { RunawayNotifier } from "./runaway-notifier";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
@@ -84,8 +84,8 @@ function ShellFrame({
       {sessions && !desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} variant="phone" onClose={() => setSessions(false)} /> : null}
       {resolved.kind !== "pair" ? (
         <>
-          <ReplyNotifier />
           <RunawayNotifier />
+          <DesktopNoticeClicks />
           <WhatsNew />
           <StaleBuildWatch />
         </>

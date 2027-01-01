@@ -53,9 +53,9 @@ export function useFramePresence(): { load: Load<FrameWolf[]>; reload: Reload } 
 }
 
 /** What waits for the owner (cards, approvals, conflicts). */
-export function useFrameNeedsYou(): { load: Load<NeedsYouList>; reload: Reload } {
+export function useFrameNeedsYou(): { load: Load<NeedsYouList>; /** ISO time of the data. */ updatedAt: string | null; reload: Reload } {
   const q = useNeedsYou();
-  return { load: loadOf(q), reload: q.refresh };
+  return { load: loadOf(q), updatedAt: q.updatedAt, reload: q.refresh };
 }
 
 /** The thread api: the v1 SDK adapter. */

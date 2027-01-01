@@ -36,6 +36,7 @@ export * from "./schema/pack/inventory.js";
 export * from "./schema/activity/presence.js";
 export * from "./schema/hub/models.js";
 export * from "./schema/hub/needs-you.js";
+export * from "./schema/hub/needs-you-text.js";
 export * from "./schema/activity/ledger-time.js";
 export * from "./schema/hub/hub-updates.js";
 export * from "./schema/activity/activity.js";

@@ -6,13 +6,18 @@ import { act } from "react";
 
 const { NeedsYouSection } = await import("./needs-you-section.tsx");
 const { NeedsYouNotify } = await import("./needs-you-notify.tsx");
+const { DesktopNoticeClicks } = await import("./desktop-notice-click.tsx");
 const { SystemsProvider } = await import("./systems-context.tsx");
+const { memoryKeyValue } = await import("../query/persist.ts");
 const { workLinks } = await import("../../systems/work/links.ts");
 
 afterEach(() => {
   unmountView();
   delete (globalThis as Record<string, unknown>).Notification;
   delete (document as unknown as Record<string, unknown>).visibilityState;
+  delete (document as unknown as Record<string, unknown>).hasFocus;
+  delete (window as unknown as Record<string, unknown>).wolfpack;
+  delete (navigator as unknown as Record<string, unknown>).locks;
 });
 
 const card = {
@@ -78,6 +83,7 @@ const section = (systems: unknown[], hidden: string[] = []) => (
 /** A browser Notification the test drives: `made` holds every notification shown, `asked` counts permission requests. */
 function fakeNotification(permission: string) {
   const made: Array<{ title: string; body: string | undefined }> = [];
+  const shown: Array<{ onclick: (() => void) | null }> = [];
   const state = { asked: 0 };
   class N {
     static permission = permission;
@@ -85,15 +91,29 @@ function fakeNotification(permission: string) {
       state.asked++;
       return "granted";
     };
-    onclick: unknown = null;
+    onclick: (() => void) | null = null;
     constructor(title: string, o?: { body?: string }) {
       made.push({ title, body: o?.body });
+      shown.push(this);
     }
   }
   (globalThis as Record<string, unknown>).Notification = N;
-  return { made, state };
+  return { made, shown, state };
 }
-const hidden = () => Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+/** Web Locks shared with other tabs: `taken` says another tab holds every lock; `asked` records each name requested. */
+function fakeLocks(taken: boolean) {
+  const asked: string[] = [];
+  const request = async (name: string, _o: unknown, cb: (lock: object | null) => Promise<void>) => {
+    asked.push(name);
+    return cb(taken ? null : {});
+  };
+  Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+  return asked;
+}
+const page = (visibility: "visible" | "hidden", focused = visibility === "visible") => {
+  Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+  Object.defineProperty(document, "hasFocus", { value: () => focused, configurable: true });
+};
 
 describe("needs-you section", () => {
   it("shows one count row linking to the Work needs-you list, with no rows or buttons", async () => {
@@ -107,23 +127,143 @@ describe("needs-you section", () => {
   });
 });
 
+const handOff = {
+  ...card,
+  key: "card:luna:t2:c2",
+  threadId: "t2",
+  threadTitle: "Home",
+  callId: "c2",
+  card: { tool: "thread_open", fields: [{ id: "confirm", kind: "confirm", label: "Hand off?" }], meta: { row: "handoff", title: "Tidy up" } },
+};
+
 describe("needs-you notifications", () => {
-  it("notify a new card only while the page is hidden, with the wolf's name and none of the card text", async () => {
-    const n = fakeNotification("granted");
+  /** Mounts the notifier on an empty list; `arrive` makes the list change. */
+  async function mounted() {
     const f = fakeApi(answer([]));
-    const m = await mountView(section([threadSystem]), { hash: "#/", api: f.api });
+    const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: f.api });
+    const arrive = async (items: unknown[]) => {
+      f.state.answer = answer(items);
+      await act(async () => {
+        m.hub.emit("needs-you", "needs-you.changed");
+        await tick(400);
+      });
+    };
+    return { arrive };
+  }
+
+  it("stays quiet in a tab that loses the claim to another tab", async () => {
+    const n = fakeNotification("granted");
+    const asked = fakeLocks(true);
+    page("hidden");
+    const m = await mounted();
+    await m.arrive([card]);
+    assert.deepEqual(asked, ["wolfpack-notify:card:luna:t1:c1"]);
+    assert.deepEqual(n.made, []);
+  });
+
+  it("a watched tab claims the item and shows nothing, so no other tab shows it", async () => {
+    const n = fakeNotification("granted");
+    const asked = fakeLocks(false);
+    page("visible");
+    const m = await mounted();
+    await m.arrive([card]);
+    assert.deepEqual(asked, ["wolfpack-notify:card:luna:t1:c1"]);
+    assert.deepEqual(n.made, []);
+  });
+
+  it("a click on a browser notification opens the card's thread, or the loop", async () => {
+    const n = fakeNotification("granted");
+    page("hidden");
+    (window as unknown as { focus: () => void }).focus = () => {};
+    const m = await mounted();
+    const loop = { key: "loop:work-wolfpack-AAAAAAA", kind: "loop", raisedAt: card.raisedAt, headline: "Pick a date", workId: "work-wolfpack-AAAAAAA" };
+    await m.arrive([card, loop]);
+    n.shown[0]!.onclick!();
+    assert.equal(window.location.hash, "#/threads?id=t1");
+    n.shown[1]!.onclick!();
+    assert.equal(window.location.hash, "#/loops");
+  });
+
+  it("does not announce what was raised while the page was away when the stored copy is restored before the hub answers", async () => {
+    const n = fakeNotification("granted");
+    page("hidden");
+    const storage = memoryKeyValue();
+    const before = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: fakeApi(answer([])).api, storage });
+    // Read again once the device copy is being saved, so the copy holds the list.
+    await act(async () => {
+      before.hub.emit("needs-you", "needs-you.changed");
+      await tick(100);
+    });
+    unmountView();
+    const f = fakeApi(answer([card]));
+    const list = f.api.needsYou.list;
+    f.api.needsYou.list = async () => (await tick(100, { settle: false }), list());
+    const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: f.api, storage });
+    await act(async () => {
+      await tick(150);
+    });
+    assert.equal(n.made.length, 0);
+    f.state.answer = answer([card, handOff]);
+    await act(async () => {
+      m.hub.emit("needs-you", "needs-you.changed");
+      await tick(400);
+    });
+    assert.deepEqual(
+      n.made.map((x) => x.title),
+      ["luna \u00b7 Home"],
+    );
+  });
+
+  it("notifies each new question, hand-off and approval as 'Kind: content' under wolf and thread", async () => {
+    const n = fakeNotification("granted");
+    page("visible", false);
+    const m = await mounted();
+    await m.arrive([card, handOff, archiveApproval]);
+    await m.arrive([card, handOff, archiveApproval]);
+    assert.deepEqual(n.made, [
+      { title: "luna \u00b7 Naming", body: "Question: Secret question text" },
+      { title: "luna \u00b7 Home", body: 'Confirm: hand off "Tidy up" to its own thread' },
+      { title: "Wolfpack", body: 'Approve: archive "Retire the old relay"' },
+    ]);
+  });
+
+  it("stays quiet while the page is visible and focused", async () => {
+    const n = fakeNotification("granted");
+    page("visible");
+    const m = await mounted();
+    await m.arrive([card]);
+    assert.deepEqual(n.made, []);
+  });
+
+  it("hands the desktop bridge the text and an address its main process accepts, and a click opens the item", async () => {
+    const n = fakeNotification("granted");
+    page("hidden");
+    const sent: unknown[] = [];
+    const clicks: Array<(href: string) => void> = [];
+    (window as unknown as Record<string, unknown>).wolfpack = {
+      notify: (x: unknown) => sent.push(x),
+      onNavigate: (cb: (href: string) => void) => {
+        clicks.push(cb);
+        return () => {};
+      },
+    };
+    const f = fakeApi(answer([]));
+    const m = await mountView(
+      <>
+        {section([threadSystem, workSystem])}
+        <DesktopNoticeClicks />
+      </>,
+      { hash: "#/", api: f.api },
+    );
     f.state.answer = answer([card]);
     await act(async () => {
       m.hub.emit("needs-you", "needs-you.changed");
       await tick(400);
     });
-    assert.deepEqual(n.made, []); // visible: no notification
-    hidden();
-    f.state.answer = answer([card, { ...card, key: "card:luna:t2:c2", threadId: "t2", callId: "c2", headline: "Another secret" }]);
-    await act(async () => {
-      m.hub.emit("needs-you", "needs-you.changed");
-      await tick(400);
-    });
-    assert.deepEqual(n.made, [{ title: "Needs you", body: "luna" }]);
+    assert.deepEqual(sent, [{ key: "card:luna:t1:c1", title: "luna \u00b7 Naming", body: "Question: Secret question text", href: "/#/threads?id=t1" }]);
+    assert.deepEqual(n.made, []);
+    assert.equal(clicks.length, 1);
+    act(() => clicks[0]!("/#/threads?id=t1"));
+    assert.equal(window.location.hash, "#/threads?id=t1");
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   generateMachineKeyPair,
+  helperFingerprint,
   keyFingerprint,
   seal,
   supportsX25519,
@@ -83,6 +84,10 @@ describe("seal", () => {
   it("fingerprints a public key as a stable 16 hex string", async () => {
     // sha256 of 32 zero bytes starts 66687aadf862bd77
     expect(await keyFingerprint("A".repeat(43))).toBe("66687aadf862bd77");
+  });
+
+  it("fingerprints a helper's key long enough to decide who may open a typed key", async () => {
+    expect(await helperFingerprint("A".repeat(43))).toBe("6668-7aad-f862-bd77-6c8f-c18b-8e9f-8e20");
   });
 
   it("detects X25519 support", async () => {

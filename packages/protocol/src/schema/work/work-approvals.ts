@@ -5,6 +5,7 @@ import { ConflictCardSchema } from "../../v1/conflict-card.js";
 import { parseEtag } from "../../v1/revision.js";
 import { WolfMessageSchema } from "./wolf-messages.js";
 import { HiddenToolAskSchema, ToolAskSchema } from "../connections/tool-asks.js";
+import { UserSchema } from "../connections/helper.js";
 
 export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict", "message", "tool_call"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
@@ -131,6 +132,8 @@ export const ToolCallApprovalRequestSchema = z.object({
   ask: z.union([ToolAskSchema, HiddenToolAskSchema]),
   /** The owner's name for the connection, sent to the owner only. `sameName`: another of the wolf's connections reads the same. */
   connection: z.object({ name: z.string(), sameName: z.boolean().optional() }).optional(),
+  /** A helper's call only: the Linux user it came from. Any wolf of that user may have asked. */
+  helperUser: UserSchema.optional(),
 });
 export type ToolCallApprovalRequest = z.infer<typeof ToolCallApprovalRequestSchema>;
 /** `POST /v1/messages/:id/promote`. */

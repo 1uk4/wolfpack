@@ -16,7 +16,7 @@ The package is flat, grouped by file prefix:
 
 - `read-*`, `ingest`, `ingester`, `collect`: reading usage from engine and session logs.
 - `price-table`, `pricing`, `prices/`, `estimate`: prices and cost estimates.
-- `aggregate`, `summary`, `context*`, `ledger`, `usage-log`, `stamp`, `thread-map`: summaries and the ledger.
+- `aggregate`, `summary`, `context*`, `ledger`, `ledger-index` (ingest's in-memory ids), `usage-log`, `stamp`, `thread-map`: summaries and the ledger.
 - `usage-poster`: delivery to the hub.
 
 ## Tests

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ingestUsage, readState } from "./ingest.js";
 import { appendLedger, readLedger } from "./ledger.js";
 
@@ -309,5 +309,107 @@ describe("ingestUsage on the wolf's own live store", () => {
     });
     expect(r.added.durable).toBe(2);
     expect(readLedger(path.join(tmp, "ledger")).every((e) => e.id?.startsWith("durable:vps/w1:"))).toBe(true);
+  });
+});
+
+const blanked = (rows: string[], i: number): string => rows.map((r, n) => (n === i ? " ".repeat(r.length) : r)).join("\n") + "\n";
+
+describe("ingestUsage against a ledger that changed since its last run", () => {
+  const setup = () => {
+    const den = path.join(tmp, "den");
+    const ledgerDir = path.join(tmp, "ledger");
+    fs.mkdirSync(path.join(den, "usage"), { recursive: true });
+    const log = path.join(den, "usage", "2026-11.jsonl");
+    const opts = { ledgerDir, wolvesRoot: path.join(tmp, "none"), hosts: [], dens: [{ den, wolf: "howler", host: "local" }] };
+    let calls = 0;
+    const call = (): void => fs.appendFileSync(log, line(`2026-11-19T10:00:0${++calls}Z`, calls) + "\n");
+    const ledger = path.join(ledgerDir, "2026-11.jsonl");
+    const outputs = (): number[] => readLedger(ledgerDir).map((e) => e.output);
+    return { opts, call, ledger, ledgerDir, outputs };
+  };
+
+  it("does not add a row another writer appended, whole or still missing its newline", async () => {
+    const { opts, call, ledger, outputs } = setup();
+    call();
+    await ingestUsage(opts);
+    const other = path.join(tmp, "other");
+    call();
+    call();
+    await ingestUsage({ ...opts, ledgerDir: other });
+    const [, second, third] = fs.readFileSync(path.join(other, "2026-11.jsonl"), "utf8").split("\n");
+    fs.appendFileSync(ledger, `${second}\n${third}`);
+
+    expect((await ingestUsage(opts)).added.engine).toBe(0);
+    fs.appendFileSync(ledger, "\n");
+    call();
+    expect((await ingestUsage(opts)).added.engine).toBe(1);
+    expect(outputs()).toEqual([1, 2, 3, 4]);
+  });
+
+  it("starts a new line when the ledger's last one was cut off, so the next row is readable", async () => {
+    const { opts, call, ledger, outputs } = setup();
+    call();
+    await ingestUsage(opts);
+    fs.appendFileSync(ledger, '{"id":"cut');
+    call();
+    await ingestUsage(opts);
+    expect(outputs()).toEqual([1, 2]);
+    expect((await ingestUsage(opts)).added.engine).toBe(0);
+  });
+
+  it.each([
+    ["rewritten in place and grown", (file: string, rows: string[]) => fs.writeFileSync(file, `${rows[1]}\n` + "\n".repeat(2000)), 2],
+    ["truncated", (file: string, rows: string[]) => fs.truncateSync(file, Buffer.byteLength(`${rows[0]}\n`)), 2],
+    ["deleted", (file: string) => fs.rmSync(file), 2],
+    ["replaced by another file", (file: string, rows: string[]) => (fs.writeFileSync(`${file}.new`, blanked(rows, 2)), fs.renameSync(`${file}.new`, file)), 5],
+    ["changed past its first bytes and grown", (file: string, rows: string[]) => fs.writeFileSync(file, blanked(rows, 4)), 5],
+  ])("puts back the rows lost when a month file is %s", async (_name, change, before) => {
+    const { opts, call, ledger, outputs } = setup();
+    for (let i = 0; i < before; i++) call();
+    await ingestUsage(opts);
+    await ingestUsage(opts);
+    change(ledger, fs.readFileSync(ledger, "utf8").split("\n"));
+    call();
+    await ingestUsage(opts);
+    expect(outputs().sort()).toEqual(Array.from({ length: before + 1 }, (_, i) => i + 1));
+  });
+
+  it("knows a row whose multi-byte id straddles the first megabyte of a large ledger", async () => {
+    const { opts, ledger, ledgerDir } = setup();
+    fs.writeFileSync(
+      path.join(opts.dens[0]!.den, "usage", "2026-11.jsonl"),
+      JSON.stringify({ ...JSON.parse(line("2026-11-19T10:00:00Z", 1)), wolf: "h\u00f6wler" }) + "\n",
+    );
+    await ingestUsage({ ...opts, ledgerDir: path.join(tmp, "other") });
+    const row = fs.readFileSync(path.join(tmp, "other", "2026-11.jsonl"), "utf8");
+    const split = Buffer.from(row).indexOf("engine:h") + "engine:h".length;
+    fs.mkdirSync(ledgerDir, { recursive: true });
+    fs.writeFileSync(ledger, " ".repeat(1024 * 1024 - 2 - split) + "\n" + row);
+    expect((await ingestUsage(opts)).added.engine).toBe(0);
+  });
+
+  it("rebuilds after a ledger was rewritten while it was being read", async () => {
+    const { opts, call, ledger, ledgerDir } = setup();
+    call();
+    await ingestUsage({ ...opts, ledgerDir: path.join(tmp, "other") });
+    const row = fs.readFileSync(path.join(tmp, "other", "2026-11.jsonl"), "utf8");
+    const pad = " ".repeat(300) + "\n";
+    const rest = " ".repeat(1024 * 1024) + "\n";
+    fs.mkdirSync(ledgerDir, { recursive: true });
+    fs.writeFileSync(ledger, pad + row + rest);
+    const read = fs.readSync;
+    let rewritten = false;
+    const spy = vi.spyOn(fs, "readSync").mockImplementation(((...args: Parameters<typeof read>) => {
+      const n = read(...args);
+      if (!rewritten && n === 1024 * 1024) {
+        rewritten = true;
+        fs.writeFileSync(ledger, pad + " ".repeat(row.length - 1) + "\n" + rest + "\n");
+      }
+      return n;
+    }) as typeof read);
+    await ingestUsage(opts);
+    spy.mockRestore();
+    call();
+    expect((await ingestUsage(opts)).added.engine).toBe(2);
   });
 });

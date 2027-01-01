@@ -292,7 +292,7 @@ This is about the hub, not the helper's own `rollback`. 0.2.1 does not know the 
 
 1. Decline each Ask first call that still waits for you.
 2. Disconnect each service that the helper keeps. Services whose key the wolf keeps can stay.
-3. Wait until they are gone from the wolf's list of connections. The helper's computer has to be on and reach the hub for that.
+3. Wait until they are gone from the wolf's list of connections. The helper's computer has to be on and reach the hub for that. If it no longer can, remove the service on that computer with `confirm disconnect`, then choose **I removed it there: take it off this list** in the console.
 4. Only then go back.
 
 **If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. A key or sign-in of that wolf that was still on its way then has to be entered again, and waiting Ask first calls may have expired. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.

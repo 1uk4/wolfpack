@@ -7,7 +7,7 @@ const CSS =
   "@keyframes wp-sweep{from{transform:translateX(-30px)}to{transform:translateX(90px)}}" +
   "@keyframes wp-textshim{from{background-position:120% 0}to{background-position:-20% 0}}" +
   "[data-ws-sweep]{animation:wp-sweep var(--motion-sweep) ease-in-out infinite}" +
-  "[data-ws-text]{background:linear-gradient(100deg,currentColor 40%,var(--foreground) 50%,currentColor 60%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:wp-textshim var(--motion-sweep) linear infinite}" +
+  "[data-ws-text]{background:linear-gradient(100deg,currentColor 40%,var(--foreground) 50%,currentColor 60%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:wp-textshim var(--motion-sweep) steps(27) infinite}" +
   "@media (prefers-reduced-motion:reduce){html:not([data-motion=on]) [data-ws-sweep]{animation:none;transform:translateX(24px)}html:not([data-motion=on]) [data-ws-text]{animation:none;-webkit-text-fill-color:currentColor}}" +
   "html[data-motion=off] [data-ws-sweep]{animation:none;transform:translateX(24px)}html[data-motion=off] [data-ws-text]{animation:none;-webkit-text-fill-color:currentColor}";
 

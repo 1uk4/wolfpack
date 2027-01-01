@@ -69,7 +69,7 @@ import { SettledAsk } from "./ask/settled-ask";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
 import { PanePanelProvider, usePanelOpen, usePanePanel } from "./panel-host";
-import { useTopOffset } from "./use-top-offset";
+import { useTopOffset } from "../../../shared/panes/use-top-offset";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const leaveToList = (): void => goTo("#/threads");

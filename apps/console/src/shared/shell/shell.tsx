@@ -61,7 +61,7 @@ function ShellFrame({
   return (
     <div data-wp-shell className="flex h-app flex-col overflow-clip md:flex-row">
       {desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} /> : null}
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "var(--tab-bar-h)" }}>
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col not-has-[[data-bar]]:pt-safe md:pb-0!" style={{ paddingBottom: "var(--tab-bar-h)" }}>
         {banner}
         <PaneHost systems={systems} pair={pair} />
       </main>

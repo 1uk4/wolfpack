@@ -108,6 +108,7 @@ export function GoogleServiceDemo(): ReactNode {
           wolf="example"
           id="cn-example"
           trust={{ state: "ok", publicKey: `CQ${"A".repeat(41)}`, fingerprint: "0000000000000000" }}
+          helper={{ state: "none" }}
           fresh={false}
           listHref="#/design"
           replaceHref={() => "#/design"}

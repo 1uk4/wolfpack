@@ -1,10 +1,10 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
-import type { WolfConnectionKey, PutGoogleClientBody } from "@wolfpack/protocol";
+import type { Capability } from "@wolfpack/client/browser";
+import type { PutGoogleClientBody } from "@wolfpack/protocol";
 import { connectionMutations, connectionQueries, googleClientQuery, type ConnectionsApi } from "../../shared/query/connections-service";
-import { recall, remember } from "./model/connections";
+import { rememberingHelper } from "./connection-trust";
 import { demoConnections } from "./model/connections-demo";
 import { demoSendKeys } from "./model/send-keys-demo";
 import type { KeyMachine } from "./model/keys";
@@ -367,9 +367,8 @@ export function useConnectionsOnline(): boolean {
 function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
   const standIn = useContext(ConnectionsStandIn);
-  if (standIn) return standIn;
-  if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
-  return { api: real.connections, scope: "" };
+  const from = standIn ?? (process.env.NODE_ENV !== "production" && demo ? { api: demoConnections(demo), scope: demo } : { api: real.connections, scope: "" });
+  return { api: rememberingHelper(from.api, demo), scope: from.scope };
 }
 
 export function useConnections(wolf: string, demo: string | null) {
@@ -417,42 +416,6 @@ export function usePoll(on: boolean, refresh: () => Promise<void>): void {
     const t = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(t);
   }, [on, refresh]);
-}
-
-export type KeyTrust =
-  | { state: "none" }
-  | { state: "checking" }
-  | { state: "ok"; publicKey: string; fingerprint: string }
-  | { state: "changed"; fingerprint: string; accept: () => void };
-
-export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, demo: string | null): KeyTrust {
-  const name = `wolfpack:connection-key:${demo ? `demo:${demo}:` : ""}${wolf}`;
-  const [seen, setSeen] = useState<{ publicKey: string; fingerprint: string } | null>(null);
-  const [, setAccepted] = useState(0);
-  const publicKey = key?.publicKey;
-  useEffect(() => {
-    if (!publicKey) return;
-    let live = true;
-    void keyFingerprint(publicKey).then((fingerprint) => {
-      if (!live) return;
-      if (recall(name) === undefined) remember(name, fingerprint);
-      setSeen({ publicKey, fingerprint });
-    });
-    return () => {
-      live = false;
-    };
-  }, [publicKey, name]);
-  if (!publicKey) return { state: "none" };
-  if (seen?.publicKey !== publicKey) return { state: "checking" };
-  if (recall(name) === seen.fingerprint) return { state: "ok", ...seen };
-  return {
-    state: "changed",
-    fingerprint: seen.fingerprint,
-    accept: () => {
-      remember(name, seen.fingerprint);
-      setAccepted((n) => n + 1);
-    },
-  };
 }
 
 function useSendKeysApi(demo: string | null): { api: SendKeysApi; scope: string } {

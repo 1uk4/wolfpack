@@ -1,12 +1,42 @@
-/** The part of Web Locks `claimOnce` needs (navigator.locks satisfies it). */
 export interface TabLocks {
-  request(name: string, options: { ifAvailable: true }, callback: (lock: object | null) => Promise<void>): Promise<unknown>;
+  request(name: string, options: { ifAvailable?: true; mode?: "shared" }, callback: (lock: object | null) => Promise<void>): Promise<unknown>;
+  query?(): Promise<{ held?: Array<{ name?: string }> }>;
 }
 
-/**
- * One notification per event across browser tabs: the tab that wins a Web Lock named after the event's key delivers,
- * and keeps the lock for the page's life so a tab judging later finds it taken. No Web Locks, or a failing one: deliver.
- */
+const WATCHING = "wolfpack-watching";
+
+export const isWatched = (): boolean => document.visibilityState === "visible" && document.hasFocus();
+
+/** A shared lock held while this tab is watched; `sync` matches it to the tab and resolves once a dropped lock is free. */
+export function watchingLock(locks: TabLocks | undefined): { sync(): Promise<unknown>; drop(): void } {
+  let end: (() => void) | null = null;
+  let done: Promise<unknown> = Promise.resolve();
+  const drop = () => {
+    end?.();
+    end = null;
+  };
+  const sync = () => {
+    if (!isWatched()) drop();
+    else if (!end && locks) {
+      const until = new Promise<void>((resolve) => (end = resolve));
+      done = locks.request(WATCHING, { mode: "shared" }, () => until).catch(() => {});
+    }
+    return end ? Promise.resolve() : done;
+  };
+  return { sync, drop };
+}
+
+/** Whether some tab holds the watching lock. Unknown (no Web Locks, no query, a failing one) counts as no. */
+export async function watchedByATab(locks: TabLocks | undefined): Promise<boolean> {
+  try {
+    const state = await locks?.query?.();
+    return state?.held?.some((lock) => lock.name === WATCHING) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** One notification per event across tabs: the winner of a Web Lock named after `key` delivers and keeps it for the page's life. No Web Locks, or a failing one: deliver. */
 export async function claimOnce(locks: TabLocks | undefined, key: string, deliver: () => void): Promise<void> {
   if (!locks) return deliver();
   let decided = false;

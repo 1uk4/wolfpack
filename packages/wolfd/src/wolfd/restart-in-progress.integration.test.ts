@@ -99,6 +99,63 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toHaveLength(1);
   });
 
+  const spawn = (): Reply => ({ tool: "subagent", input: { agent: "worker", task: "CHILDWORK", cwd: rig!.cwd } });
+  const childCalls = (r: RestartRig) => r.calls.filter((c) => c.first.includes("CHILDWORK"));
+  const delivered = async (r: RestartRig, id: string) => {
+    const texts: string[] = (await idle(r, id)).messages.map((m: { text: string }) => m.text);
+    return texts.filter((t) => t.includes("CHILD-RESULT"));
+  };
+
+  it("parent mid model call with a running sub-agent: both calls are sent again and the result reaches the parent once", async () => {
+    const r = await boot((call, restarted) => {
+      if (call.first.includes("CHILDWORK")) return restarted ? { text: "CHILD-RESULT" } : { hang: true };
+      if (call.all.includes("CHILD-RESULT")) return { text: "GOT-IT" };
+      if (!call.all.includes("tool_result")) return spawn();
+      return restarted ? { text: "WAITING" } : { hang: true };
+    });
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the parent's and the sub-agent's calls", () => r.calls.length === 3 && childCalls(r).length);
+    await restart(r);
+    await until("the result to be answered", async () => (await idle(r, home)).messages.at(-1).text === "GOT-IT");
+    expect(await delivered(r, home)).toHaveLength(1);
+    expect(childCalls(r).map((c) => c.restarted)).toEqual([false, true]);
+  });
+
+  const childCommand = async () => {
+    const r = await boot((call) => {
+      if (call.first.includes("CHILDWORK")) return call.all.includes("tool_result") ? { text: "CHILD-RESULT" } : runsCommand(call);
+      if (call.all.includes("CHILD-RESULT")) return { text: "GOT-IT" };
+      return call.all.includes("tool_result") ? { text: "WAITING" } : spawn();
+    });
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the sub-agent's command and the parent's reply", () => r.marks().length && r.calls.length === 3);
+    await idle(r, home);
+    const stop = await restart(r);
+    await until("the result to be answered", async () => (await idle(r, home)).messages.at(-1).text === "GOT-IT");
+    expect(await delivered(r, home)).toHaveLength(1);
+    expect(childCalls(r).filter((c) => c.restarted)).toHaveLength(1);
+    expect(childCalls(r).at(-1)!.last).toContain(INTERRUPTED);
+    return { r, stop };
+  };
+
+  if (how === "clean")
+    it("sub-agent mid command: stops the command, does not rerun it, and delivers the sub-agent's result once", async () => {
+      const { r } = await childCommand();
+      await until("the command to be gone", () => !alive(r.commandPid()), 5_000);
+      expect(r.marks()).toEqual(["start"]);
+    });
+  else
+    it("LOSS sub-agent mid command: leaves the command running while the sub-agent is told it was interrupted", async () => {
+      const { r, stop } = await childCommand();
+      expect(stop.commandLeft).toBe(true);
+      expect(alive(r.commandPid())).toBe(true);
+      r.finishCommand();
+      await until("the left-over command to finish", () => r.marks().includes("end"));
+      expect(r.marks()).toEqual(["start", "end"]);
+    });
+
   it("open question card: keeps the card, and answering it continues the thread", async () => {
     const pages = [{ title: "Q", questions: [{ id: "answer", ask: "Go on?", kind: "free", required: true }] }];
     const r = await boot((call) => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "ask", input: { pages } }));

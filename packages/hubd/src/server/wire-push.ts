@@ -20,7 +20,7 @@ export async function wirePush(d: WirePushDeps) {
   const notifier = createPushNotifier({
     store,
     // Every subscriber is a console or browser token, which reads all of needs-you; only the message text differs.
-    read: (hideMessageText) => d.needsYou.read({ all: true, hideMessageText }, { limit: Number.MAX_SAFE_INTEGER, include: "tool_call" }),
+    read: (hideMessageText, since) => d.needsYou.read({ all: true, hideMessageText }, { limit: Number.MAX_SAFE_INTEGER, include: "tool_call" }, since),
     devices: () => new Map(d.tokens.list().map((t) => [t.id, { owner: !!t.isOwner }])),
     transport: d.transport ?? fetchTransport,
     now: d.now ?? Date.now,

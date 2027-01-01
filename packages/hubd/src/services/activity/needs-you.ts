@@ -195,32 +195,39 @@ export function createNeedsYou(deps: {
     return (i) => ms(i.raisedAt) > at || (ms(i.raisedAt) === at && i.key > key);
   }
 
-  /** One in-flight fan-out for everyone, and its answer for NEEDS_YOU_SHARE_MS. Callers are told apart only after it, by filtering. */
-  let inflight: Promise<WolfRead> | undefined;
-  let shared: { at: number; got: WolfRead } | undefined;
-  function sharedRead(): Promise<WolfRead> {
-    if (shared && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
-    inflight ??= deps
+  /** One in-flight fan-out for everyone, and its answer for NEEDS_YOU_SHARE_MS. Callers are told apart only after it, by filtering. Neither serves a fan-out begun at or before `since`. */
+  let inflight: { began: number; got: Promise<WolfRead> } | undefined;
+  let shared: { began: number; at: number; got: WolfRead } | undefined;
+  function sharedRead(since: number): Promise<WolfRead> {
+    if (shared && shared.began > since && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
+    if (inflight) {
+      if (inflight.began > since) return inflight.got;
+      const again = () => sharedRead(since);
+      return inflight.got.then(again, again);
+    }
+    const began = now();
+    const got = deps
       .readWolves()
       .then((got) => {
         const t = now();
         const known = new Set(got.wolves);
         for (const name of [...cache.keys()]) if (!known.has(name)) cache.delete(name);
         for (const [name, answer] of got.answers) cache.set(name, { at: t, answer });
-        shared = { at: t, got };
+        shared = { began, at: t, got };
         return got;
       })
       .finally(() => {
         inflight = undefined;
       });
-    return inflight;
+    inflight = { began, got };
+    return got;
   }
 
   return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" | "tool_call" }): Promise<NeedsYou> {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" | "tool_call" }, since = -Infinity): Promise<NeedsYou> {
       const after = q.cursor ? afterCursor(q.cursor) : undefined;
       if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
-      const got = await sharedRead();
+      const got = await sharedRead(since);
       const t = now();
       const stale = [...new Set(got.unavailable)].sort();
       let items: NeedsYouItem[] = [];

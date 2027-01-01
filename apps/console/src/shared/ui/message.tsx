@@ -1,7 +1,6 @@
 import { memo, type ComponentProps, type HTMLAttributes } from "react";
 import { Block, Streamdown, defaultRehypePlugins, defaultRemarkPlugins, type MathPlugin } from "streamdown";
 import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { cn } from "./cn";
 import { markdownComponents, inlineMarkdownComponents } from "./markdown/blocks";
@@ -9,6 +8,7 @@ import { escapeRawHtml } from "./markdown/escape-html";
 import { transformMathDelimiters } from "./markdown/math";
 import { linkifyWorkIds } from "./markdown/work-id-link";
 import { remarkSoftBreaks } from "./markdown/soft-breaks";
+import { Running, StreamingBlock, streamingCode } from "./markdown/streaming-code";
 
 export type MessageRole = "user" | "assistant";
 
@@ -38,18 +38,19 @@ export function MessageContent({ className, ...props }: HTMLAttributes<HTMLDivEl
 }
 
 // Plugins shared by every markdown surface: highlighted code, KaTeX with single-dollar text math, CJK-friendly parsing.
-// Soft line breaks come from our own remark step (code, lists and tables keep theirs). The cast covers a types-only
-// skew: @streamdown/code ships shiki@3 types while streamdown expects shiki@4.
+// Soft line breaks: our own remark step (code, lists, tables keep theirs). The cast covers a shiki@3/@4 types-only skew.
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
 export const markdownPlugins = {
-  code,
+  code: streamingCode,
   math: mathPlugin,
   cjk: { ...cjk, remarkPluginsAfter: [...cjk.remarkPluginsAfter, remarkSoftBreaks] },
 } as unknown as NonNullable<ComponentProps<typeof Streamdown>["plugins"]>;
 
 const prepare = (md: string) => linkifyWorkIds(transformMathDelimiters(escapeRawHtml(md)));
 
-const sameResponse = (prev: ComponentProps<typeof Streamdown>, next: ComponentProps<typeof Streamdown>) => {
+type ResponseProps = ComponentProps<typeof Streamdown> & { running?: boolean | undefined };
+
+const sameResponse = (prev: ResponseProps, next: ResponseProps) => {
   const a = prev as Record<string, unknown>;
   const b = next as Record<string, unknown>;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -57,23 +58,25 @@ const sameResponse = (prev: ComponentProps<typeof Streamdown>, next: ComponentPr
   return true;
 };
 
-function ResponseBody({ className, children, ...rest }: ComponentProps<typeof Streamdown>) {
+function ResponseBody({ className, children, running = false, ...rest }: ResponseProps) {
   const source = typeof children === "string" ? prepare(children) : children;
   return (
-    <Streamdown
-      {...rest}
-      className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
-      components={{ ...markdownComponents, ...rest.components }}
-      plugins={markdownPlugins}
-      controls={{ code: false, table: false, mermaid: false }}
-      linkSafety={{ enabled: false }}
-    >
-      {source}
-    </Streamdown>
+    <Running.Provider value={running}>
+      <Streamdown
+        {...rest}
+        BlockComponent={StreamingBlock}
+        className={cn("wp-prose size-full min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0", className)}
+        components={{ ...markdownComponents, ...rest.components }}
+        plugins={markdownPlugins}
+        controls={{ code: false, table: false, mermaid: false }}
+        linkSafety={{ enabled: false }}
+      >
+        {source}
+      </Streamdown>
+    </Running.Provider>
   );
 }
 
-/** Markdown for a message: memoised on a shallow compare of every prop. */
 export const MessageResponse = memo(ResponseBody, sameResponse);
 
 // Markdown for text that sits INSIDE a <button> (card options), where HTML allows only phrasing content. Block renders

@@ -132,6 +132,7 @@ export const ReasoningContent = memo(function ReasoningContent({
   children,
   ...props
 }: Omit<ComponentProps<typeof Collapsible.Content>, "children"> & { children: string }) {
+  const { isStreaming } = useReasoning();
   return (
     <Collapsible.Content
       className={cn(
@@ -140,7 +141,7 @@ export const ReasoningContent = memo(function ReasoningContent({
       )}
       {...props}
     >
-      <MessageResponse>{children}</MessageResponse>
+      <MessageResponse running={isStreaming}>{children}</MessageResponse>
     </Collapsible.Content>
   );
 });

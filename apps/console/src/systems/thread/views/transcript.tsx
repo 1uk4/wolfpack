@@ -198,7 +198,10 @@ function MessageBody({
   subagents?: readonly ChildThread[] | undefined;
   onOpenChild?: ((id: string) => void) | undefined;
 }): ReactNode {
-  return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
+  const items = renderItems(message.parts, message.id.startsWith("live-"), standalone);
+  const running = message.parts.some((p) => p.streaming === true);
+  const last = items.findLast((i) => i.kind !== "reasoning");
+  return items.map((item) => {
     if (item.kind === "text" && message.role === "user") {
       const text = item.part.text ?? "";
       // Find opens a delivery block the way it opens reasoning: by remounting it open.
@@ -225,7 +228,7 @@ function MessageBody({
     }
     if (item.kind === "text")
       return (
-        <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS}>
+        <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS} running={running && item === last}>
           {item.part.text ?? ""}
         </MessageResponse>
       );

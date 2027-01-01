@@ -61,7 +61,7 @@ import {
   type SubmitCardBody,
 } from "@wolfpack/protocol";
 import { forgetContext, freezeForSubagent } from "@wolfpack/engine/notices/context-notice.js";
-import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
+import { CardTracker, holdingBack, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./queue/held-queue.js";
 import type { HeldOrigin } from "./queue/held-store.js";
@@ -167,7 +167,7 @@ export class ThreadRuntime {
     this.held = new HeldQueue({
       den: host.den,
       threadId: summary.id,
-      pendingCards: () => this.cards.pending().length,
+      pendingCards: () => holdingBack(this.cards.pending()).length,
       deliver: (h) =>
         this.deliver(h.text, h.whenBusy, h.refs, {
           origin: h.origin,
@@ -807,7 +807,7 @@ export class ThreadRuntime {
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
-    if (!fromOwner && !opts.resubmit && this.cards.pending().some((p) => !survivesMessage(p.card))) {
+    if (!fromOwner && !opts.resubmit && holdingBack(this.cards.pending()).length > 0) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
       const id = this.held.add({
         text,
@@ -853,7 +853,7 @@ export class ThreadRuntime {
     // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
     // pending, the run's first message superseded them, and carries no notice.)
     // A superseded questionnaire (paged ask) always says how far it got, even mid-turn: the owner's partial answers travel with the message.
-    const open = this.cards.pending().filter((p) => !survivesMessage(p.card)); // a hand-off confirmation is not superseded
+    const open = holdingBack(this.cards.pending()); // a hand-off confirmation is not superseded
     const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
     if (this.running) {
       notice = undefined;

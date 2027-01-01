@@ -132,7 +132,6 @@ export class WolfServer {
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
     const drain: WolfDrain | undefined = opts.drain
       ? new WolfDrain({
-          name,
           gate: opts.drain,
           threads,
           children: () => registry.childSet,

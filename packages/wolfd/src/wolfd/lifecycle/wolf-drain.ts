@@ -5,7 +5,6 @@ import type { LoopThreads } from "../loops/loop-thread.js";
 import type { ThreadRuntime } from "../threads/thread.js";
 
 export interface WolfDrainDeps {
-  name: string;
   gate: DrainGate;
   threads: Map<string, ThreadRuntime>;
   children: () => ChildSet | undefined;
@@ -17,7 +16,7 @@ export class WolfDrain {
   constructor(private readonly d: WolfDrainDeps) {
     d.gate.setExempt((conversationId) => {
       const thread = this.threadOf(conversationId);
-      return !!thread && this.inLoopRun(thread.summary.id);
+      return !!thread && this.inActiveRun(thread.summary.id);
     });
   }
 
@@ -27,7 +26,7 @@ export class WolfDrain {
 
   holdsStart(parentThreadId: string): boolean {
     const now = this.d.gate.status();
-    return now.draining && now.hold === "all" && !this.inLoopRun(parentThreadId);
+    return now.draining && now.hold === "all" && !this.inActiveRun(parentThreadId);
   }
 
   parked(threadId: string): boolean {
@@ -51,12 +50,9 @@ export class WolfDrain {
     const waiting: DrainWait[] = [
       ...now.waiting.map((w) => ({ kind: w.kind, ...(w.kind === "model" ? {} : { what: w.what }), ...this.about(this.threadOf(w.conversationId)) })),
       ...this.d.loops().waiting(),
-      ...[...this.d.threads.values()]
-        .filter((t) => t.isChild && t.isRunning && this.inLoopRun(t.summary.id) && !this.d.loops().isRunning(this.rootOf(t.summary.id)))
-        .map((t) => ({ kind: "loop" as const, ...this.about(t) })),
       ...this.d.merging().map((title) => ({ kind: "tool" as const, what: "merge", title, subagent: true as const })),
     ];
-    const state = now.hold === "all" && waiting.length === 0 ? "drained" : Date.now() >= now.deadline ? "timed-out" : "waiting";
+    const state = now.hold === "all" && waiting.length === 0 ? "drained" : this.d.gate.now() >= now.deadline ? "timed-out" : "waiting";
     return { draining: true, id: now.id, hold: now.hold, state, deadline: now.deadline, waiting, held: now.held };
   }
 
@@ -74,7 +70,7 @@ export class WolfDrain {
     return parent ? this.rootOf(parent) : threadId;
   }
 
-  private inLoopRun(threadId: string): boolean {
-    return this.rootOf(threadId).startsWith(`${this.d.name}/loop-`);
+  private inActiveRun(threadId: string): boolean {
+    return this.d.loops().isRunning(this.rootOf(threadId));
   }
 }

@@ -322,6 +322,36 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toEqual([]);
   });
 
+  it("holds the owner's reply in a finished run's thread like any chat", async () => {
+    const r = await boot((call) => (call.last.includes("REPLY") ? { text: "ANSWER" } : { text: "SUMMARY: done" }));
+    await r.home();
+    const { threadId } = await runLoop(r);
+    await until("the run's result", () => r.workPosts[0]);
+    await holdAll(r);
+    await r.submit(threadId, "REPLY");
+    await heldCalls(r, 1);
+    await drained(r);
+    expect(r.calls.filter((c) => c.last.includes("REPLY"))).toEqual([]);
+    await drain(r, "DELETE");
+    await until("the reply", async () => (await finished(r, threadId)).at(-1)?.endsWith("ANSWER"));
+  });
+
+  it("holds the sub-agent a run left behind, without waiting for it", async () => {
+    const r = await boot((call) => {
+      if (call.first.includes("CHILDWORK")) return bash(onceCommand);
+      return call.all.includes("tool_result") ? { text: "SUMMARY: done" } : spawn("kid", "CHILDWORK");
+    });
+    await r.home();
+    await runLoop(r);
+    await until("the run's result", () => r.workPosts[0]);
+    await parked(r, "go");
+    await holdAll(r);
+    openGate(r, "go");
+    await heldCalls(r, 1);
+    await drained(r);
+    expect(lines(r, "ran")).toEqual([]);
+  });
+
   it("rejects a drain request it does not understand", async () => {
     const r = await boot(() => ({ text: "DONE" }));
     await expect(drain(r, "PUT", { id: "d1", hold: "some", leaseSeconds: 60 })).rejects.toThrow("400");

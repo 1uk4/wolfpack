@@ -366,11 +366,14 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     const { threadId } = await runLoop(r);
     await until("the run's calls", () => r.calls.length === (on === "run" ? 1 : 3));
     const target = on === "run" ? threadId : await r.child(threadId);
+    await r.streamed(target, "partial");
     await r.submit(target, "OWNER-NOTE", "followUp");
     await r.restart(how);
     const said = async () => JSON.stringify((await r.thread(target)).messages);
     await until("the notice", async () => (await said()).includes("Not sent"), 8_000);
-    expect(await said()).toContain("OWNER-NOTE");
+    await until("the cut reply", async () => (await said()).includes("partial"), 8_000);
+    const last = (await r.thread(target)).messages.slice(-2).map((m: { text: string }) => m.text);
+    expect(last).toEqual(["partial ", 'Not sent, because wolfd restarted and the loop run ended: "OWNER-NOTE"']);
     await r.restart("clean");
     expect((await said()).split("OWNER-NOTE")).toHaveLength(2);
     expect(r.calls.filter((c) => c.all.includes("OWNER-NOTE"))).toEqual([]);

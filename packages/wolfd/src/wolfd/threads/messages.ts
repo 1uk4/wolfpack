@@ -179,7 +179,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     return;
   }
   if (entry.kind === "pi.assistant") {
-    const msg = entry.model?.[0] as { timestamp?: number; stopReason?: string } | undefined;
+    const msg = entry.model?.[0] as { timestamp?: number; stopReason?: string; model?: string } | undefined;
     if (!msg) return;
     const blocks = blocksOf(entry);
     const roundText = blocks
@@ -196,7 +196,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     if (roundText === "" && calls.length === 0) return;
     const last = list.at(-1);
     const target: ThreadMessage =
-      last && last.role === "assistant" && !last.compaction
+      last && last.role === "assistant" && !last.compaction && msg.model !== "notice"
         ? last
         : { id: `entry-${entry.id}`, role: "assistant", text: "", at: (typeof msg.timestamp === "number" ? new Date(msg.timestamp) : now()).toISOString() };
     if (target !== last) list.push(target);

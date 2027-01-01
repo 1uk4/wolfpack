@@ -46,7 +46,7 @@ import { anthropicWithAddedModels } from "../providers/anthropic.js";
 const ctx = BACKGROUND_CONTEXT;
 /** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
 export { CUT_NOTE_KIND, STOP_FINAL_KIND };
-function fallbackEntry(line: string) {
+function fallbackEntry(line: string, model = "stop-fallback") {
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
   return {
     kind: "pi.assistant",
@@ -56,7 +56,7 @@ function fallbackEntry(line: string) {
         content: [{ type: "text", text: line }],
         api: "wolfpack",
         provider: "wolfpack",
-        model: "stop-fallback",
+        model,
         usage: zero,
         stopReason: "stop",
         timestamp: Date.now(),
@@ -519,7 +519,17 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           }
           for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
           const line = unsent?.(id, dropped);
-          if (line) await harness.commit((tx) => tx.appendEntry(conversationId, fallbackEntry(line)), ctx);
+          if (!line) continue;
+          await harness.commit(async (tx) => {
+            const live = await tx.doc(LiveDoc, conversationId);
+            const partial = live.generation?.message;
+            if (partial) {
+              const cut = JSON.parse(JSON.stringify({ ...partial, stopReason: "aborted" }));
+              await tx.appendEntry(conversationId, { kind: "pi.assistant", model: [cut] } as never);
+              delete live.generation;
+            }
+            await tx.appendEntry(conversationId, fallbackEntry(line, "notice"));
+          }, ctx);
         }
       },
       async providerSessionId(id) {

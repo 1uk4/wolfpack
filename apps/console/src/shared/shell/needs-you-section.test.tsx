@@ -110,6 +110,27 @@ function fakeLocks(taken: boolean) {
   Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
   return asked;
 }
+function sharedLocks() {
+  const held: Array<{ name: string }> = [];
+  const locks = {
+    request: async (name: string, o: { ifAvailable?: boolean }, cb: (lock: object | null) => Promise<void>) => {
+      await Promise.resolve();
+      if (o.ifAvailable && held.some((l) => l.name === name)) return cb(null);
+      const lock = { name };
+      held.push(lock);
+      try {
+        await cb(lock);
+      } finally {
+        held.splice(held.indexOf(lock), 1);
+      }
+    },
+    query: async () => ({ held: [...held] }),
+  };
+  Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
+  const watching = () => held.filter((l) => l.name === "wolfpack-watching").length;
+  const watchedTabElsewhere = () => void locks.request("wolfpack-watching", {}, () => new Promise<void>(() => {}));
+  return { locks, watching, watchedTabElsewhere };
+}
 const page = (visibility: "visible" | "hidden", focused = visibility === "visible") => {
   Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
   Object.defineProperty(document, "hasFocus", { value: () => focused, configurable: true });
@@ -138,9 +159,9 @@ const handOff = {
 
 describe("needs-you notifications", () => {
   /** Mounts the notifier on an empty list; `arrive` makes the list change. */
-  async function mounted() {
+  async function mounted(view = section([threadSystem, workSystem])) {
     const f = fakeApi(answer([]));
-    const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: f.api });
+    const m = await mountView(view, { hash: "#/", api: f.api });
     const arrive = async (items: unknown[]) => {
       f.state.answer = answer(items);
       await act(async () => {
@@ -167,8 +188,92 @@ describe("needs-you notifications", () => {
     page("visible");
     const m = await mounted();
     await m.arrive([card]);
-    assert.deepEqual(asked, ["wolfpack-notify:card:luna:t1:c1"]);
+    assert.deepEqual(asked, ["wolfpack-watching", "wolfpack-notify:card:luna:t1:c1"]);
     assert.deepEqual(n.made, []);
+  });
+
+  it("stays quiet in a hidden tab that judges an item before the watched tab does", async () => {
+    const n = fakeNotification("granted");
+    const tabs = sharedLocks();
+    tabs.watchedTabElsewhere();
+    page("hidden");
+    const m = await mounted();
+    await m.arrive([card]);
+    assert.deepEqual(n.made, []);
+  });
+
+  it("shows one notification for two tabs nobody watches", async () => {
+    const n = fakeNotification("granted");
+    sharedLocks();
+    page("hidden");
+    const both = (
+      <SystemsProvider systems={[threadSystem, workSystem] as never} hidden={[]}>
+        <NeedsYouNotify />
+        <NeedsYouNotify />
+      </SystemsProvider>
+    );
+    const m = await mounted(both);
+    await m.arrive([card]);
+    assert.equal(n.made.length, 1);
+  });
+
+  it("stops silencing tabs when the watched tab is left, and then notifies once", async () => {
+    const n = fakeNotification("granted");
+    const tabs = sharedLocks();
+    page("visible");
+    const m = await mounted();
+    assert.equal(tabs.watching(), 1);
+    for (const focused of [false, true, false]) {
+      page("visible", focused);
+      window.dispatchEvent(new window.Event(focused ? "focus" : "blur"));
+    }
+    await tick();
+    assert.equal(tabs.watching(), 0);
+    await m.arrive([card]);
+    assert.equal(n.made.length, 1);
+    page("visible");
+    window.dispatchEvent(new window.Event("focus"));
+    await tick();
+    unmountView();
+    await tick();
+    assert.equal(tabs.watching(), 0);
+  });
+
+  it("counts a tab as watched while focus is in its own iframe, and notices when it then leaves without a blur", async () => {
+    fakeNotification("granted");
+    const tabs = sharedLocks();
+    page("visible");
+    await mounted();
+    window.dispatchEvent(new window.Event("blur"));
+    await tick();
+    assert.equal(tabs.watching(), 1);
+    page("visible", false);
+    await tick(1200, { settle: false });
+    assert.equal(tabs.watching(), 0);
+  });
+
+  it("is not silenced by its own lock when an item arrives right after it was left without a blur", async () => {
+    const n = fakeNotification("granted");
+    const tabs = sharedLocks();
+    page("visible");
+    const m = await mounted();
+    page("visible", false);
+    assert.equal(tabs.watching(), 1);
+    await m.arrive([card]);
+    assert.equal(n.made.length, 1);
+  });
+
+  it("notifies when the lock query fails", async () => {
+    const n = fakeNotification("granted");
+    const tabs = sharedLocks();
+    tabs.watchedTabElsewhere();
+    tabs.locks.query = async () => {
+      throw new Error("no");
+    };
+    page("hidden");
+    const m = await mounted();
+    await m.arrive([card]);
+    assert.equal(n.made.length, 1);
   });
 
   it("a click on a browser notification opens the card's thread, or the loop", async () => {

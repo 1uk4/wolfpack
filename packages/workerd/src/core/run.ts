@@ -300,6 +300,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let wake: { stop(): void } | undefined;
   let stopAutoUpdate: (() => void) | undefined;
   let stopChannelCheck: (() => void) | undefined;
+  let stopLoad: (() => void) | undefined;
   let bundleVersionNow: () => string | null = () => null;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
@@ -415,6 +416,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     let liveLoadOk = false;
+    let loadHistoryOk = false;
     const bundleComponents = readBundleComponents(new URL("./versions.json", import.meta.url), WORKERD_VERSION);
     const updater = createMachineUpdater({
       env,
@@ -449,12 +451,17 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         : undefined;
     stopChannelCheck = channelCheck?.stop;
     const loadSampler = createLoadSampler();
-    // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
-    const liveSampler = createLoadSampler({ minWindowMs: 900 });
+    // Its own sampler (short window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
+    const liveSampler = createLoadSampler({ minWindowMs: 500 });
     const liveLoad = createLiveLoad({
       sample: () => liveSampler.sampleMachine(),
+      sampleLight: (readMemory) => liveSampler.sampleLight(readMemory),
+      memoryEveryMs: process.platform === "darwin" ? 10_000 : 0,
       send: (load) => liveLoadOk && link!.sendFrame({ t: "load", load }),
+      sendHistory: (points) => loadHistoryOk && link!.sendFrame({ t: "load.history", now: Date.now(), points }),
     });
+    liveLoad.start();
+    stopLoad = liveLoad.stop;
     // The same ledger the usage poster reads, and only when it runs: a test that injects a hub never reads the real ledger.
     const wolfTokens = usageOpts
       ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(), ...(priceOverride ? { priceOverride } : {}) })
@@ -600,6 +607,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         kbSync!.applyWelcome(w.grantedDomains);
         presenceOn = w.inventory === true;
         liveLoadOk = w.liveLoad === true;
+        loadHistoryOk = w.loadHistory === true;
         void presence?.report();
       },
       onGrants: (d) => kbSync!.setGranted(d),
@@ -625,6 +633,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       onLinkDown: () => {
         presenceOn = false;
         liveLoadOk = false;
+        loadHistoryOk = false;
+        liveLoad.off();
         relay.abortAll();
       },
       // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.
@@ -750,6 +760,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     wake?.stop();
     stopAutoUpdate?.();
     stopChannelCheck?.();
+    stopLoad?.();
     presence?.stop();
     packRuntime?.stop();
     kbSync?.stop();

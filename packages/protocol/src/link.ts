@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./schema/cards/command.js";
 import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema, MachineLoadSchema } from "./schema/pack/inventory.js";
+import { LinkLoadHistorySchema } from "./schema/pack/load-history.js";
 import { PRESENCE_MAX_WOLVES } from "./schema/activity/presence-limits.js";
 import { PresenceWolfReportSchema } from "./schema/activity/presence.js";
 import { ReportedInstanceSchema } from "./registry.js";
@@ -111,6 +112,8 @@ export const LinkHelloSchema = z.object({
   relayBody: z.boolean().optional(),
   /** Additive: this worker sends `load` frames while watched (answers `watch`). Absent = an older worker. */
   liveLoad: z.boolean().optional(),
+  /** Additive: this worker sends `load.history` when a watch starts, if the welcome has `loadHistory`. */
+  loadHistory: z.boolean().optional(),
 });
 export const LinkWelcomeSchema = z.object({
   t: z.literal("welcome"),
@@ -134,6 +137,8 @@ export const LinkWelcomeSchema = z.object({
   instances: z.boolean().optional(),
   /** Additive: this hub accepts `load` frames and sends `watch`. */
   liveLoad: z.boolean().optional(),
+  /** Additive: this hub accepts `load.history` frames. */
+  loadHistory: z.boolean().optional(),
 });
 /** Additive, worker -> hub: the services this worker's machine runs (itself and its wolfds). Replaces the host's previous report. */
 export const LinkReportSchema = z.object({
@@ -259,7 +264,7 @@ export const LIVE_LOAD_INTERVAL_MS = 1000;
 export const WATCH_RENEW_MS = 20_000;
 export const WATCH_TTL_MS = 60_000;
 export const WATCH_DEADMAN_MS = 90_000;
-export const LIVE_LOAD_EVENT_THROTTLE_MS = 1000;
+export const LIVE_LOAD_EVENT_THROTTLE_MS = 500;
 
 export const LinkFrameSchema = z.discriminatedUnion("t", [
   LinkContributeSchema,
@@ -291,6 +296,7 @@ export const LinkFrameSchema = z.discriminatedUnion("t", [
   LinkCmdResultSchema,
   LinkWatchSchema,
   LinkLoadSchema,
+  LinkLoadHistorySchema,
 ]);
 export type LinkFrame = z.infer<typeof LinkFrameSchema>;
 export type LinkCmd = z.infer<typeof LinkCmdSchema>;

@@ -5,7 +5,9 @@
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRuntime } from "../app/app";
+import type { SlotProps } from "../manifest";
 import { PREF_KEYS } from "../prefs/keys";
+import { useSlotViews } from "../slots";
 import { loadOf, useServiceQuery, type Load } from "../query/hooks";
 import { queries as frameQueries, type FrameWolf } from "../query/frame-service";
 import { NEEDS_YOU_TOPIC } from "../query/needs-you-service";
@@ -81,6 +83,11 @@ export function useFrameComposerDeps(): ComposerDeps {
       dictationEnv: createBrowserEnv({ mint: warm.mint, mintFresh: () => createWarmMinter(mintToken).mint(), refresh: warm.refresh }),
     };
   }, [rt]);
+}
+
+/** The first enabled view a system contributes to a sidebar slot. */
+export function useFrameSlot<K extends keyof SlotProps>(slot: K) {
+  return useSlotViews(useRuntime().client.prefs, slot)[0];
 }
 
 /**

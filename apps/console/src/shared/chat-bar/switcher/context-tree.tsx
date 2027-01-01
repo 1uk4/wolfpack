@@ -6,7 +6,7 @@
  * 50vh, scrolling inside. It replaces both the old Switcher popover and the den popover sheet, there is no floating element.
  *
  * Hierarchy: a horizontal row of wolves, most recently active first (the attached wolf is selected first; picking one only lists it) > the selected wolf's threads in the
- * sidebar's look (home first with the wolf row, then feature threads with the wolf mark/shimmer, then its subagents nested and compact; a count badge
+ * sidebar's look (home first with the wolf row, then feature threads with the wolf mark/shimmer, each with its subagents compact under it; a count badge
  * for the cards waiting in it; the attached thread highlighted) > the waiting cards (card icon, headline, Answer).
  * A thread row attaches the chat to it and collapses the tree; its eye and open-page icon buttons (hover or focus, always on the phone) open that
  * thread's visualizations or its page. The model is `buildDenSheet` in src/core/thread/den-strip.ts.
@@ -16,7 +16,8 @@ import { EyeIcon, MessageCircleQuestionIcon, RepeatIcon } from "lucide-react";
 import { useAttachedThread } from "../attached-thread";
 import { useLayoutOptional } from "../../panes/pane-context";
 import { WorkingShimmer } from "../../ui/working-shimmer";
-import { SubagentRow, wolfHex } from "../../shell/sidebar-parts";
+import { SubagentRow } from "../../shell/sidebar/helper-row";
+import { wolfHex } from "../../shell/sidebar-parts";
 import { Hint } from "../../ui/hint";
 import { useFrameBadges } from "../frame-badges";
 import { cn } from "../../ui/cn";
@@ -63,7 +64,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
   const groups = useMemo(() => inFrozenOrder(api.groups, frozen), [api.groups, frozen]);
   const strip = useMemo(() => buildDenStrip(api.wolves, api.threads, items, null, wolf), [api.wolves, api.threads, items, wolf]);
   const picked = api.wolves.find((w) => w.name === wolf);
-  const subagents = (api.threads[wolf] ?? []).filter((x) => x.parentThreadId && x.kind === "subagent" && !x.closed);
+  const subagents = (api.threads[wolf] ?? []).filter((x) => x.parentThreadId && x.kind === "subagent" && !x.closed && x.state !== "failed");
   const item = strip.find((s) => s.wolf === wolf) ?? null;
   const sheet = item
     ? buildDenSheet(
@@ -72,6 +73,9 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         api.attached,
       )
     : null;
+  const slug = (id: string) => threadSlug(wolf, id);
+  const listed = new Set(sheet?.threads.map((t) => slug(t.threadId)));
+  const orphans = subagents.filter((x) => !listed.has(slug(x.parentThreadId!)));
   const panelId = useId();
   const [pickedTab, setTab] = useState<string | null>(null);
   const wolfLoops = loops?.items.filter((l) => l.wolf === wolf) ?? [];
@@ -80,7 +84,9 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
   const tab = tabbed ? (pickedTab ?? (onRun ? "loops" : "threads")) : "threads";
   const waiting = wolfLoops.filter((l) => l.waiting).length;
   const openRows = () =>
-    Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]:not([disabled])') ?? []).filter((e) => !e.closest("[data-off]"));
+    Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]:not([disabled]), [data-testid="den-subagent"]') ?? []).filter(
+      (e) => !e.closest("[data-off]"),
+    );
   const openTab = () => ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
 
   useEffect(() => {
@@ -153,6 +159,19 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       </button>
     </div>
   );
+  const helperRow = (x: (typeof subagents)[number], indent: string | null) => (
+    <SubagentRow
+      key={x.id}
+      t={x}
+      route={`/threads?id=${encodeURIComponent(x.id)}`}
+      active={false}
+      indent={indent}
+      dot={wolfHex(picked?.color)}
+      wolf={picked}
+      afterOpen={onClose}
+      testid="den-subagent"
+    />
+  );
   const threadList = (
     <>
       {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
@@ -168,21 +187,10 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
           onLeave={(viz) => onLeave(wolf, t.threadId, viz)}
         >
           {t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
+          {subagents.filter((x) => slug(x.parentThreadId!) === slug(t.threadId)).map((x) => helperRow(x, "1.25rem"))}
         </ThreadNode>
       ))}
-      {subagents.map((x) => (
-        <SubagentRow
-          key={x.id}
-          t={x}
-          route={`/threads?id=${encodeURIComponent(x.id)}`}
-          active={false}
-          dot={wolfHex(picked?.color)}
-          wolf={picked}
-          go={(route) => openRoute(route)}
-          afterOpen={onClose}
-          testid="den-subagent"
-        />
-      ))}
+      {orphans.map((x) => helperRow(x, null))}
       {sheet.other.length > 0 && (
         <div data-testid="den-other" className="ml-0">
           {sheet.other.map((r) => card(r, true))}

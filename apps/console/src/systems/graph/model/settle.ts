@@ -9,6 +9,7 @@ import {
   type LayoutEdge,
   type LayoutNode,
 } from "./layout-constants.ts";
+import { arrangePlanets } from "./planets.ts";
 import { seededRandom } from "./seeded-random.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
@@ -25,6 +26,7 @@ export interface IncrementalLayoutOptions {
   /** Visual domain groups, drawn together softly (see SimOptions.groupPull). */
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   groupPullStrength?: number;
+  planets?: SimOptions["planets"];
   /** Hierarchy-depth anchoring; `center` is the origin unless given. */
   depthAnchor?: DepthAnchor;
   /** Dependency springs within a Factory (see SimOptions.depSprings). */
@@ -157,6 +159,7 @@ export function incrementalLayout(
   const levels = options.depthAnchor && { ...options.depthAnchor, center: options.depthAnchor.center ?? ORIGIN };
   const sim = createGraphSimulation(bodies, edges, {
     gravity: { ...ORIGIN, strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY) },
+    planets: options.planets,
     depSprings: options.depSprings,
     linkLengths: options.linkLengths,
     clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },
@@ -190,6 +193,7 @@ export function incrementalLayout(
       if (!(byDepth && depthMode === "vertical")) n.y = blend(home.y, cy);
     }
   }
+  if (options.planets && !hasCore) arrangePlanets(bodies, options.planets);
   const result = new Map<string, Position>();
   for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
   return result;

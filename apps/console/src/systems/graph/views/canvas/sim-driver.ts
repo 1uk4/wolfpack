@@ -6,6 +6,7 @@ import { createCommitScheduler } from "../../model/commit-scheduler.ts";
 import { DEP_SPRING_STRENGTH } from "../../model/dep-palette.ts";
 import { createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
 import type { Position } from "../../model/geometry.ts";
+import type { Planet } from "../../model/planets.ts";
 import { GROUP_PULL_STRENGTH, type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
 import { DEFAULT_PHYSICS_TUNING, sanitizePhysicsTuning, type PhysicsTuning } from "../../model/settings/tuning.ts";
 
@@ -30,6 +31,7 @@ export interface SimInput {
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
   depths?: ReadonlyMap<string, number>;
+  planets?: ReadonlyArray<Planet> | undefined;
 }
 
 type Timers = Parameters<typeof createCommitScheduler>[2];
@@ -86,6 +88,7 @@ export function buildSim(s: SimState, input: SimInput): void {
     // Origin: a bbox-centred pull would keep a drifted layout where it is.
     gravity: { x: 0, y: 0, strength: gravity },
     linkLengths,
+    planets: input.planets,
     depSprings: springs.length ? { edges: springs, strength: DEP_SPRING_STRENGTH } : undefined,
     clusterPull: clusters?.length && clusterPull > 0 ? { clusters, strength: clusterPull } : undefined,
     groupPull: groups?.length ? { groups, strength: GROUP_PULL_STRENGTH } : undefined,

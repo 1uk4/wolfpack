@@ -2,11 +2,11 @@
 
 /**
  * The up-front part of the graph settings panel (work-wolfpack-p3u1m0T), in this order:
- *   Show          Group by + Domains on one row, then the Board / Labels / Live switches.
+ *   Show          the Layout switch, Group by + Domains on one row, then the Board / Labels / Live switches.
  *   Layout        Spread and Soft regions (value on the right).
- *   Live activity Fade-out, Trails, Intensity, Memory; rendered only while Live is on.
+ *   Live activity Fade-out, Trails, Intensity, Motion; rendered only while Live is on.
  * The Groups editor and the Advanced section follow as `children`. All state lives in the same GraphRenderSettings the Advanced
- * section edits; the mappings are pure (src/core/graph/simple-settings.ts), so an Advanced edit moves these sliders.
+ * section edits; the mappings are pure (model/simple-settings.ts), so an Advanced edit moves these sliders.
  *
  * Mac-style: translucent controls, hairline borders, switch thumbs on a short spring (a CSS cubic-bezier with overshoot, switched
  * off under prefers-reduced-motion), lucide icons, theme variables only. No tooltips in the panel: they covered the labels, so
@@ -41,6 +41,7 @@ import {
   liveSecondsToPosition,
   type GraphRenderSettings,
   type GroupBy,
+  type LayoutMode,
 } from "../model/render-settings";
 
 type Change = (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
@@ -118,17 +119,22 @@ function SecondsSlider({ label, value, onChange }: { label: string; value: numbe
   );
 }
 
-/** 'Motion': on (default) or off; off stops all live movement and ignores the system's Reduce motion switch. */
-export function MotionControl({ value, onChange }: { value: MotionMode; onChange: (m: MotionMode) => void }) {
-  const options: { id: MotionMode; label: string }[] = [
-    { id: "on", label: "On" },
-    { id: "off", label: "Off" },
-  ];
+function TwoWay<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
   return (
     <div className="flex flex-col gap-1 py-1">
       <div className="flex min-h-11 items-center gap-2 md:min-h-7">
-        <span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">Motion</span>
-        <div role="radiogroup" aria-label="Motion" className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
+        <span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">{label}</span>
+        <div role="radiogroup" aria-label={label} className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
           {options.map((o) => (
             <button
               key={o.id}
@@ -148,6 +154,20 @@ export function MotionControl({ value, onChange }: { value: MotionMode; onChange
     </div>
   );
 }
+
+/** 'Motion': on (default) or off; off stops all live movement and ignores the system's Reduce motion switch. */
+export function MotionControl({ value, onChange }: { value: MotionMode; onChange: (m: MotionMode) => void }) {
+  const options: { id: MotionMode; label: string }[] = [
+    { id: "on", label: "On" },
+    { id: "off", label: "Off" },
+  ];
+  return <TwoWay label="Motion" value={value} options={options} onChange={onChange} />;
+}
+
+const LAYOUTS: { id: LayoutMode; label: string }[] = [
+  { id: "circle", label: "One circle" },
+  { id: "planets", label: "Planets" },
+];
 
 /** Animation intensity 1 (minimal) to 5 (lively), a segmented control. */
 function IntensityControl({ value, onChange }: { value: number; onChange: (n: number) => void }) {
@@ -252,9 +272,11 @@ export function SimpleControls({
 }) {
   const wolfNames = wolves;
   const setLive = (patch: Partial<GraphRenderSettings["live"]>) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, ...patch } }));
+  const planets = settings.layoutMode === "planets";
   return (
     <div className="flex flex-col gap-2">
       <Section title="Show">
+        <TwoWay label="Layout" value={settings.layoutMode} options={LAYOUTS} onChange={(layoutMode) => changeSettings((cur) => ({ ...cur, layoutMode }))} />
         <div className="flex gap-2">
           <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[10px] text-muted-foreground">
             Group by
@@ -385,11 +407,13 @@ export function SimpleControls({
           value={spreadFromPhysics(settings.physics)}
           onChange={(n) => changeSettings((cur) => ({ ...cur, physics: spreadToPhysics(n, cur.physics) }))}
         />
+        {planets && <p className="text-[10px] text-muted-foreground">Depth settings apply to One circle only.</p>}
         <label className="flex min-h-11 items-center justify-between gap-2 text-[11px] text-muted-foreground md:min-h-7">
           Depth anchor
           <select
             aria-label="Depth anchor"
-            className="rounded border bg-background px-1 py-0.5 text-xs text-foreground"
+            disabled={planets}
+            className="rounded border bg-background px-1 py-0.5 text-xs text-foreground disabled:opacity-50"
             value={settings.physics.depthMode}
             onChange={(e) =>
               changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthMode: e.target.value as GraphRenderSettings["physics"]["depthMode"] } }))
@@ -402,7 +426,7 @@ export function SimpleControls({
         </label>
         <SettingSlider
           label="Depth strength"
-          disabled={settings.physics.depthMode === "off"}
+          disabled={planets || settings.physics.depthMode === "off"}
           min={0}
           max={100}
           step={5}
@@ -417,7 +441,7 @@ export function SimpleControls({
         />
         <SettingSlider
           label="Depth spacing"
-          disabled={settings.physics.depthMode === "off"}
+          disabled={planets || settings.physics.depthMode === "off"}
           min={0}
           max={100}
           step={5}
@@ -432,7 +456,7 @@ export function SimpleControls({
         />
         <SettingSlider
           label="Base ring radius"
-          disabled={settings.physics.depthMode !== "radial"}
+          disabled={planets || settings.physics.depthMode !== "radial"}
           min={0}
           max={100}
           step={5}

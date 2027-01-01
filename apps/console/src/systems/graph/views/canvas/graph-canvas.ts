@@ -81,7 +81,6 @@ const DIM_ALPHA = 0.4;
 const FAINT_EDGE_ALPHA = 0.4;
 const EMPTY_TITLES: GroupTitle[] = [];
 const SIM_FIELDS = new Set(["x", "y", "vx", "vy", "fx", "fy", "index"]); // mutated by the sim; not content
-/** A drawn edge never gets thinner than this on screen, px. */
 
 /** One batch of nodes that share a look: drawn with a single fill (disc) or stroke (ring). */
 interface NodeGroup {
@@ -118,6 +117,9 @@ class GraphCanvasRenderer {
    *  dropped once the user moves the camera or a fit replaces it. */
   private restoredCamera: { x: number; y: number; k: number } | null = null;
 
+  private fitAtRest = false;
+  /** Planets stays framed on every visit, through late data and settling, until the user takes the camera. */
+  private framing = true;
   private readonly camera: CameraState;
   private readonly simState: SimState;
   private readonly hover: HoverState<PinNode> = createHover<PinNode>();
@@ -201,7 +203,14 @@ class GraphCanvasRenderer {
       now: () => performance.now(),
       advanceZoom: (dt) => stepZoom(this.camera, dt),
       advanceHover: (dt) => advanceHover(this.hover, dt),
-      advanceSim: () => advanceSim(this.simState),
+      advanceSim: () => {
+        const ticked = advanceSim(this.simState);
+        if ((this.fitAtRest || (this.framing && this.data?.planets)) && ticked && !this.simState.active) {
+          this.fitAtRest = false;
+          this.fit();
+        }
+        return ticked;
+      },
       overlayStep: (now, dtSec) => {
         if (this.geometryReady) this.guardOverlay((o) => o.step(now, dtSec, this.overlayHost(), this.camera.transform.k), undefined);
         if (this.geometryReady && !this.overlay) this.replayOverlay?.step(now, dtSec, this.overlayHost(), this.camera.transform.k);
@@ -334,7 +343,7 @@ class GraphCanvasRenderer {
     // A rest state waiting out its debounce belongs to the OLD nodes: commit it before they are replaced.
     this.flushCommit();
     let moved = false;
-    if (!this.data) moved = this.recentreOnFirstLoad(data);
+    if (!this.data && !data.planets) moved = this.recentreOnFirstLoad(data);
     this.data = data;
     this.nodeById = new Map(data.nodes.map((n) => [n.id, n as PinNode]));
     this.hasBlocked = data.nodes.some((n) => n.blocked);
@@ -351,7 +360,7 @@ class GraphCanvasRenderer {
     this.buildSim();
     this.bumpGeometry();
     this.regionBuiltVersion = -1;
-    if (!this.camera.hasFit) this.fit();
+    if (!this.camera.hasFit || (this.framing && data.planets)) this.fit();
     else refreshFitZoom(this.camera, this.worldBBox);
     this.markDirty();
   }
@@ -502,7 +511,8 @@ class GraphCanvasRenderer {
   }
 
   /** Warm the parked sim up so a capped first layout finishes frame by frame; the rest state goes out through onCommit. */
-  settleLayout(): void {
+  settleLayout(fitAtRest = false): void {
+    this.fitAtRest ||= fitAtRest;
     reheat(this.simState, 1);
     this.markDirty();
   }
@@ -599,6 +609,7 @@ class GraphCanvasRenderer {
     }
     const box = bboxOf(pts);
     if (!box) return false;
+    this.fitAtRest = this.framing = false;
     const k = Math.min(fitTransform(box, w, h).k, maxK);
     const cx = (box.minX + box.maxX) / 2;
     const cy = (box.minY + box.maxY) / 2;
@@ -778,8 +789,14 @@ class GraphCanvasRenderer {
 
   // ── input (the handlers are the pointer module's; these are the listener references) ──
 
-  private onWheel = (e: WheelEvent): void => this.input.onWheel(e);
-  private onPointerDown = (e: PointerEvent): void => this.input.onPointerDown(e);
+  private onWheel = (e: WheelEvent): void => {
+    this.fitAtRest = this.framing = false;
+    this.input.onWheel(e);
+  };
+  private onPointerDown = (e: PointerEvent): void => {
+    this.fitAtRest = this.framing = false;
+    this.input.onPointerDown(e);
+  };
   private onPointerMove = (e: PointerEvent): void => this.input.onPointerMove(e);
   private onPointerUp = (e: PointerEvent): void => this.input.onPointerUp(e);
   private onPointerCancel = (e: PointerEvent): void => this.input.onPointerCancel(e);
@@ -860,6 +877,7 @@ class GraphCanvasRenderer {
       groups: data.groups,
       clusters: data.clusters,
       depths: data.depths,
+      planets: data.planets,
     });
   }
 

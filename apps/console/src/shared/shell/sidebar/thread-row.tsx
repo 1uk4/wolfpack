@@ -24,9 +24,7 @@ function metaOf(t: AnyThreadSummary): string {
 interface RowProps {
   t: AnyThreadSummary;
   active: boolean;
-  /** The open thread is hidden by this row's fold: highlight the row in its place. */
   holds?: boolean;
-  /** Extra indent of a thread row (a CSS length), for a further level above it. */
   indent?: string;
   selected: boolean;
   offline: boolean;

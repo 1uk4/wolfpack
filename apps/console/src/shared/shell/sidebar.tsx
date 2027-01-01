@@ -261,7 +261,6 @@ export function Sidebar({
     const visible = new Set(shownRows.flatMap((r) => [r.t, ...r.kids]).map((x) => x.id));
     const isHidden = (x: AnyThreadSummary) => active(x) && !visible.has(x.id);
     const hides = (r: Entry) => r.kids.some(isHidden);
-    /** A folded wolf's one row stands for everything under it; a folded thread's row for its helpers. */
     const holds = (t: AnyThreadSummary) =>
       wolfFolded(g.wolf) && t.kind === "home" ? g.rows.some((r) => isHidden(r.t) || hides(r)) : g.rows.some((r) => r.t.id === t.id && hides(r));
     const head =

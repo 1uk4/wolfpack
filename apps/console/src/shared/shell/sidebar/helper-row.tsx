@@ -33,7 +33,6 @@ export function SubagentRow({
   wolf: { color?: string | undefined } | undefined;
   afterOpen?: () => void;
   testid?: string;
-  /** Where the line to the parent stands (a CSS length); null draws none, for a helper whose parent isn't listed. */
   indent?: string | null;
 }): ReactNode {
   const opener = useSubagentModal();

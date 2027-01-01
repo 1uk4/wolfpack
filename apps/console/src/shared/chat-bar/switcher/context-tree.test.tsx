@@ -155,7 +155,6 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.deepEqual(rowTitles(), order);
     assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
     let active: Element | null = q('[data-testid="den-thread"]')[0]!;
-    // Rows are buttons and links, so each gets its own recorder.
     for (const row of q('[data-testid="den-thread"], [data-testid="den-subagent"]')) row.focus = () => void (active = row);
     Object.defineProperty(document, "activeElement", { configurable: true, get: () => active });
     const walked = [active!.getAttribute("data-thread")];

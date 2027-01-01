@@ -113,8 +113,13 @@ export class ThreadCosts implements ThreadCostSource {
 
   async split(threadId: string, workItemId?: string): Promise<ThreadCostSplit> {
     if (!this.splits) throw new Error("ThreadCosts was built without split options");
-    await this.run(() => (this.seeded ? Promise.resolve() : this.seed()));
-    return this.splits.get(threadId, workItemId, this.partial);
+    const splits = this.splits;
+    let out: ThreadCostSplit | undefined;
+    await this.run(async () => {
+      if (!this.seeded) await this.seed();
+      out = await splits.get(threadId, workItemId, this.partial);
+    });
+    return out!;
   }
 
   /** Read the rows appended since the last read. Before the first read this does nothing: the seed will see them. */

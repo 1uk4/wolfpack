@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -129,5 +129,37 @@ describe("thread cost split", () => {
       ["work-wolfpack-task0001", 1],
       ["work-wolfpack-task0002", 1],
     ]);
+  });
+
+  it("uses the host's time zone instead of failing on an invalid one", async () => {
+    appendLedger(ledger, [row({ thread: HOME })]);
+    expect((await open("Not/AZone").split(HOME)).byDay).toHaveLength(1);
+  });
+
+  it("keeps the links of removed helpers when the links file cannot be read for a moment", async () => {
+    const store = childThreadStore(den);
+    const file = join(den, "wolfd", "child-parents.json");
+    store.save([child("7")]);
+    chmodSync(file, 0o000);
+    store.save([child("9")]);
+    chmodSync(file, 0o600);
+    appendLedger(ledger, [row({ session: "conv-7" })]);
+    expect((await open().split(HOME)).total.calls).toBe(1);
+  });
+
+  it("says the answer is partial when the helper links cannot be parsed", async () => {
+    childThreadStore(den).save([child("7")]);
+    writeFileSync(join(den, "wolfd", "child-parents.json"), "{torn");
+    appendLedger(ledger, [row({ thread: HOME })]);
+    expect((await open().split(HOME)).partial).toBe(true);
+  });
+
+  it("ranks helpers by tokens out when their money is of different billing kinds", async () => {
+    childThreadStore(den).save([child("7"), child("8")]);
+    appendLedger(ledger, [
+      row({ session: "conv-7", costUsd: 5, output: 1 }),
+      row({ session: "conv-8", billing: "subscription", costUsd: 1, output: 100 }),
+    ]);
+    expect((await open().split(HOME)).topHelpers.map((h) => h.id)).toEqual(["testwolf/sub-8", "testwolf/sub-7"]);
   });
 });

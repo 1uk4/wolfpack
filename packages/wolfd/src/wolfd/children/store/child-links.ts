@@ -14,13 +14,15 @@ export const childLinksFile = (den: string) => join(den, "wolfd", "child-parents
 
 export function childLinkRecorder(den: string): (records: readonly ChildRecord[]) => void {
   const file = childLinksFile(den);
+  let warned = false;
   return (records) => {
     try {
       let links: Record<string, ChildLink> = {};
       try {
         links = JSON.parse(readFileSync(file, "utf8")) as Record<string, ChildLink>;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") renameSync(file, `${file}.corrupt-${Date.now()}`);
+        if (e instanceof SyntaxError) renameSync(file, `${file}.corrupt-${Date.now()}`);
+        else if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
       let changed = false;
       for (const r of records) {
@@ -41,8 +43,9 @@ export function childLinkRecorder(den: string): (records: readonly ChildRecord[]
       const tmp = `${file}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify(links));
       renameSync(tmp, file);
-    } catch {
-      return;
+    } catch (e) {
+      if (!warned) console.warn(`helper links not written to ${file}: ${(e as Error).message}`);
+      warned = true;
     }
   };
 }

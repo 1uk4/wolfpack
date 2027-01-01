@@ -45,9 +45,22 @@ function grow<K>(map: Map<K, CostSums>, key: K, s: CostSums): void {
   map.set(key, plus(map.get(key) ?? zero(), s));
 }
 
-const weight = (s: CostSums) => s.apiUsd + s.notionalUsd + s.otherUsd;
+function dayFormatter(timeZone: string): Intl.DateTimeFormat {
+  const parts = { year: "numeric", month: "2-digit", day: "2-digit" } as const;
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, ...parts });
+  } catch {
+    console.warn(`cost split: invalid time zone "${timeZone}", using the host's`);
+    return new Intl.DateTimeFormat("en-CA", parts);
+  }
+}
 
-function jsonFile<T>(file: string): () => Promise<Record<string, T>> {
+interface Loaded<T> {
+  value: Record<string, T>;
+  unreadable: boolean;
+}
+
+function jsonFile<T>(file: string): () => Promise<Loaded<T>> {
   let key = "";
   let value: Record<string, T> = {};
   return async () => {
@@ -58,21 +71,22 @@ function jsonFile<T>(file: string): () => Promise<Record<string, T>> {
         value = JSON.parse(await readFile(file, "utf8")) as Record<string, T>;
         key = next;
       }
-    } catch {
-      return {};
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { value: {}, unreadable: false };
+      return { value, unreadable: true };
     }
-    return value;
+    return { value, unreadable: false };
   };
 }
 
 export class CostSplit {
   private readonly buckets = new Map<string, Bucket>();
   private readonly dayFormat: Intl.DateTimeFormat;
-  private readonly links: () => Promise<Record<string, ChildLink>>;
-  private readonly convThreads: () => Promise<Record<string, string>>;
+  private readonly links: () => Promise<Loaded<ChildLink>>;
+  private readonly convThreads: () => Promise<Loaded<string>>;
 
   constructor(private readonly o: SplitOptions) {
-    this.dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: o.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    this.dayFormat = dayFormatter(o.timeZone);
     this.links = jsonFile(childLinksFile(o.den));
     this.convThreads = jsonFile(usage().convThreadsFile(o.den));
   }
@@ -107,7 +121,9 @@ export class CostSplit {
   }
 
   async get(threadId: string, workItemId: string | undefined, partial: boolean): Promise<ThreadCostSplit> {
-    const [links, convThreads] = await Promise.all([this.links(), this.convThreads()]);
+    const [linksFile, convFile] = await Promise.all([this.links(), this.convThreads()]);
+    const links = linksFile.value;
+    const convThreads = convFile.value;
     const byId = new Map(Object.values(links).map((l) => [l.id, l]));
     const chain = (id: string): string[] => {
       const out = [id];
@@ -151,6 +167,8 @@ export class CostSplit {
       plus(a.sums, sums);
       agents.set(agent, a);
     }
+    const moneyKinds = (["apiUsd", "notionalUsd", "otherUsd"] as const).filter((k) => [...helpers.values()].some((s) => s[k] > 0));
+    const rank = moneyKinds.length === 1 ? moneyKinds[0]! : "output";
     return {
       total,
       own,
@@ -164,14 +182,14 @@ export class CostSplit {
         .slice(0, 10),
       topHelpers: [...helpers]
         .filter(([, sums]) => sums.calls > 0)
-        .sort(([, a], [, b]) => weight(b) - weight(a) || b.output - a.output)
+        .sort(([, a], [, b]) => b[rank] - a[rank] || b.output - a.output)
         .slice(0, 5)
         .map(([id, sums]) => {
           const { agent, name, taskId } = byId.get(id)!;
           return { id, ...(name ? { name } : {}), agent, ...(taskId ? { taskId } : {}), sums };
         }),
       ...(isHome ? { featureThreads: features } : {}),
-      partial,
+      partial: partial || linksFile.unreadable || convFile.unreadable,
       ...(since ? { since } : {}),
     };
   }

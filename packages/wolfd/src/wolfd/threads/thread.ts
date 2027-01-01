@@ -60,7 +60,7 @@ import {
   type SaveCardPageBody,
   type SubmitCardBody,
 } from "@wolfpack/protocol";
-import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
+import { forgetContext, freezeForSubagent } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./queue/held-queue.js";
@@ -212,8 +212,8 @@ export class ThreadRuntime {
       refreshAncestorStatus: () => this.refreshAncestorStatus(),
     });
     this.settings = summary.settings ? resolveThreadSettings(summary.settings) : { ...DEFAULT_THREAD_SETTINGS };
-    // A subagent child is short-lived: its prompt sections are not frozen and it gets no context notices.
-    if (summary.kind === "subagent" && host.den) excludeFromFreeze(host.den, conv.id);
+    // A subagent child gets no context notices: its prompt sections just stay as it first showed them.
+    if (summary.kind === "subagent" && host.den) freezeForSubagent(host.den, conv.id);
   }
 
   /**

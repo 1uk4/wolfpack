@@ -286,6 +286,19 @@ $H/node $H/install.mjs rollback --to <version>
 
 `rollback` alone prints the exact command for the kept version. `rollback --to` goes to the version you name, and does nothing if that one is running already. A change that does not work is put back. A change of the agents' users or names, or of the hub's key, drops all waiting changes.
 
+### Before you take Wolfpack back to 0.2.1
+
+This is about the hub, not the helper's own `rollback`. 0.2.1 does not know the helper. Do this in the console first, for **every** wolf that has a service in the helper:
+
+1. Decline each Ask first call that still waits for you.
+2. Disconnect each service that the helper keeps. Services whose key the wolf keeps can stay.
+3. Wait until they are gone from the wolf's list of connections. The helper's computer has to be on and reach the hub for that.
+4. Only then go back.
+
+**If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.
+
+After the next update, connect the services to the helper again by typing their keys.
+
 ### The hub's commands and backup
 
 Run these on the hub's computer as above, after `runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs`, with `--data-dir /var/lib/hubd` at the end:

@@ -109,7 +109,7 @@ describe("thread summary times", () => {
     expect(f.rt.threadSummary().erroredAt).toBeUndefined();
   });
 
-  it("carries erroredAt after the stall watchdog aborts a turn, and not after an owner stop", async () => {
+  it("carries erroredAt after the stall watchdog aborts a turn, and not after an owner stop or steer", async () => {
     const stalled = setup(20);
     await stalled.rt.attach();
     stalled.start();
@@ -119,6 +119,12 @@ describe("thread summary times", () => {
     stopped.start();
     await status(stopped.rt, "busy");
     await stopped.rt.abort({ fromOwner: true });
+    expect(stopped.rt.threadSummary().erroredAt).toBeUndefined();
+    // An owner steer cuts the turn from inside the engine: it ends "aborted" with no stall before it.
+    stopped.start();
+    await status(stopped.rt, "busy");
+    stopped.end("unanswered", "aborted");
+    await status(stopped.rt, "idle");
     expect(stopped.rt.threadSummary().erroredAt).toBeUndefined();
   });
 

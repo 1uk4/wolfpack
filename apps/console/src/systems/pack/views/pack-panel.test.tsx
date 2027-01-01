@@ -467,3 +467,52 @@ describe("Pack panel live load points", () => {
     assert.equal(q(host, '[data-testid="pack-spark"]').length, 0);
   });
 });
+
+describe("Pack panel load history", () => {
+  const historyApi = (watch: () => Promise<void>, loadHistory: () => Promise<unknown>) => ({
+    presence: { get: async () => presence, watch, unwatch: async () => {}, loadHistory },
+  });
+  const recent = () => {
+    const now = Date.now();
+    return {
+      now,
+      machines: [
+        {
+          id: "lap",
+          points: [
+            { at: now - 2000, cpuPct: 20 },
+            { at: now - 1000, cpuPct: 30 },
+          ],
+        },
+      ],
+    };
+  };
+
+  it("reads the history after the first watch that succeeds, a renewal included, and draws it", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    let puts = 0;
+    let reads = 0;
+    const watch = async () => {
+      if (++puts === 1) throw new Error("unreachable");
+    };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: historyApi(watch, async () => (reads++, recent())) });
+    await tick();
+    assert.equal(reads, 0);
+    await act(async () => mock.timers.tick(20_000));
+    await tick();
+    await act(async () => mock.timers.tick(20_000));
+    await tick();
+    assert.equal(reads, 1);
+    assert.equal(q(host, '[data-testid="pack-spark"]').length, 1);
+  });
+
+  it("shows no error when an old hub answers the history read with 404", async () => {
+    const gone = async () => {
+      throw new V1ClientError("not_found", "no such route", undefined, undefined, 404);
+    };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: historyApi(async () => {}, gone) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+    assert.doesNotMatch(text(host), /no such route|Retry/);
+  });
+});

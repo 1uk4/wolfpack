@@ -125,7 +125,7 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
   const lastWolf = new Map<string, { at: number; pid: number; cpuS: number; pct: number }>();
 
   const machineCpu = (t: number, ticks: { idle: number; total: number }[]): number => {
-    if (lastCpu && t - lastCpu.at < d.minWindowMs) return lastCpu.pct;
+    if (lastCpu && t >= lastCpu.at && t - lastCpu.at < d.minWindowMs) return lastCpu.pct;
     let idle = 0;
     let total = 0;
     ticks.forEach((c, i) => {

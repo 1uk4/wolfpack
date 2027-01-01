@@ -112,14 +112,17 @@ export function usePackWatch(): void {
     };
     const start = () => {
       if (timer !== undefined) return;
-      void watchPack(api, id).then(async (watching) => {
-        if (!watching) return;
+      let read = false;
+      const watch = async () => {
+        if (!(await watchPack(api, id)) || read) return;
+        read = true;
         const past = await readLoadHistory(api);
         if (!past) return;
         noteHubTime(past.now);
         for (const m of past.machines) recordReadings(m.id, m.points);
-      });
-      timer = setInterval(() => void watchPack(api, id), WATCH_RENEW_MS);
+      };
+      void watch();
+      timer = setInterval(() => void watch(), WATCH_RENEW_MS);
     };
     const onVis = () => {
       if (document.visibilityState !== "hidden") return start();

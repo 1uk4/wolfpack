@@ -1,4 +1,4 @@
-// Each machine's last 3 minutes of CPU and memory. `at` is the hub's clock; `hubNow` places it on this viewer's time axis. Gaps stay gaps.
+// Each machine's last 3 minutes of CPU and memory. `at` is the hub's clock; `hubNow` places it on this viewer's time axis. A gap in the readings stays a gap in the data.
 export interface PolledMachine {
   id: string;
   online: boolean;
@@ -71,7 +71,6 @@ export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
   return out;
 }
 
-// One external store for every mount (useSyncExternalStore), keyed by hub origin: the line survives folding the panel and navigating; sessionStorage carries it over a reload.
 let skewMs = 0;
 /** Call with a hub timestamp that has just arrived. */
 export function noteHubTime(hubAt: number): void {
@@ -79,6 +78,7 @@ export function noteHubTime(hubAt: number): void {
 }
 /** The hub's clock now: a point's age on this viewer's screen is `hubNow() - at`. */
 export const hubNow = (): number => Date.now() - skewMs;
+// One external store for every mount (useSyncExternalStore), keyed by hub origin: the line survives folding the panel and navigating; sessionStorage carries it over a reload.
 const storageKey = (hub: string) => `wolfpack:pack-load-history:${hub}`;
 const hubOrigin = (): string => (typeof window === "undefined" ? "" : (window.location?.origin ?? ""));
 let cache: { key: string; data: LoadHistory } | undefined;

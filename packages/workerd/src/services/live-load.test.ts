@@ -89,6 +89,20 @@ describe("load recorder", () => {
     expect(histories[0]!.map((p) => Math.round((p.at - 1_000_000) / 1000))).toEqual([0, 1, 2, 3]);
   });
 
+  it("leaves a gap for a failed sample and carries on", async () => {
+    let n = 0;
+    const { l, histories } = recorder({
+      sampleLight: async () => {
+        if (++n === 2) throw new Error("no reading");
+        return { cpuPct: n };
+      },
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    l.on();
+    l.stop();
+    expect(histories[0]!.map((p) => p.at - 1_000_000)).toEqual([0, 2000]);
+  });
+
   it("stops sending when the watch is not refreshed", async () => {
     const { l, sent } = recorder({ deadmanMs: 5000 });
     l.on();

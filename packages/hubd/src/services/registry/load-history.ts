@@ -44,7 +44,9 @@ export function createLoadHistory(now: () => number) {
             waiting.delete(done);
             resolve();
           };
-          const timer = setTimeout(done, waitMs);
+          const timer = setTimeout(() => {
+            for (const h of [...awaited]) arrived(h);
+          }, waitMs);
           waiting.add(done);
         });
       }

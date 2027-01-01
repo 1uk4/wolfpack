@@ -184,7 +184,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     },
     onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f),
     onDown: (h, e, dead) => {
-      d.loadHistory.forget(h);
+      if (link.epoch(h) === e) d.loadHistory.forget(h);
       d.relay().onDown(h, e, dead);
       commandHub.onDown(h, e);
     },

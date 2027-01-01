@@ -408,7 +408,7 @@ describe("Pack machine cards", () => {
     };
     const f = fakeApi({ commands: ["update.run", "update.rollback"], updateState: waiting });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
-    assert.match(text(m.host), /Waiting for wolves to go idle/);
+    assert.match(text(m.host), /Waiting for wolves to go idle\./);
     await act(async () => {
       button(m.host, /^restart now$/i)!.click();
       await tick();
@@ -452,20 +452,31 @@ describe("Pack machine cards", () => {
     const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState }).api });
     await openAcme(m.host);
     const area = m.host.querySelector("[data-testid='machine-update-acme']")!;
-    assert.match(area.textContent ?? "", /Not updated yet\. Still busy: wolfa: build-check \(sub-agent\)\. It retries by itself within 30 minutes\./);
+    assert.match(
+      area.textContent ?? "",
+      /still available\..*could not be paused\..*Still busy:.*wolfa: build-check \(sub-agent\).*It retries by itself within 30 minutes\./,
+    );
     assert.ok(area.querySelector("[data-spinner]") === null);
   });
 
   for (const [name, updateState, lines] of [
     [
-      "one item keeps one sentence",
+      "the waiting card",
       { state: "installing", phase: "waiting-idle", pendingIdle: true, waitingOn: [{ wolf: "wolfa", what: "build-ch…" }] },
-      ["Waiting for wolfa: build-ch… The update starts by itself when it finishes."],
+      ["A wolf is finishing what it is doing:", "wolfa: build-ch…", "The update then starts by itself.", "Restart now interrupts whatever is still running."],
     ],
     [
-      "several items get a line each",
+      "the blocked card",
       { state: "available", blocked: "stays", waitingOn: [{ wolf: "wolfa" }, { wolf: "wolfb", what: "build-ch…" }], waitingMore: 2 },
-      ["Not updated yet. Still busy:", "wolfa", "wolfb: build-ch…", "and 2 more", "Press Update when they finish."],
+      [
+        "The update is still available. It was not installed because a busy wolf could not be paused.",
+        "Still busy:",
+        "wolfa",
+        "wolfb: build-ch…",
+        "and 2 more",
+        "Press Update when they finish.",
+        "Restart now interrupts whatever is still running.",
+      ],
     ],
   ] as const) {
     it(`what an update waits for: ${name}`, async () => {
@@ -473,9 +484,10 @@ describe("Pack machine cards", () => {
       const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState: { ...full, ...updateState } }).api });
       await openAcme(m.host);
       const status = m.host.querySelector("[data-testid='machine-update-acme'] [role='status']")!;
-      const paragraphs = [...status.querySelectorAll("p")].map((p) => p.textContent);
-      const text = status.firstElementChild!.textContent;
-      assert.deepEqual(paragraphs.length ? paragraphs : [text], [...lines]);
+      assert.deepEqual(
+        [...status.querySelectorAll("p")].map((p) => p.textContent),
+        [...lines],
+      );
     });
   }
 

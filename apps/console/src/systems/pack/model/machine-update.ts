@@ -67,7 +67,8 @@ function wolfLines(s: UpdateState): string[] {
   const wolves = new Map<string, string[]>();
   for (const w of s.waitingOn ?? []) wolves.set(w.wolf, [...(wolves.get(w.wolf) ?? []), finishing(w)].filter(Boolean));
   const lines = [...wolves].map(([wolf, work]) => (work.length ? `${wolf}: ${work.join("; ")}` : wolf));
-  return lines.length && s.waitingMore ? [...lines, `and ${s.waitingMore} more`] : lines;
+  const more = s.waitingMore;
+  return lines.length && more ? [...lines, `and ${more} more ${more === 1 ? "thing" : "things"} not listed`] : lines;
 }
 
 function clock(iso: string, now: number): string {
@@ -79,8 +80,10 @@ function clock(iso: string, now: number): string {
 
 function waitingText(s: UpdateState, busyWolves: number, now: number): WaitText {
   const wolves = wolfLines(s);
+  const named = new Set(s.waitingOn?.map((w) => w.wolf)).size;
+  const title = named > 1 ? "The wolves are finishing what they are doing:" : s.waitingMore ? "Still being finished:" : "A wolf is finishing what it is doing:";
   const head = wolves.length
-    ? [wolves.length === 1 ? "A wolf is finishing what it is doing:" : "The wolves are finishing what they are doing:"]
+    ? [title]
     : [busyWolves > 0 ? `Waiting for ${busyWolves} ${busyWolves === 1 ? "wolf" : "wolves"} to go idle.` : "Waiting for wolves to go idle."];
   const limit = s.waitingUntil ? ` Anything still running at ${clock(s.waitingUntil, now)} is interrupted.` : "";
   return { head, wolves, notes: [`The update then starts by itself.${limit}`, FORCE] };
@@ -88,7 +91,7 @@ function waitingText(s: UpdateState, busyWolves: number, now: number): WaitText 
 
 function blockedText(s: UpdateState): WaitText {
   const on = s.waitingOn ?? [];
-  const why = !on.length ? "" : on.some((w) => !w.kind) ? " because a busy wolf could not be paused" : " because the wolves stayed busy";
+  const why = on.length ? " because the wolves stayed busy" : "";
   const wolves = wolfLines(s);
   const next =
     s.blocked === "retries"

@@ -176,7 +176,16 @@ describe("updateArea waiting for busy wolves", () => {
       many,
       "wolfa: finishing a command; a sub-agent is finishing a reply",
       "wolfb: finishing a reply",
-      "and 2 more",
+      "and 2 more things not listed",
+      start,
+      force,
+    ]);
+  });
+  it("does not claim one wolf or several when more is waited for than is listed", () => {
+    assert.deepEqual(lines({ waitingOn: [{ wolf: "wolfa", kind: "model" }], waitingMore: 1 }), [
+      "Still being finished:",
+      "wolfa: finishing a reply",
+      "and 1 more thing not listed",
       start,
       force,
     ]);
@@ -202,7 +211,7 @@ describe("updateArea waiting for busy wolves", () => {
     assert.deepEqual(blocked(state), {
       kind: "blocked",
       retries: false,
-      head: ["The update is still available. It was not installed because a busy wolf could not be paused.", "Still busy:"],
+      head: ["The update is still available. It was not installed because the wolves stayed busy.", "Still busy:"],
       wolves: ["wolfa: build-check"],
       notes: ["Press Update when it finishes.", force],
     });

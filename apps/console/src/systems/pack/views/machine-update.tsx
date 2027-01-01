@@ -1,13 +1,12 @@
 "use client";
 // A machine card's update area: one whole-machine Update, the updater's live phase, waiting for idle wolves (Restart now), failure (Retry),
 // Roll back, or why there is no updater. The model decides what shows (../model/machine-update.ts); this only draws it.
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNoticed } from "../../../shared/query/hooks";
 import { Button, Chip, ConfirmButton } from "../../../shared/ui/page";
 import { Loader2 } from "lucide-react";
 import { useRollbackMachine, useRunMachineUpdate, useUpdatesView } from "../hooks";
 import { rollbackLabel, updateArea, type MachineUpdateInput, type WaitText } from "../model/machine-update";
-import { useUpdateWaitDemo } from "../update-wait-demo";
 import { answered, claimMachine, useSentLocks } from "../update-sent";
 import { Notice } from "./notice";
 
@@ -29,12 +28,11 @@ const waitBody = ({ head, wolves, notes }: WaitText): ReactNode => (
   </div>
 );
 
-const RESTART_SENT = "Restart now sent to";
 const waitText = "min-w-0 flex-1 basis-64 break-words";
 
 export function MachineUpdateArea({
   machine,
-  input: reported,
+  input,
   writes,
   focused,
 }: {
@@ -57,13 +55,12 @@ export function MachineUpdateArea({
   const rows = useMemo(() => upd.data?.components ?? [], [upd.data]);
   const locked = useSentLocks(rows, upd.data !== undefined).has(machine);
   const rollback = useNoticed(useRollbackMachine());
-  const demo = useUpdateWaitDemo();
-  const input = demo ? { ...reported, ...demo } : reported;
+  const [forceSent, setForceSent] = useState(false);
   const area = updateArea(input);
   const off = !writes || !input.online;
   const rollLabel = rollbackLabel(input, area);
   const send = (args: { force?: boolean; clearFailed?: boolean }, msg: string) => {
-    if (demo) return;
+    setForceSent(args.force === true);
     const claim = args.force ? undefined : claimMachine(machine, rows);
     if (claim !== null) void run.run({ machine, ...args, claim }, msg);
   };
@@ -73,7 +70,9 @@ export function MachineUpdateArea({
       Updating…
     </Button>
   );
-  const restartNow = <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `${RESTART_SENT} ${machine}.`)} />;
+  const restartNow = (
+    <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `Restart now sent to ${machine}.`)} />
+  );
   return (
     <div id={`machine-update-${machine}`} data-testid={`machine-update-${machine}`} className={focused ? "ring-2 ring-primary" : undefined}>
       {area.kind === "unsupported" ? (
@@ -140,7 +139,7 @@ export function MachineUpdateArea({
           />
         </div>
       ) : null}
-      <Notice inset notice={(waits ? run.notice : run.notice?.text.startsWith(RESTART_SENT) ? null : run.notice) ?? rollback.notice} />
+      <Notice inset notice={(!waits && forceSent && run.notice?.ok ? null : run.notice) ?? rollback.notice} />
     </div>
   );
 }

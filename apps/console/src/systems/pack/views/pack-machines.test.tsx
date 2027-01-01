@@ -8,7 +8,7 @@ const { PackPage } = await import("./index.tsx");
 const { HealthSection } = await import("./machines.tsx");
 const { MachinesSection } = await import("./sections.tsx");
 const { clearAllPendingUpdates } = await import("../pending-update.ts");
-const { clearAllSent } = await import("../update-sent.ts");
+const { answered, claimMachine, clearAllSent } = await import("../update-sent.ts");
 afterEach(() => {
   clearAllPendingUpdates();
   clearAllSent();
@@ -435,6 +435,30 @@ describe("Pack machine cards", () => {
     assert.deepEqual(g.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.rollback", args: {} } }]);
   });
 
+  it("keeps a sent update running past its time limit once the card has seen it wait for wolves", async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 1, 14, 0).getTime() });
+    const rows = [{ machine: "acme", name: "workerd", available: "0.1.6", state: "installing" }];
+    answered("acme", claimMachine("acme", rows)!);
+    const f = fakeApi({
+      updateState: {
+        target: "pack",
+        host: "acme",
+        state: "installing",
+        phase: "waiting-idle",
+        pendingIdle: true,
+        current: "0.1.5",
+        latest: "0.1.6",
+        progress: null,
+        lastCheck: null,
+        channel: "stable",
+        auto: "off",
+      },
+    });
+    await mountView(<MachinesSection />, { hash: "#/pack", api: f.api });
+    mock.timers.setTime(new Date(2027, 0, 1, 14, 20).getTime());
+    assert.equal(claimMachine("acme", rows), null);
+  });
+
   it("an update that stopped waiting says what was busy and that it retries, with no spinner", async () => {
     const updateState = {
       target: "pack",
@@ -454,7 +478,7 @@ describe("Pack machine cards", () => {
     const area = m.host.querySelector("[data-testid='machine-update-acme']")!;
     assert.match(
       area.textContent ?? "",
-      /still available\..*could not be paused\..*Still busy:.*wolfa: build-check \(sub-agent\).*It retries by itself within 30 minutes\./,
+      /still available\..*because the wolves stayed busy\..*Still busy:.*wolfa: build-check \(sub-agent\).*It retries by itself within 30 minutes\./,
     );
     assert.ok(area.querySelector("[data-spinner]") === null);
   });
@@ -469,11 +493,11 @@ describe("Pack machine cards", () => {
       "the blocked card",
       { state: "available", blocked: "stays", waitingOn: [{ wolf: "wolfa" }, { wolf: "wolfb", what: "build-ch…" }], waitingMore: 2 },
       [
-        "The update is still available. It was not installed because a busy wolf could not be paused.",
+        "The update is still available. It was not installed because the wolves stayed busy.",
         "Still busy:",
         "wolfa",
         "wolfb: build-ch…",
-        "and 2 more",
+        "and 2 more things not listed",
         "Press Update when they finish.",
         "Restart now interrupts whatever is still running.",
       ],

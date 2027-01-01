@@ -69,6 +69,20 @@ describe("route -> method registry", () => {
 });
 
 describe("v1 request core", () => {
+  it("reads a stream's `freshQuery` again before every connection attempt", async () => {
+    const urls: string[] = [];
+    const f = (async (input: unknown) => {
+      urls.push(String(input));
+      return new Response(urls.length === 1 ? 'id: a:1\ndata: {"type":"turn-start"}\n\n' : "data: [DONE]\n\n", {
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+    const c = createV1Client({ baseUrl: "http://hub", fetch: f, streamRetryBaseMs: 1 });
+    const held = ["entry-4", "entry-2"];
+    for await (const _ of c.threads.stream({ path: { id: "w/home" } }, { freshQuery: () => ({ since: held.shift() }) })) void _;
+    expect(urls).toEqual(["http://hub/v1/threads/w%2Fhome/stream?since=entry-4", "http://hub/v1/threads/w%2Fhome/stream?since=entry-2"]);
+  });
+
   it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
     const s = stub(200, { items: [], next: null });
     await make(s)

@@ -1,7 +1,7 @@
 // Calls through the SDK client (shared/sdk), plus the watch runner.
 import type { ThreadDetail, ThreadEvent } from "@wolfpack/protocol";
 import { sleep } from "./sleep";
-import type { ThreadApi, WatchState } from "./types";
+import { FIRST_PAGE_CAP, type ThreadApi, type WatchState } from "./types";
 
 export type { ResyncSignal, ThreadApi, ThreadFocus, WatchOptions, WatchState } from "./types";
 export { createSdkThreadApi, type SdkClient } from "./sdk";
@@ -24,6 +24,7 @@ export interface WatchRun {
   /** Resume from this cursor (SDK source): the server replays only what was missed, and no first snapshot is awaited. */
   cursor?: string;
   onCursor?(cursor: string | undefined): void;
+  since?(): string | undefined; // `WatchOptions.since`: what a reconnect snapshot has to cover
   signal: AbortSignal;
 }
 
@@ -31,8 +32,6 @@ const RELOAD_TRIES = 3;
 
 /** The first page: 25 messages. */
 export const FIRST_PAGE = 25;
-/** Reaching back for a compaction stops here, so a never-compacted thread does not load whole. */
-const FIRST_PAGE_CAP = 200;
 
 /**
  * The newest page of a thread: the larger of 25 messages and everything since the newest compaction (TH-10.4).
@@ -118,6 +117,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
         signal: inner.signal,
         ...(cursor !== undefined ? { cursor } : {}),
         ...(run.onCursor ? { onCursor: run.onCursor } : {}),
+        ...(run.since ? { since: run.since } : {}),
         onState: (s) => {
           if (!signal.aborted && !inner.signal.aborted) run.onState?.(s);
         },

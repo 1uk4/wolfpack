@@ -189,6 +189,8 @@ export class ThreadSession {
   /** Paged-in earlier messages, oldest first: everything before the record (a newest page) that it no longer holds. */
   private older: ThreadMessage[] = [];
   private hasMoreValue = false;
+  /** An event appended a row to an empty list: stored rows before it may be unread, so it cannot be `resumeSince`. */
+  private unread = false;
   private loadingEarlierValue = false;
   private echoes: Echo[] = [];
   /** Echoes whose withdraw is in flight (off the list): still watched, so a restore can tell the wolf ran them meanwhile. */
@@ -346,15 +348,12 @@ export class ThreadSession {
       window.dispatchEvent(new (window.CustomEvent ?? CustomEvent)("wolfpack:turn-state", { detail: { id: this.id, running } }));
   }
 
-  /**
-   * A fresh record (the newest page) becomes the base. Loaded messages it no longer holds move to the earlier prefix, so a
-   * settle never makes the history the reader scrolled into vanish. When the record's first message is not among those loaded
-   * (a long reconnect: more arrived than a page holds) the prefix no longer joins it: it is dropped and `hasMore` reopens.
-   */
+  /** The record becomes the base. Loaded rows it lacks stay before it; if its first row is not loaded, they are dropped and `hasMore` reopens. */
   private swapBase(loadedAll: ThreadMessage[], record: ThreadMessage[], hasMore?: boolean): void {
     const loaded = loadedAll.filter((m) => !m.id.startsWith(LOCAL_LIVE));
     const ids = new Set(record.map((m) => m.id));
     const first = record[0]?.id;
+    if (first !== undefined) this.unread = false;
     const joined = first === undefined || loaded.length === 0 || loaded.some((m) => m.id === first);
     if (joined) {
       this.older = loaded.filter((m) => !ids.has(m.id));
@@ -364,6 +363,12 @@ export class ThreadSession {
       this.hasMoreValue = hasMore ?? true;
     }
   }
+
+  /** The oldest stored message held, so a snapshot from there covers all that is loaded; undefined asks for the whole one. */
+  resumeSince = (): string | undefined => {
+    const first = this.older[0] ?? this.view.messages[0];
+    return first && !this.unread && !first.id.startsWith(LOCAL_LIVE) ? first.id : undefined;
+  };
 
   /** Drops the locally closed cards a fresh record still lists; one the record no longer lists is settled, so it stops being tracked. */
   private withoutClosed(v: ThreadView): ThreadView {
@@ -422,6 +427,9 @@ export class ThreadSession {
         if (event.closed === "superseded") this.sendPending = false;
         if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
+        break;
+      case "message":
+        if (prev.messages.length === 0 && this.older.length === 0) this.unread = true;
         break;
       case "turn-end":
         this.status = "ready";
@@ -868,6 +876,7 @@ export function useThreadSession(
       id,
       signal: ctl.signal,
       ...(snapshotWaitMs !== undefined ? { snapshotWaitMs } : {}),
+      since: session.resumeSince,
       onDetail: session.applyDetail,
       onEvent: session.applyEvent,
       onState: session.setConnection,

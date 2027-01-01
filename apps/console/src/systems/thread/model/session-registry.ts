@@ -51,6 +51,7 @@ export class SessionEntry {
       onCursor: (c) => {
         this.cursor = c;
       },
+      since: this.session.resumeSince,
       onDetail: this.session.applyDetail,
       onEvent: this.session.applyEvent,
       onState: this.session.setConnection,

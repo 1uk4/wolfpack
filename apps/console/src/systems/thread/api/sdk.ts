@@ -3,7 +3,7 @@ import { mergeChildren } from "../model/children";
 import type { V1Api } from "@wolfpack/client";
 import type { SubagentSummary, ThreadEvent } from "@wolfpack/protocol";
 import { backoffMs, sleep as realSleep } from "./sleep";
-import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
+import { FIRST_PAGE_CAP, type ResyncSignal, type ThreadApi, type WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
 export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames" | "work">>;
@@ -145,12 +145,18 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       : {}),
     /**
      * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is
-     * surfaced here, not retried. This wrapper only reopens from the cursor after a clean close ([DONE] at turn-end, or an idle close).
-     * No cursor on the first open: the server answers with a snapshot. A `resync` drops the cursor so the reopen gets one.
+     * surfaced here, not retried; only a clean close ([DONE] at turn-end, or idle) is reopened. A `resync` drops the cursor for a snapshot.
      */
     async *watchThread(id, opts: WatchOptions = {}): AsyncGenerator<ThreadEvent | ResyncSignal> {
       let cursor = opts.cursor;
       let idle = 0;
+      const held = opts.since;
+      const freshQuery = held
+        ? () => {
+            const since = held();
+            return since ? { since } : { limit: FIRST_PAGE_CAP };
+          }
+        : undefined;
       while (!opts.signal?.aborted) {
         const openedAt = now();
         let frames = 0;
@@ -160,6 +166,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
           {
             ...(opts.signal ? { signal: opts.signal } : {}),
             ...(cursor !== undefined ? { lastEventId: cursor } : {}),
+            ...(freshQuery ? { freshQuery } : {}),
             onEventId: (c) => {
               cursor = c;
               opts.onCursor?.(c);

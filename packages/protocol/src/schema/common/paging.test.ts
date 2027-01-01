@@ -26,4 +26,48 @@ describe("pageRange", () => {
     expect(pageRange(msgs(120), { limit: 50, before: "m30" })).toEqual({ start: 0, end: 30, hasMore: false, cursor: "m0" });
     expect(pageRange(msgs(120), { limit: 50, before: "nope" })).toEqual({ start: 0, end: 0, hasMore: false });
   });
+  it("since: from that message to the end, at least 25 and any pending card; an unknown one pages nothing", () => {
+    for (const away of [0, 10]) expect(pageRange(msgs(300), { since: `m${299 - away}` })).toEqual({ start: 275, end: 300, hasMore: true, cursor: "m275" });
+    expect(pageRange(msgs(300), { since: "m269" })).toMatchObject({ start: 269 });
+    expect(pageRange(msgs(900), { since: "m99" })).toMatchObject({ start: 99, end: 900 });
+    expect(pageRange(msgs(300, { 10: "c1" }), { since: "m299", requiredCallIds: ["c1"] })).toMatchObject({ start: 10 });
+    expect(pageRange(msgs(300), { since: "nope" })).toEqual({ start: 0, end: 300, hasMore: false });
+  });
+  it("strip: the newest page also holds what the pinned strip shows, and nothing for objects it does not", () => {
+    const thread = (objects: Record<number, Record<string, unknown>>, tools: Record<number, Record<string, unknown>> = {}) =>
+      msgs(600).map((m, i) => ({
+        ...m,
+        ...(objects[i] ? { objects: [{ rev: 1, seq: i + 1, data: {}, ...objects[i] }] } : {}),
+        ...(tools[i] ? { tools: [tools[i]] } : {}),
+      })) as ThreadMessage[];
+    const start = (messages: ThreadMessage[]) => pageRange(messages, { limit: 200, strip: true }).start;
+    const d = (objectId: string, extra = {}) => ({ objectId, type: "decision", ...extra });
+    const frame = (objectId: string, extra = {}) => ({ objectId, type: "view", data: { kind: "frame" }, ...extra });
+    expect(start(thread({}))).toBe(400);
+    expect(start(thread({ 10: d("a"), 20: { objectId: "c", type: "checklist" } }))).toBe(10);
+    expect(start(thread({ 10: d("a", { pinned: false }) }))).toBe(400);
+    expect(start(thread({ 10: d("a"), 500: d("b") }))).toBe(400);
+    expect(start(thread({ 10: d("a", { seq: 900 }), 500: d("b") }))).toBe(10);
+    expect(start(thread({ 10: frame("f"), 500: frame("g") }))).toBe(400);
+    expect(start(thread({ 10: frame("f", { pinned: true }), 500: frame("g") }))).toBe(10);
+    expect(start(thread({ 10: { objectId: "w", type: "view", data: { kind: "work" } } }))).toBe(400);
+    const hide = { callId: "p", name: "pin", args: { objectId: "task", pinned: false }, result: "ok" };
+    expect(start(thread({}, { 11: hide }))).toBe(11);
+    expect(start(thread({}, { 11: { ...hide, isError: true } }))).toBe(400);
+    expect(pageRange(thread({ 10: d("a") }), { limit: 200 }).start).toBe(400);
+  });
+  it("strip with `since`: reaches back only for a strip object that a held or later message changed", () => {
+    const old = { objectId: "a", type: "decision", rev: 2, seq: 2, data: {} };
+    const revise = { callId: "r", name: "show_decision", args: { objectId: "a" }, result: "ok" };
+    const messages = (tools: unknown[]) =>
+      msgs(600).map((m, i) => ({ ...m, ...(i === 10 ? { objects: [old] } : {}), ...(i === 590 ? { tools } : {}) })) as ThreadMessage[];
+    expect(pageRange(messages([]), { since: "m500", strip: true }).start).toBe(500);
+    expect(pageRange(messages([revise]), { since: "m500", strip: true }).start).toBe(10);
+    const unpinned = messages([{ callId: "u", name: "pin", args: { objectId: "b", pinned: false }, result: "ok" }]);
+    unpinned[550] = { ...unpinned[550]!, objects: [{ objectId: "b", type: "decision", rev: 1, seq: 3, data: {}, pinned: false }] };
+    expect(pageRange(unpinned, { since: "m500", strip: true }).start).toBe(10);
+    const gone = messages([{ callId: "u", name: "pin", args: { objectId: "a", pinned: false }, result: "ok" }]);
+    gone[10] = { ...gone[10]!, objects: [{ ...old, type: "decision", pinned: false }] };
+    expect(pageRange(gone, { since: "m500", strip: true }).start).toBe(10);
+  });
 });

@@ -134,7 +134,7 @@ export class ThreadRuntime {
     this.replay = new ThreadReplay({
       threadId: summary.id,
       running: () => this.running,
-      detail: () => this.detail(),
+      detail: (page) => this.detail(page),
       closed: () => !!this.summary.closed && !this.ownerRepliedAt,
     });
     this.runChat = new RunChat(
@@ -721,7 +721,7 @@ export class ThreadRuntime {
   }
 
   /** `opts.limit` absent = the whole transcript; see `pageRange` for the paging rules. Only the page is copied/serialised. */
-  detail(opts: { limit?: number; before?: string } = {}): ThreadDetail {
+  detail(opts: { limit?: number; before?: string; since?: string; strip?: boolean } = {}): ThreadDetail {
     const den = this.host.den;
     const attachmentsOf = (m: ThreadMessage) => {
       const list = den && m.role === "user" ? attachmentsInText(den, this.summary.id, m.text) : [];
@@ -748,7 +748,7 @@ export class ThreadRuntime {
       ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
       ...attachmentsOf(m),
     }));
-    const paged = opts.limit !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
+    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
     return {
       ...this.threadSummary(),
       messages,

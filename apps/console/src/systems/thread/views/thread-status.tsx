@@ -6,18 +6,13 @@ import { useHeldAnimation } from "../../../shared/ui/window-active";
 import { durationText, threadLine } from "../../../shared/thread/thread-state";
 import { ConnectionBadge } from "./connection-badge";
 
-/** What the state beside the title is read from. */
 export interface StatusFacts {
   turnStartedAt?: string | undefined;
   compacting?: boolean;
-  /** Questions waiting for the owner. */
   questions?: number;
 }
 
-/**
- * The thread's state for the standard pane header, next to the title: needs you, compacting, working with its time, or idle,
- * and the live-follow badge. The figures are ThreadStats; this also has the cost read again when a turn ends.
- */
+/** The state next to the pane title. It also has the cost read again when a turn ends; the figures are ThreadStats. */
 export function ThreadStatus({
   threadId,
   working,

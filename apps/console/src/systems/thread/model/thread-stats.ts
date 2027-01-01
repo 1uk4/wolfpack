@@ -5,7 +5,6 @@ import { formatTokens } from "../../../shared/ui/format-tokens";
 export interface Figure {
   text: string;
   est: boolean;
-  /** Further billing kinds not named in `text`: they are never summed, the details list each. */
   more?: number;
 }
 
@@ -13,7 +12,7 @@ const NONE: Figure = { text: "—", est: false };
 const NOT_COUNTED: Figure = { text: "not counted", est: false };
 
 /** One total when a single billing kind has a value; two or more are listed, never summed. */
-function money(m: CostMeasures & { unpriced: number }): Figure {
+export function money(m: CostMeasures & { unpriced: number }): Figure {
   const other = m.otherUsd ?? 0;
   const kinds = [m.apiUsd, m.notionalUsd, other].filter((v) => v > 0);
   if (kinds.length > 1) {

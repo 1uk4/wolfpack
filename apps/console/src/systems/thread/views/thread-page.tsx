@@ -27,7 +27,6 @@ import { SubagentModalProvider } from "./subagent-modal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { StatusPanel } from "./status-panel";
-import { CompactionSize } from "./compaction-size";
 import { ThreadGitRow } from "./thread-git-row";
 import { useThreadContext } from "./use-thread-context";
 import { useRefreshOnWolfSettings } from "../../../shared/query/frame-hooks";
@@ -307,7 +306,6 @@ function ThreadPageBody({
       <StatusPanel
         key={id}
         threadId={id}
-        context={threadContext}
         feature={taskModel ?? null}
         objects={blocks}
         {...(boundTask ? { boundTask } : {})}
@@ -318,16 +316,6 @@ function ThreadPageBody({
           setHiddenTick((n) => n + 1);
         }}
         onOpenWork={openTask}
-        turnRunning={turnRunning}
-        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} /> } : {})}
-        {...(api.compact
-          ? {
-              onCompact: async () => {
-                await api.compact!(id);
-                await refreshContext();
-              },
-            }
-          : {})}
         onOpenView={(kind, vid) => {
           if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return;
           if (openPanel("viewer", { kind, id: vid })) return;
@@ -394,7 +382,25 @@ function ThreadPageBody({
           ...(loaded
             ? {
                 stats: (
-                  <ThreadStats threadId={id} kind={statsKind} context={threadContext} tasks={taskModel ?? null} activeHelpers={activeChildren(kids).length} />
+                  <ThreadStats
+                    key={id}
+                    threadId={id}
+                    wolf={snapshot.thread?.wolf ?? wolfName ?? ""}
+                    kind={statsKind}
+                    context={threadContext}
+                    tasks={taskModel ?? null}
+                    helpers={activeChildren(kids)}
+                    turnRunning={turnRunning}
+                    mergeTarget={(snapshot.thread as { mergeTarget?: string } | null)?.mergeTarget ?? listed?.mergeTarget}
+                    {...(api.compact
+                      ? {
+                          onCompact: async () => {
+                            await api.compact!(id);
+                            await refreshContext();
+                          },
+                        }
+                      : {})}
+                  />
                 ),
               }
             : {}),

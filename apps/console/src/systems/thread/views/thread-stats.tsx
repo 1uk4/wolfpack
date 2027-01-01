@@ -1,18 +1,21 @@
 "use client";
-import type { ReactNode } from "react";
-import type { ThreadContext } from "@wolfpack/protocol";
+import { useId, type ReactNode } from "react";
+import type { SubagentSummary, ThreadContext } from "@wolfpack/protocol";
+import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { useThreadCost, useThreadCostSplit } from "../hooks";
 import type { FeatureModel } from "../model/feature-progress";
 import { costFigure, ringOf, todayFigure, type Figure, type Ring } from "../model/thread-stats";
 import { costLabel } from "../model/thread-meta";
+import { ThreadDetails } from "./thread-details";
+import { useCompaction, useDetailsOpen } from "./use-thread-details";
 
 function Cell({ id, label, title, children }: { id: string; label: string; title?: string | undefined; children: ReactNode }): ReactNode {
   return (
-    <div data-cell={id} title={title} className={`th-cell th-cell-${id}`}>
+    <span data-cell={id} title={title} className={`th-cell th-cell-${id}`}>
       <span className="hud-lab th-lab">{label}</span>
       {children}
-    </div>
+    </span>
   );
 }
 
@@ -27,7 +30,7 @@ const Money = ({ f }: { f: Figure }): ReactNode => (
 function ContextCell({ ring }: { ring: Ring | null }): ReactNode {
   const at = ring?.mark;
   return (
-    <div data-cell="context" className="th-cell th-cell-context">
+    <span data-cell="context" className="th-cell th-cell-context">
       {ring?.percent != null && (
         <svg className={`th-ring${ring.amber ? " th-amber" : ""}`} viewBox="0 0 34 34" aria-hidden="true">
           <circle className="th-rail" cx="17" cy="17" r="14" />
@@ -42,23 +45,31 @@ function ContextCell({ ring }: { ring: Ring | null }): ReactNode {
           <small className="th-small th-ctx-sub">{ring?.label ?? "—"}</small>
         </span>
       </span>
-    </div>
+    </span>
   );
 }
 
-/** The details panel (work-wolfpack-65F7Hli) makes this whole group its button: put no control inside it. */
+/** The figures. For a home or feature thread the whole group is one button that opens the details: put no control inside it. */
 export function ThreadStats({
   threadId,
+  wolf,
   kind,
   context,
   tasks,
-  activeHelpers,
+  helpers,
+  turnRunning = false,
+  onCompact,
+  mergeTarget,
 }: {
   threadId: string;
+  wolf: string;
   kind: "home" | "feature" | "helper";
   context: ThreadContext | null;
   tasks: FeatureModel | null;
-  activeHelpers: number;
+  helpers: readonly SubagentSummary[];
+  turnRunning?: boolean;
+  onCompact?: (() => Promise<unknown>) | undefined;
+  mergeTarget?: string | undefined;
 }): ReactNode {
   const helper = kind === "helper";
   const costQ = useThreadCost(threadId);
@@ -68,8 +79,11 @@ export function ThreadStats({
   const pending = (!helper && splitQ.isLoading) || (!split && costQ.isLoading);
   const figure = pending ? { text: "…", est: false } : costFigure(split, cost);
   const out = split ? split.total.output : cost?.output;
-  return (
-    <div role="group" aria-label="Cost, tokens, helpers and context" data-testid="thread-stats" className={`th-stats th-stats-${kind} hud-corners`}>
+  const compaction = useCompaction(onCompact, context);
+  const details = useDetailsOpen(compaction.running);
+  const panelId = useId();
+  const cells = (
+    <>
       <Cell id="cost" label="Cost" title={!split && cost ? costLabel(cost) : undefined}>
         <span data-testid="thread-cost" className="flex min-w-0">
           <Money f={figure} />
@@ -100,7 +114,7 @@ export function ThreadStats({
       {!helper && (
         <Cell id="helpers" label="Helpers">
           <span className="th-val">
-            <span className={activeHelpers > 0 ? "th-sub" : undefined}>{activeHelpers}</span>{" "}
+            <span className={helpers.length > 0 ? "th-sub" : undefined}>{helpers.length}</span>{" "}
             <small className="th-small">
               <span className="th-word">active</span>
               {split ? ` / ${split.helperCount}` : ""}
@@ -109,6 +123,46 @@ export function ThreadStats({
         </Cell>
       )}
       <ContextCell ring={ringOf(context)} />
-    </div>
+    </>
+  );
+  const look = `th-stats th-stats-${kind} hud-corners`;
+  if (helper) {
+    return (
+      <div role="group" aria-label="Cost, tokens and context" data-testid="thread-stats" className={look}>
+        {cells}
+      </div>
+    );
+  }
+  return (
+    <Popover open={details.open} onOpenChange={(next) => !next && details.close()}>
+      <PopoverAnchor asChild>
+        <button
+          type="button"
+          data-testid="thread-stats"
+          className={`${look} th-open`}
+          aria-haspopup="dialog"
+          aria-expanded={details.open}
+          aria-controls={panelId}
+          {...details.button}
+        >
+          {cells}
+          <span className="sr-only">Show the cost and context details</span>
+        </button>
+      </PopoverAnchor>
+      <PopoverContent id={panelId} aria-label="Cost and context details" align="center" className="th-details hud-corners" {...details.panel}>
+        <ThreadDetails
+          threadId={threadId}
+          wolf={wolf}
+          kind={kind}
+          context={context}
+          tasks={tasks}
+          helpers={helpers}
+          mergeTarget={mergeTarget}
+          splitQ={splitQ}
+          costQ={costQ}
+          compaction={{ ...compaction, turnRunning, available: onCompact !== undefined }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

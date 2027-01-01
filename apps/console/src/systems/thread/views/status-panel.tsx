@@ -1,5 +1,5 @@
 "use client";
-// One panel at the top of a thread: a one-line summary (context, feature progress, pin count); open, the context gauge, the feature graph,
+// One panel at the top of a thread: a one-line summary (feature progress, pin count); open, the feature graph,
 // the task list (rows open the item) and every pin with an unpin control. The bound feature's title is a heading above the graph (the bound task's id when there is no feature); the task pin is not listed. Data comes in as props; the panel reads only the pin store.
 import { useState, type ReactNode } from "react";
 import { Ban, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot, CircleSlash, Frame, Pin as PinIcon, X } from "lucide-react";
@@ -13,11 +13,9 @@ const statusIcon = (s: string): ReactNode => {
   if (s === "skipped") return <CircleSlash aria-hidden className={`${c} text-muted-foreground`} />;
   return <Circle aria-hidden className={`${c} text-muted-foreground`} />;
 };
-import type { ThreadContext } from "@wolfpack/protocol";
 import type { FeatureModel } from "../model/feature-progress";
 import { statusParts } from "../model/status-panel";
 import { ProgressRing } from "../../../shared/ui/progress-ring";
-import { contextView } from "../model/thread-context";
 import { unpin, useThreadPins, type StoredPin } from "../model/pin-store";
 import type { Pin } from "../model/pins";
 import { cn } from "../../../shared/ui/cn";
@@ -26,8 +24,6 @@ import { FeatureProgressPanel } from "./feature-progress";
 
 export interface StatusPanelProps {
   threadId: string;
-  /** Context stats from the page's useThreadContext; null until known. */
-  context: ThreadContext | null;
   /** The bound task's feature; null on the home thread (no feature section). */
   feature: FeatureModel | null;
   objects: readonly Pin[];
@@ -42,10 +38,6 @@ export interface StatusPanelProps {
   onOpenView?: ((kind: string, id: string) => void) | undefined;
   /** The thread's git row (base → branch, worktree, ahead); renders nothing without a branch. */
   gitRow?: ReactNode;
-  /** Compacts the thread and refreshes its context; absent on a read-only source (no button). */
-  onCompact?: (() => Promise<unknown>) | undefined;
-  turnRunning?: boolean | undefined;
-  compactionSize?: ReactNode;
 }
 
 function pinLabel(p: StoredPin, objects: readonly Pin[]): string {
@@ -55,7 +47,6 @@ function pinLabel(p: StoredPin, objects: readonly Pin[]): string {
 
 export function StatusPanel({
   threadId,
-  context,
   feature,
   objects,
   boundTask,
@@ -65,9 +56,6 @@ export function StatusPanel({
   onOpenWork,
   onOpenView,
   gitRow,
-  onCompact,
-  turnRunning = false,
-  compactionSize,
 }: StatusPanelProps): ReactNode {
   // The bound-task pin (agent pin tool objectId "task") stays in the store but is not counted as a pin: the task chip in the strip carries it.
   const pins = useThreadPins(threadId).filter((p) => p.kind !== "task");
@@ -75,22 +63,6 @@ export function StatusPanel({
   const [tasksOpen, setTasksOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen(!open);
-  const [busy, setBusy] = useState(false);
-  const [compactError, setCompactError] = useState<string | null>(null);
-  const compact = async () => {
-    if (!onCompact) return;
-    setBusy(true);
-    setCompactError(null);
-    try {
-      await onCompact();
-    } catch (e) {
-      setCompactError(e instanceof Error ? e.message : "Compaction failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const failure = compactError ?? (context?.compactError ? `Compaction failed: ${context.compactError}` : null);
-  const view = context ? contextView(context) : null;
   const Chevron = open ? ChevronDown : ChevronRight;
   const tasks = feature?.graph.nodes ?? [];
   return (
@@ -185,51 +157,6 @@ export function StatusPanel({
                 {gitRow}
               </section>
             )}
-            <section aria-label="Context">
-              {view && context ? (
-                <div className="flex flex-col gap-1">
-                  <div
-                    aria-label="Context used"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    {...(view.percent !== null ? { role: "meter", "aria-valuenow": view.percent } : {})}
-                    className="relative h-1.5 w-full overflow-hidden rounded bg-muted"
-                  >
-                    <div className={cn("h-full", view.warn ? "bg-status-attention" : "bg-primary")} style={{ width: `${Math.min(view.percent ?? 0, 100)}%` }} />
-                    {context.window && context.startAt !== undefined && (
-                      <span
-                        aria-hidden="true"
-                        data-testid="compaction-mark"
-                        className="absolute inset-y-0 w-0.5 bg-foreground/60"
-                        style={{ left: `${Math.min((context.startAt / context.window) * 100, 100)}%` }}
-                      />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>
-                    {onCompact && (
-                      <button
-                        type="button"
-                        aria-label="Compact the context"
-                        disabled={turnRunning || context.compacting || busy}
-                        onClick={() => void compact()}
-                        className="inline-flex min-h-11 items-center rounded-md px-2 text-xs hover:bg-muted disabled:opacity-50"
-                      >
-                        Compact
-                      </button>
-                    )}
-                    {compactionSize}
-                  </div>
-                  {failure && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {failure}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">Context unknown.</p>
-              )}
-            </section>
             {(feature ?? boundTask) && (
               <section aria-label="Feature progress">
                 {(() => {

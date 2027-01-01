@@ -40,13 +40,14 @@ describe("status-panel", () => {
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />);
+      root!.render(<StatusPanel threadId="t" feature={null} objects={[]} />);
     });
     assert.ok(host.querySelector('[data-testid="status-panel-body"]') === null);
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
     });
     assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 1);
+    assert.equal(host.querySelector('[aria-label="Context"], [aria-label="Compact the context"]'), null);
     await act(async () => {
       (host.querySelector('[aria-label="Unpin Lamp notes"]') as HTMLElement).click();
     });
@@ -62,7 +63,7 @@ describe("StatusPanel frame pins", () => {
     root = createRoot(host);
     const opened: string[] = [];
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} onOpenView={(k, i) => void opened.push(`${k}:${i}`)} />);
+      root!.render(<StatusPanel threadId="t" feature={null} objects={[]} onOpenView={(k, i) => void opened.push(`${k}:${i}`)} />);
     });
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
@@ -80,7 +81,7 @@ describe("StatusPanel open state and bound heading", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    const el = <StatusPanel threadId="t" context={null} feature={null} objects={[]} />;
+    const el = <StatusPanel threadId="t" feature={null} objects={[]} />;
     await act(async () => {
       root!.render(el);
     });
@@ -103,7 +104,7 @@ describe("StatusPanel open state and bound heading", () => {
     const opened: string[] = [];
     const feature = { featureId: "work-x-F1", title: "Lamp feature", shipped: 1, total: 2, label: "1/2 done", graph: { nodes: [], edges: [] }, boundId: null };
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={feature} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />);
+      root!.render(<StatusPanel threadId="t" feature={feature} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />);
     });
     assert.match(host.querySelector('[data-testid="status-summary"]')!.textContent!, /no pins/);
     assert.ok(
@@ -129,7 +130,7 @@ describe("StatusPanel open state and bound heading", () => {
     root = createRoot(host);
     const opened: string[] = [];
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={null} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />);
+      root!.render(<StatusPanel threadId="t" feature={null} boundTask="work-x-T1" objects={[]} onOpenWork={(i) => void opened.push(i)} />);
     });
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
@@ -139,7 +140,7 @@ describe("StatusPanel open state and bound heading", () => {
     });
     assert.deepEqual(opened, ["work-x-T1"]);
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} />);
+      root!.render(<StatusPanel threadId="t" feature={null} objects={[]} />);
     });
     assert.ok(host.querySelector('[data-testid="status-heading"]') === null);
   });
@@ -165,7 +166,7 @@ describe("StatusPanel open state and bound heading", () => {
       boundId: null,
     };
     await act(async () => {
-      root!.render(<StatusPanel threadId="t" context={null} feature={feature as never} objects={[]} onOpenWork={(i) => void opened.push(i)} />);
+      root!.render(<StatusPanel threadId="t" feature={feature as never} objects={[]} onOpenWork={(i) => void opened.push(i)} />);
     });
     await act(async () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
@@ -185,43 +186,6 @@ describe("StatusPanel open state and bound heading", () => {
   });
 });
 
-describe("StatusPanel compact", () => {
-  const context = { tokens: 150_000, window: 1_000_000, startAt: 800_000, waitAt: 900_000, compactions: { count: 0 }, compacting: false };
-  it("compacts from the expanded context section, and is disabled while a turn runs", async () => {
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
-    let calls = 0;
-    const render = (turnRunning: boolean) => (
-      <StatusPanel
-        threadId="t"
-        context={context}
-        feature={null}
-        objects={[]}
-        turnRunning={turnRunning}
-        onCompact={async () => {
-          calls++;
-        }}
-      />
-    );
-    await act(async () => {
-      root!.render(render(true));
-    });
-    await act(async () => {
-      (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
-    });
-    const btn = () => host.querySelector('[aria-label="Compact the context"]') as HTMLButtonElement;
-    assert.equal(btn().disabled, true);
-    await act(async () => {
-      root!.render(render(false));
-    });
-    await act(async () => {
-      btn().click();
-    });
-    assert.equal(calls, 1);
-  });
-});
-
 describe("StatusPanel strip", () => {
   it("shows the task chip and every pin together without opening the panel, each with a close that hides or unpins", async () => {
     store.pin("t", { kind: "checklist", id: "c1", title: "Ship list", pinnedBy: "agent" });
@@ -233,7 +197,7 @@ describe("StatusPanel strip", () => {
       root!.render(
         <StatusPanel
           threadId="t"
-          context={null}
+         
           feature={null}
           objects={[]}
           boundTask="work-x-T1"

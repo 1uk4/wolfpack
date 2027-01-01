@@ -90,7 +90,7 @@ describe("ThreadStatus cost", () => {
     await mountView(
       <>
         <Harness start />
-        <ThreadStats threadId="alpha/t1" kind="home" context={null} tasks={null} activeHelpers={0} />
+        <ThreadStats threadId="alpha/t1" kind="home" context={null} tasks={null} wolf="alpha" helpers={[]} />
       </>,
       { hash: "#/", api },
     );

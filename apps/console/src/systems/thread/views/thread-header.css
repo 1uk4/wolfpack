@@ -91,11 +91,7 @@
   stroke: var(--foreground);
   stroke-width: 1.6;
 }
-/*
- * Figures are never cut: at widths where the row would not fit, cells are left out instead (Tokens, then the ring, then the
- * long words, then Context). A feature thread's row is the longest (Tasks), so it drops first.
- */
-/* One row (from 800px): the figures keep their width and the title gives way. */
+/* Figures are never cut: cells are left out instead. From 800px one row, and the feature row (Tasks) drops first. */
 @container pane (800px <= width < 1120px) {
   .th-stats:not(.th-stats-helper) .th-cell-tokens {
     display: none;
@@ -120,7 +116,6 @@
     display: none;
   }
 }
-/* Two rows (under 800px the figures take their own): spread them. */
 @container pane (width < 800px) {
   .th-stats {
     flex: 1;
@@ -160,4 +155,170 @@
   .th-cell-context {
     display: none;
   }
+}
+
+.th-open {
+  cursor: pointer;
+  text-align: left;
+}
+.th-open:hover,
+.th-open[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.th-open:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+.th-details {
+  --hud-r: 6px;
+  position: relative;
+  container-type: inline-size;
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.th-body,
+.th-col,
+.th-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.th-body {
+  gap: 18px;
+  padding: 14px;
+}
+.th-col {
+  gap: 18px;
+}
+.th-sec {
+  gap: 6px;
+}
+.th-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+@container (width >= 36rem) {
+  .th-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.th-big {
+  font-size: 40px;
+  font-weight: 200;
+  line-height: 1.1;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.th-lines {
+  display: block;
+  font-size: 22px;
+}
+.th-meter {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.th-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+}
+.th-meter.th-amber i {
+  background: var(--status-attention);
+}
+.th-meter u {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--foreground);
+}
+.th-go {
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.th-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--primary);
+}
+.th-key-sub {
+  background: var(--hud-sub);
+}
+.th-split {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.th-split i {
+  flex-basis: 0;
+  background: var(--primary);
+}
+.th-split i.th-key-sub {
+  background: var(--hud-sub);
+}
+.th-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.th-table th,
+.th-table td {
+  padding: 4px 0 4px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+}
+.th-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.th-table thead th {
+  color: var(--muted-foreground);
+}
+.th-table .th-sub-row th {
+  padding-left: 12px;
+  color: var(--hud-sub);
+}
+.th-table .th-sum > * {
+  font-weight: 600;
+}
+.th-list,
+.th-tasks {
+  font-size: 12px;
+}
+.th-list li,
+.th-tasks p {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.th-tasks i {
+  display: block;
+  height: 2px;
+  background: var(--primary);
+}
+.th-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.th-days li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.th-days i {
+  width: 100%;
+  max-width: 18px;
+  background: var(--primary);
 }

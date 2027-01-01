@@ -3,6 +3,8 @@ import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { memory } from "../adapters/memory.js";
 import { HttpError } from "../http-error.js";
+import type { CutOffChild } from "../children/child-recover.js";
+import { QueuedInputs } from "../threads/queue/held-store.js";
 import type { ThreadRuntime, WolfEventDraft } from "../threads/thread.js";
 import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
@@ -397,11 +399,24 @@ export class LoopThreads {
     return ids;
   }
 
-  async halt(rows: SavedThread[], cutOffChildren: (threadId: string) => string[]): Promise<void> {
+  async halt(rows: SavedThread[], cutOffChildren: (threadId: string) => CutOffChild[]): Promise<void> {
+    const threadOf = new Map<string, string>();
     for (const r of rows.filter((row) => row.kind === "loop")) {
-      const own = isCutOff(r) ? [r.conversationId] : [];
-      for (const id of [...own, ...cutOffChildren(r.id)]) await this.d.opts.conversations?.halt?.(id);
+      if (isCutOff(r)) threadOf.set(String(r.conversationId), r.id);
+      for (const c of cutOffChildren(r.id)) threadOf.set(c.conversationId, c.threadId);
     }
+    await this.d.opts.conversations?.halt?.([...threadOf.keys()], (id, dropped) => this.unsent(threadOf.get(id)!, dropped));
+  }
+
+  private unsent(threadId: string, dropped: readonly string[]): string | undefined {
+    const queued = new QueuedInputs(this.d.opts.den, threadId);
+    queued.load();
+    const typed = dropped.flatMap((id) => {
+      const item = queued.get(Number(id));
+      queued.delete(Number(id));
+      return item?.typed?.filter(Boolean) ?? [];
+    });
+    return typed.length ? `Not sent, because wolfd restarted and the loop run ended: ${JSON.stringify(typed.join("\n\n"))}` : undefined;
   }
 
   /** Boot: a saved loop thread without a closing reason lost its run to a wolfd restart. Runs in the background: report failed first, then mark it closed (marked closed even if the report failed; the hub's cap safety net covers that). */

@@ -607,7 +607,7 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
-      halt: (id) => engine.conversations.halt(id),
+      halt: (ids, unsent) => engine.conversations.halt(ids, unsent),
       create: async (kind) => {
         const key = prompts.sync();
         const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });

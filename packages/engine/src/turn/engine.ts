@@ -139,8 +139,8 @@ export interface EngineConversation {
    * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
    */
   withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
-  /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
   heldAt?(): number | undefined;
+  /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
   abort(opts?: { stop?: boolean }): Promise<void>;
   configure(opts: ConfigureOptions): Promise<void>;
   /**
@@ -171,7 +171,7 @@ export interface WolfEngine {
     createOwned(ownerId: string, init?: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
     /** Terminate a subagent's owner task (it is abort-marked and ends `aborted`); the owned conversation's work is aborted with it. */
     releaseOwner(taskId: string): Promise<void>;
-    halt(id: string): Promise<void>;
+    halt(ids: readonly string[], unsent?: (id: string, dropped: readonly string[]) => string | undefined): Promise<void>;
     /** The id the model provider sees as the conversation's stream `sessionId` (undefined until its first request). */
     providerSessionId(id: string): Promise<string | undefined>;
   };
@@ -506,11 +506,21 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async releaseOwner(taskId) {
         await harness.abortTask(Number(taskId) as never, ctx);
       },
-      async halt(id) {
-        const conversationId = Number(id) as never;
+      async halt(ids, unsent) {
+        if (!ids.length) return;
         const { tasks, submissions } = await harness.inspect(ctx);
-        for (const s of submissions) if (s.conversationId === conversationId && s.status === "queued") await harness.abortSubmission(s.id, ctx, conversationId);
-        for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
+        for (const id of ids) {
+          const conversationId = Number(id) as never;
+          const dropped: string[] = [];
+          for (const s of submissions) {
+            if (s.conversationId !== conversationId || s.status !== "queued") continue;
+            await harness.abortSubmission(s.id, ctx, conversationId);
+            dropped.push(String(s.id));
+          }
+          for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
+          const line = unsent?.(id, dropped);
+          if (line) await harness.commit((tx) => tx.appendEntry(conversationId, fallbackEntry(line)), ctx);
+        }
       },
       async providerSessionId(id) {
         return (await harness.snapshot(ProviderDoc, Number(id) as never, ctx))?.sessionId;

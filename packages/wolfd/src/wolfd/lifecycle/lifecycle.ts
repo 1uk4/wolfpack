@@ -1,6 +1,7 @@
 /**
  * Boot and shutdown of one wolfd: attaching threads, listening on a port or a unix socket, and an ordered close.
  */
+import type { CutOffChild } from "../children/child-recover.js";
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Server } from "node:http";
@@ -45,7 +46,7 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
-  cutOffChildren(parentThreadId: string): string[];
+  cutOffChildren(parentThreadId: string): CutOffChild[];
   /** Raise the wolf message rows again, once the home thread is attached. */
   restoreRows(): void;
   /** Raise the hand-off rows again, once the feature threads are attached: an interrupted one is settled from its thread. */

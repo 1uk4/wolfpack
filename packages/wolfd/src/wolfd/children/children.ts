@@ -22,7 +22,7 @@ import { abortFromOwner, canResend, keepPending, openChild, send, submitFromOwne
 import { releaseParent } from "./child-turns.js";
 import { HttpError } from "../http-error.js";
 import { holdDeliveries, releaseDeliveries } from "./child-delivery.js";
-import { cutOff, recover } from "./child-recover.js";
+import { cutOff, recover, type CutOffChild } from "./child-recover.js";
 
 export interface Children {
   /** The shared context: the test seam (port, opts, pool, persist, send, discard, ...). */
@@ -49,7 +49,7 @@ export interface Children {
   open(threadId: string): Promise<void>;
   /** Re-attach the persisted children (call after the feature threads, before the engine resumes). */
   recover(): Promise<void>;
-  cutOff(parentThreadId: string): string[];
+  cutOff(parentThreadId: string): CutOffChild[];
   merging(): string[];
   watchShips(thread: ThreadRuntime): void;
   releaseParent(parentThreadId: string): Promise<void>;

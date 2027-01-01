@@ -352,6 +352,30 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     expect(lines(r, "ran")).toEqual([]);
   });
 
+  it.each([
+    ["clean", "run"],
+    ["kill", "run"],
+    ["clean", "sub-agent"],
+    ["kill", "sub-agent"],
+  ] as const)("says after a %s restart that a message queued on a loop %s was not sent", async (how, on) => {
+    const r = await boot((call) => {
+      if (call.first.includes("CHILDWORK")) return { hang: true };
+      return on === "run" || call.all.includes("tool_result") ? { hang: true } : spawn("kid", "CHILDWORK");
+    });
+    await r.home();
+    const { threadId } = await runLoop(r);
+    await until("the run's calls", () => r.calls.length === (on === "run" ? 1 : 3));
+    const target = on === "run" ? threadId : await r.child(threadId);
+    await r.submit(target, "OWNER-NOTE", "followUp");
+    await r.restart(how);
+    const said = async () => JSON.stringify((await r.thread(target)).messages);
+    await until("the notice", async () => (await said()).includes("Not sent"), 8_000);
+    expect(await said()).toContain("OWNER-NOTE");
+    await r.restart("clean");
+    expect((await said()).split("OWNER-NOTE")).toHaveLength(2);
+    expect(r.calls.filter((c) => c.all.includes("OWNER-NOTE"))).toEqual([]);
+  });
+
   it("rejects a drain request it does not understand", async () => {
     const r = await boot(() => ({ text: "DONE" }));
     await expect(drain(r, "PUT", { id: "d1", hold: "some", leaseSeconds: 60 })).rejects.toThrow("400");

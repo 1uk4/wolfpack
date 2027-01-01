@@ -1,3 +1,8 @@
+export interface CutOffChild {
+  threadId: string;
+  conversationId: string;
+}
+
 /** Recover: after a restart, re-attach the children that can still do something; the settled rest stay dormant. */
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { closedOf } from "./child-summary.js";
@@ -9,7 +14,7 @@ import { mergeIfShipped } from "./isolation/child-merge.js";
 import { flush, watchParent } from "./child-delivery.js";
 import { delivered, hold, pendingOf, pump, setPending } from "./child-slots.js";
 
-export function cutOff(ctx: ChildCtx, parentThreadId: string): string[] {
+export function cutOff(ctx: ChildCtx, parentThreadId: string): CutOffChild[] {
   const conversations = ctx.set.byParent(parentThreadId).flatMap((rec) => {
     rec.outbox = [];
     if (rec.state === "running" || rec.state === "queued" || rec.state === "waiting" || rec.resuming) {
@@ -23,7 +28,7 @@ export function cutOff(ctx: ChildCtx, parentThreadId: string): string[] {
         pendingOf(rec).filter((m) => m.owner),
       );
     }
-    return [rec.conversationId, ...cutOff(ctx, rec.id)];
+    return [{ threadId: rec.id, conversationId: rec.conversationId }, ...cutOff(ctx, rec.id)];
   });
   ctx.persist();
   return conversations;

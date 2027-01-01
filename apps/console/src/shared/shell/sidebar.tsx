@@ -189,7 +189,6 @@ export function Sidebar({
   const belowWolf = (g: Group) => {
     if (!wolfFolded(g.wolf)) return undefined;
     const total = wolfAttention(g, wolfByName.get(g.wolf), needs);
-    // The wolf row already says both of these itself: its home row's own needs-you, and Offline.
     const own = g.rows.filter((r) => r.t.kind === "home" && needs(r.t)).length;
     return { ...total, needsYou: total.needsYou - own, offline: 0 };
   };

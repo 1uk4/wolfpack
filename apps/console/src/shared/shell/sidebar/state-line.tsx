@@ -20,7 +20,6 @@ const ROLLED = [
   { key: "offline", Icon: PowerOff, look: "border-status-error text-status-error", one: "Offline", many: "offline", spoken: "offline" },
 ] as const;
 
-/** One kind reads as words; two or more shrink to icon and count so the row's name keeps its room. */
 export function RolledUp({ attention }: { attention: Attention | undefined }): ReactNode {
   const shown = ROLLED.filter((k) => (attention?.[k.key] ?? 0) > 0);
   return shown.map(({ key, Icon, look, one, many, spoken }) => {

@@ -11,7 +11,6 @@ interface StateFields {
 
 const since = (at: string | undefined): { since?: string } => (at ? { since: at } : {});
 
-/** `needsSince`: from the needs-you list. `away`: the wolf is out of reach, so what it was doing is not known. */
 export function threadLine(t: StateFields, { needsSince, away = false }: { needsSince?: string | undefined; away?: boolean } = {}): ThreadLine {
   if (needsSince || t.status === "needs-you") return { kind: "needs-you", ...since(needsSince) };
   if (t.state === "failed") return { kind: "failed" };
@@ -38,7 +37,6 @@ export interface MachineUpdate {
 
 export type WolfLink = "online" | "updating" | "offline";
 
-/** An updater report is trusted for a short while only: a machine that died mid-update must not read Updating for ever. */
 export function wolfLink(w: { online: boolean; update?: MachineUpdate | undefined }, now: number): WolfLink {
   if (w.online) return "online";
   const u = w.update;

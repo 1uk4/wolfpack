@@ -1,6 +1,7 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedsYouItem } from "@wolfpack/protocol";
+import { createNeedsYou } from "../activity/needs-you.js";
 import type { PushFiles } from "../../ports/push-files.js";
 import { createPushNotifier } from "./notifier.js";
 import { createPushStore } from "./store.js";
@@ -443,5 +444,128 @@ describe("push notifier", () => {
     r.world.items = [];
     await r.pass(60 * MIN);
     expect(r.sent).toHaveLength(1);
+  });
+});
+
+async function shared(fanoutMs = 0) {
+  const disk = new Map<string, string>();
+  const files: PushFiles = { read: async (n) => disk.get(n), write: async (n, t) => void disk.set(n, t), setAside: async () => {} };
+  const phone = browser("phone");
+  const wolf = { cards: [] as unknown[], fanouts: 0 };
+  const ny = createNeedsYou({
+    readWolves: async () => {
+      wolf.fanouts++;
+      const cards = [...wolf.cards];
+      if (fanoutMs) await new Promise((done) => setTimeout(done, fanoutMs));
+      return { answers: new Map([["alpha", { cards, threads: [] }]]), unavailable: [], wolves: ["alpha"] };
+    },
+    pendingRequests: () => [],
+    now: () => Date.now(),
+  });
+  const sent: string[] = [];
+  const build = async () => {
+    const store = await createPushStore(files, () => {});
+    await store.keys();
+    return createPushNotifier({
+      store,
+      read: (hideMessageText, since) => ny.read({ all: true, hideMessageText }, { limit: Number.MAX_SAFE_INTEGER }, since),
+      devices: () => new Map([["phone", { owner: true }]]),
+      transport: async (_url, init) => {
+        sent.push(phone.open(init.body).tag.split(":").pop()!);
+        return 201;
+      },
+      now: () => Date.now(),
+      log: () => {},
+    });
+  };
+  let notifier = await build();
+  const subscribed = notifier.subscribe("phone", phone.sub);
+  await vi.advanceTimersByTimeAsync(fanoutMs);
+  await subscribed;
+  notifier.start();
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const raise = (callId: string) => {
+    wolf.cards.push({ callId, threadId: "alpha/home", raisedAt: new Date().toISOString(), card: { tool: "ask", fields: [] } });
+    notifier.changed();
+  };
+  return {
+    wolf,
+    sent,
+    pass,
+    raise,
+    console: () => void ny.read({ all: true }, {}),
+    changed: () => notifier.changed(),
+    async restart() {
+      await notifier.stop();
+      notifier = await build();
+      notifier.start();
+    },
+  };
+}
+
+describe("push notifier on a shared needs-you answer", () => {
+  async function runDue(fanoutMs = 0) {
+    const r = await shared(fanoutMs);
+    await r.pass(15 * SEC);
+    r.raise("first");
+    await r.pass(8 * SEC);
+    r.changed();
+    await r.pass(4.3 * SEC);
+    return r;
+  }
+
+  it("pushes an item that an early run would have missed in an answer shared from before it", async () => {
+    const r = await runDue();
+    r.console();
+    await r.pass(100);
+    r.raise("second");
+    await r.pass(5 * SEC);
+    expect(r.sent).toEqual(["first", "second"]);
+  });
+
+  it("pushes an item raised while the answer an early run joins was already being read", async () => {
+    const r = await runDue(2 * SEC);
+    r.console();
+    await r.pass(100);
+    r.raise("second");
+    await r.pass(10 * SEC);
+    expect(r.sent).toEqual(["first", "second"]);
+  });
+
+  it("pushes an item folded into the first run after a restart", async () => {
+    const r = await shared();
+    await r.pass(15 * SEC);
+    await r.restart();
+    await r.pass(2 * SEC);
+    r.console();
+    await r.pass(100);
+    r.raise("first");
+    await r.pass(5 * SEC);
+    expect(r.sent).toEqual(["first"]);
+  });
+
+  it("reads no more than once a sweep when nothing changes", async () => {
+    const r = await shared();
+    await r.pass(15 * SEC);
+    r.raise("first");
+    await r.pass(15 * SEC);
+    const before = r.wolf.fanouts;
+    await r.pass(30 * MIN);
+    expect(r.wolf.fanouts - before).toBe(6);
+    expect(r.sent).toEqual(["first"]);
+  });
+
+  it("answers a burst of 200 changes with two reads and one push each", async () => {
+    const r = await shared(2 * SEC);
+    await r.pass(15 * SEC);
+    const before = r.wolf.fanouts;
+    for (let i = 0; i < 200; i++) {
+      r.raise(`c${i}`);
+      await r.pass(25);
+    }
+    await r.pass(MIN);
+    expect(r.wolf.fanouts - before).toBe(2);
+    expect(r.sent).toHaveLength(200);
+    expect(new Set(r.sent).size).toBe(200);
   });
 });

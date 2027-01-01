@@ -17,7 +17,7 @@ const TITLE_MAX = 200;
 
 export interface PushNotifierDeps {
   store: PushStore;
-  read: (hideMessageText: boolean) => Promise<{ items: NeedsYouItem[]; stale: string[] }>;
+  read: (hideMessageText: boolean, since: number) => Promise<{ items: NeedsYouItem[]; stale: string[] }>;
   devices: () => Map<string, { owner: boolean }>;
   transport: PushTransport;
   now: () => number;
@@ -78,6 +78,7 @@ export function createPushNotifier(d: PushNotifierDeps) {
   let timer: NodeJS.Timeout | undefined;
   let timerAt = 0;
   let lastRead = -Infinity;
+  let changedAt = -Infinity;
   let running: Promise<void> | undefined;
   let again: number | undefined;
 
@@ -85,7 +86,7 @@ export function createPushNotifier(d: PushNotifierDeps) {
   // The error may quote an endpoint or a file's content, so it is not logged.
   const failed = () => d.log("hubd: push check failed; the next sweep tries again");
   const snapshot = async (hideMessageText: boolean): Promise<Snapshot> => {
-    const got = await d.read(hideMessageText);
+    const got = await d.read(hideMessageText, changedAt);
     return { items: got.items, stale: new Set(got.stale), at: d.now() };
   };
 
@@ -327,7 +328,10 @@ export function createPushNotifier(d: PushNotifierDeps) {
   }
 
   return {
-    changed: (): void => schedule(d.now() + DEBOUNCE_MS),
+    changed(): void {
+      changedAt = d.now();
+      schedule(changedAt + DEBOUNCE_MS);
+    },
     async subscribe(tokenId: string, sub: { endpoint: string; p256dh: string; auth: string }): Promise<boolean> {
       const known = d.store.state().subs.some((s) => s.tokenId === tokenId);
       const got = known ? undefined : await snapshot(false).catch(() => undefined);

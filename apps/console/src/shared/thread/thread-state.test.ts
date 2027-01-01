@@ -15,6 +15,11 @@ describe("threadLine", () => {
     assert.deepEqual(threadLine({ status: "idle", erroredAt: T }), { kind: "errored" });
     assert.equal(threadLine({ status: "idle" }), null);
   });
+  it("adds how long a working turn has had no output, only while it works", () => {
+    const busy = { status: "busy", turnStartedAt: T, quietSince: "2027-01-01T10:02:00Z" };
+    assert.deepEqual(threadLine(busy), { kind: "working", since: T, quietSince: "2027-01-01T10:02:00Z" });
+    assert.deepEqual(threadLine({ status: "idle", quietSince: T }), null);
+  });
   it("gives no time that was not recorded", () => {
     assert.deepEqual(threadLine({ status: "busy" }), { kind: "working" });
     assert.deepEqual(threadLine({ status: "needs-you" }), { kind: "needs-you" });

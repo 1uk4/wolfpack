@@ -6,6 +6,7 @@ interface StateFields {
   turnStartedAt?: string | undefined;
   compactingSince?: string | undefined;
   erroredAt?: string | undefined;
+  quietSince?: string | undefined;
 }
 
 const since = (at: string | undefined): { since?: string } => (at ? { since: at } : {});
@@ -16,7 +17,8 @@ export function threadLine(t: StateFields, { needsSince, away = false }: { needs
   if (t.state === "failed") return { kind: "failed" };
   if (away) return null;
   if (t.compactingSince) return { kind: "compacting", ...since(t.compactingSince) };
-  if (t.status === "busy" || t.state === "running") return { kind: "working", ...since(t.turnStartedAt) };
+  if (t.status === "busy" || t.state === "running")
+    return { kind: "working", ...since(t.turnStartedAt), ...(t.quietSince ? { quietSince: t.quietSince } : {}) };
   return t.erroredAt ? { kind: "errored" } : null;
 }
 

@@ -1,4 +1,3 @@
-// The sidebar's thread times on ThreadRuntime.threadSummary(): compactingSince and erroredAt.
 import { describe, expect, it, vi } from "vitest";
 import { createFocusStore } from "../adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
@@ -85,5 +84,22 @@ describe("thread summary times", () => {
     await status(stopped.rt, "busy");
     await stopped.rt.abort({ fromOwner: true });
     expect(stopped.rt.threadSummary().erroredAt).toBeUndefined();
+  });
+
+  it("carries quietSince after 10 minutes of a turn without any event, not counting time the clock did not run", async () => {
+    let awake = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => awake);
+    const f = setup();
+    await f.rt.attach();
+    f.start();
+    await status(f.rt, "busy");
+    awake = 9 * 60_000;
+    expect(f.rt.threadSummary().quietSince).toBeUndefined();
+    awake = 11 * 60_000;
+    expect(Date.now() - Date.parse(f.rt.threadSummary().quietSince!)).toBeGreaterThanOrEqual(11 * 60_000);
+    f.end("unanswered", "aborted");
+    await status(f.rt, "idle");
+    expect(f.rt.threadSummary().quietSince).toBeUndefined();
+    clock.mockRestore();
   });
 });

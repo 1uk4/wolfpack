@@ -16,6 +16,7 @@ function build() {
     threads: [
       thread("needs", "demo-busy", "Waits for you", { status: "needs-you" }),
       thread("work", "demo-busy", "Working", { status: "busy", turnStartedAt: ago(12) }),
+      thread("quiet", "demo-busy", "Quiet", { status: "busy", turnStartedAt: ago(30), quietSince: ago(10) }),
       thread("compact", "demo-busy", "Compacting", { status: "busy", compactingSince: ago(2) }),
       thread("error", "demo-busy", "Stopped", { erroredAt: ago(5) }),
       thread("idle", "demo-busy", "Idle"),

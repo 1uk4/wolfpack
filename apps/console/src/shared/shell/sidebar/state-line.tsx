@@ -45,10 +45,11 @@ export function StateLine({ line }: { line: NonNullable<ThreadLine> }): ReactNod
     );
   if (line.kind === "failed") return <FailedLabel />;
   if (line.kind === "errored") return <span className="text-status-error">Stopped with an error</span>;
+  const quiet = durationText(line.quietSince, Date.now());
   return (
     <span className="text-foreground">
       {line.kind === "compacting" ? "Compacting…" : "Working…"}
-      {time ? <span className="text-muted-foreground"> · {time}</span> : null}
+      {quiet ? <span className="text-muted-foreground"> no output for {quiet}</span> : time ? <span className="text-muted-foreground"> · {time}</span> : null}
     </span>
   );
 }

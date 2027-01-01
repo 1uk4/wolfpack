@@ -67,6 +67,27 @@ describe("buildSim", () => {
     assert.equal(nodes[1]!.y, 0);
   });
 
+  test("a rebuild during a settle carries the remaining heat over to one commit; a settled one stays parked", () => {
+    const { s, input, commits, t } = fixture();
+    buildSim(s, input);
+    reheat(s, 1);
+    let frames = 0;
+    let heat = 1;
+    while (s.active && frames < 500) {
+      advanceSim(s);
+      if (++frames % 10) continue;
+      heat = s.sim!.alpha();
+      buildSim(s, input);
+      assert.equal(s.sim!.alpha(), heat);
+    }
+    t.fire();
+    assert.ok(frames > 90 && frames < 120, `one settle's worth of frames (${frames})`);
+    assert.equal(commits.length, 1);
+    buildSim(s, input);
+    assert.equal(s.active, false);
+    assert.equal(s.sim!.alpha(), 0.005);
+  });
+
   test("dependency springs draw two unlinked nodes together", () => {
     const gap = (springs: boolean) => {
       const f = fixture({ edges: [], depSprings: springs ? [{ from: "a", to: "b" }] : [] });

@@ -81,6 +81,11 @@
       "reason": "work-wolfpack-fp6sbek: warnings on rollback safety, serialised writes, no second claim and hiding a tool call's content that the types cannot show"
     },
     { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-X6uf7VH: at-most-once ordering and disconnect-contract warnings in the ask-first engine that the types cannot show" },
+    {
+      "package": "apps/console",
+      "lines": 5,
+      "reason": "work-wolfpack-Huq1Nqp: seeding new graph nodes without a layout run: when it applies, where a node goes and when it gives up, which the code cannot show."
+    },
     { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-X6uf7VH: shutdown order, claim readiness, per-thread filing records and no-decision-through-the-wolf warnings in the ask-first wiring that the types cannot show" },
     { "package": "packages/wolfd", "lines": 44, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits. work-wolfpack-AQ37F4h: the never-resend, crash-order and redelivery rules of browser sign-in" },
     { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-62lzSaL: why Google sign-ins are not revoked, and why each request of a disconnected connection is refused" },

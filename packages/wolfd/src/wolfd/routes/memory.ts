@@ -94,6 +94,7 @@ export function memoryRoutes(): RouteDef[] {
       handler: async (c) => {
         const { svc } = c;
         const thread = c.url.searchParams.get("thread");
+        if (thread !== null) await svc.threads.open(thread);
         // The binding is per conversation: the asked thread's, else home's.
         const t = thread !== null ? svc.checkThread(thread) : svc.threads.home();
         const bound = svc.opts.den ? await svc.memory.readBound(svc.opts.den, t.conv.id, svc.opts.work ?? {}) : null;

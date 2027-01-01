@@ -29,10 +29,12 @@ export interface WorkspaceWiringDeps {
   name: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
+  dormant(): ReadonlyMap<string, { closed: boolean }>;
   boot: string;
   subagents(): Children | undefined;
   recordOf(threadId: string): ChildRecord | undefined;
-  locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined>;
+  records(): readonly ChildRecord[];
+  locate(t: Pick<ThreadRuntime, "summary">): Promise<{ dir: string; base?: string } | undefined>;
 }
 
 export class WorkspaceWiring {
@@ -129,7 +131,10 @@ export class WorkspaceWiring {
       boot: this.d.boot,
       changes: this.changes,
       branches: this.branches,
-      sets: () => [...this.d.threads.keys()].flatMap((id) => this.changes?.listSets(id) ?? []).map((s) => ({ setId: s.id, version: s.version ?? 0 })),
+      sets: () =>
+        this.threadIds()
+          .flatMap((id) => this.changes?.listSets(id) ?? [])
+          .map((s) => ({ setId: s.id, version: s.version ?? 0 })),
     }));
   }
 
@@ -221,7 +226,7 @@ export class WorkspaceWiring {
       changes: this.changes,
       branches: this.branches,
       state: this.wsApiState,
-      ownsThread: (id) => this.d.threads.has(id),
+      ownsThread: (id) => this.d.threads.has(id) || this.d.dormant().has(id),
       den: this.d.opts.den,
       roots: () => [...(this.d.opts.workspace ? [this.d.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)],
       contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root),
@@ -249,9 +254,19 @@ export class WorkspaceWiring {
     for (const t of this.d.threads.values()) {
       if (t.summary.kind !== "subagent") continue;
       const rec = this.d.recordOf(t.summary.id);
-      if (rec?.workspace?.path) out.push({ path: rec.workspace.path, threadId: t.summary.id, kind: "subagent", subagentId: rec.name, live: !t.summary.closed });
+      if (rec?.workspace?.path && !this.d.dormant().has(t.summary.id))
+        out.push({ path: rec.workspace.path, threadId: t.summary.id, kind: "subagent", subagentId: rec.name, live: !t.summary.closed });
+    }
+    for (const rec of this.d.records()) {
+      const dormant = this.d.dormant().get(rec.id);
+      if (dormant && rec.workspace?.path)
+        out.push({ path: rec.workspace.path, threadId: rec.id, kind: "subagent", subagentId: rec.name, live: !dormant.closed });
     }
     return out;
+  }
+
+  private threadIds(): string[] {
+    return [...new Set([...this.d.threads.keys(), ...this.d.dormant().keys()])];
   }
 
   dropChangeSets(threadIds: string[]): void {

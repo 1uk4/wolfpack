@@ -16,7 +16,7 @@ import { ChildLedger } from "../children/store/child-ledger.js";
 import type { ChildStore } from "../children/store/child-store.js";
 import { ChildSet } from "../children/child-state.js";
 import type { SummaryEnv } from "../children/child-summary.js";
-import { summaryOf } from "../children/child-summary.js";
+import { dormantSummary, summaryOf } from "../children/child-summary.js";
 import { closeChildrenOf } from "../children/child-views.js";
 import { ThreadChild } from "./thread-child.js";
 import { migrateSubagents } from "../children/store/child-migrate.js";
@@ -114,7 +114,25 @@ export class ThreadRegistry {
     this.announceChild(rec);
   }
 
+  private restored: readonly string[] = [];
+
+  /** Call before the children are recovered: the list keeps this order, whenever each one gets its thread. */
+  markRestored(): void {
+    this.restored = [...this.d.threads.keys(), ...(this.childSet?.records.map((r) => r.id) ?? [])];
+  }
+
+  /** Every thread's summary, dormant children included. */
+  summaries(): AnyThreadSummary[] {
+    return [...new Set([...this.restored, ...this.d.threads.keys()])].flatMap((id) => {
+      const rec = this.childSet?.dormant.has(id) ? this.childSet.get(id) : undefined;
+      if (rec) return [dormantSummary(this.summaryEnv!, rec)];
+      const t = this.d.threads.get(id);
+      return t ? [t.threadSummary()] : [];
+    });
+  }
+
   private announceChild(r: ChildRecord): void {
+    if (this.childSet?.dormant.has(r.id)) return this.d.emit({ type: "thread-updated", thread: dormantSummary(this.summaryEnv!, r) });
     const th = this.d.threads.get(r.id);
     if (!th) return;
     th.summary = summaryOf(this.summaryEnv!, r);
@@ -260,7 +278,7 @@ export class ThreadRegistry {
   }
 
   /** Where a thread works (its cwd) and the branch that cwd's branch was cut from. */
-  async locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined> {
+  async locate(t: Pick<ThreadRuntime, "summary">): Promise<{ dir: string; base?: string } | undefined> {
     if (t.summary.kind === "subagent") {
       const rec = this.recordOf(t.summary.id);
       if (!rec) return undefined;
@@ -288,15 +306,15 @@ export class ThreadRegistry {
     return me ? parallelFolderNotice(activeThreadsByCwd(at, t.summary.id, me)) : "";
   }
 
-  async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
+  async workspaceOf(t: Pick<ThreadRuntime, "summary">): Promise<ThreadWorkspace | undefined> {
     if (this.d.opts.capabilities?.status === false) return undefined;
     const at = await this.locate(t);
     return at ? this.d.gitInfo.workspaceOf(at.dir, at.base) : undefined;
   }
 
   async withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S> {
-    const t = this.d.threads.get(summary.id);
-    const workspace = t ? await this.workspaceOf(t).catch(() => undefined) : undefined;
+    const known = this.d.threads.has(summary.id) || this.childSet?.dormant.has(summary.id);
+    const workspace = known ? await this.workspaceOf({ summary }).catch(() => undefined) : undefined;
     const base = workspace ? ({ ...summary, workspace } as S) : summary;
     const home = (summary as { kind?: string }).kind === "home";
     const key = `${summary.id}|${workspace?.path ?? ""}`;

@@ -14,6 +14,7 @@ export const STREAM_MAX_BUFFER = 1_000_000;
 export interface WolfEventsDeps {
   name: string;
   threads: Map<string, ThreadRuntime>;
+  dormant(): ReadonlyMap<string, { closed: boolean }>;
   tap: ActivityTap | undefined;
 }
 
@@ -71,6 +72,7 @@ export class WolfEvents {
           threadId: t.summary.id,
           status: t.status(),
         })),
+        ...[...this.d.dormant().keys()].map((threadId): WolfEvent => ({ type: "thread-status", id, wolf: this.d.name, at, threadId, status: "idle" })),
         ...[...this.d.threads.values()]
           .flatMap((t) => t.cards.pendingAll())
           .map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.d.name, at, card })),

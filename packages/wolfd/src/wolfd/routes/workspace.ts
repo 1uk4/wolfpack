@@ -64,13 +64,13 @@ export function workspaceRoutes(): RouteDef[] {
         // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
         const live = new Map<string, string>();
         const baseOf = new Map<string, string>(); // branch -> the base its thread was cut from
-        for (const t of svc.threads.all()) {
-          if (t.threadSummary().archived) continue;
-          const ws = await svc.threads.workspaceOf(t).catch(() => undefined);
+        for (const summary of svc.threads.summaries()) {
+          if (summary.archived) continue;
+          const ws = await svc.threads.workspaceOf({ summary }).catch(() => undefined);
           // Gone: archived above, or its checkout no longer exists on disk. The branch row stays; only the thread link goes.
           if (ws && !existsSync(ws.path)) continue;
           const b = ws?.branch;
-          if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
+          if (b && (!live.has(b) || summary.kind !== "subagent")) live.set(b, summary.id);
           if (b && ws?.base) baseOf.set(b, ws.base.replace(/^origin\//, ""));
         }
         const known = new Set(tree.branches.map((b) => b.name));

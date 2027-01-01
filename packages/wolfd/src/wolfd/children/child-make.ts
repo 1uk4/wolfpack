@@ -8,7 +8,7 @@ import type { SubagentOptions, SubagentPort } from "./child-types.js";
 import { workspace } from "../adapters/workspace.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import type { ChildCtx } from "./child-ctx.js";
-import { summaryOf } from "./child-summary.js";
+import { dormantSummary, summaryOf } from "./child-summary.js";
 import { slotError } from "./child-slots.js";
 const { WriterGuard } = workspace();
 const { runDir } = hubPort();
@@ -59,6 +59,7 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
     guard: new WriterGuard(),
     featureLocks: new Map(),
     unobserve: new Map(),
+    opening: new Map(),
     installs: new Installs(),
     starting: new Map(),
     lastError: new Map(),
@@ -78,6 +79,7 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
 
 /** The thread's summary changed: update it and tell the clients. */
 function announce(ctx: ChildCtx, rec: ChildRecord): void {
+  if (ctx.set.dormant.has(rec.id)) return ctx.port.emitWolf({ type: "thread-updated", thread: dormantSummary(ctx.env, rec) });
   const thread = ctx.port.thread(rec.id);
   if (!thread) return;
   thread.summary = summaryOf(ctx.env, rec);

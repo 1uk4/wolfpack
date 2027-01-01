@@ -112,14 +112,18 @@ export function buildContext(m: ContextModules): WolfdContext {
       onError: (e) => opts.onError?.(e),
     }),
     threads: {
-      all: () => [...threads.values()],
       home: () => registry.home,
       subagents: () => m.subagents,
       gitInfo: () => m.gitInfo,
       withWorkspace: (summary) => registry.withWorkspace(summary),
       workspaceOf: (t) => registry.workspaceOf(t),
       openFeature: (id) => handoff.openFeatureThread(id),
-      restoreLoop: (id) => loops.restore(id),
+      summaries: () => registry.summaries(),
+      // Before a thread is used: restore a saved loop run's, or attach a dormant sub-agent's.
+      open: async (id) => {
+        await m.subagents?.open(id);
+        await loops.restore(id);
+      },
       startLoop: (a) => loops.start(a),
       draftLoop: (a) => {
         if (!opts.loopDraft) throw new HttpError("engine_error", "this wolf cannot draft loops");

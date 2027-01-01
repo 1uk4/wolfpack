@@ -82,16 +82,20 @@ export class WolfServer {
         )
       : undefined;
     tap?.startWolfBeat(name);
-    const events = new WolfEvents({ name, threads, tap });
+    // Settled sub-agents with no thread yet. Read lazily: the registry is built below.
+    const dormant = (): ReadonlyMap<string, { closed: boolean }> => registry.childSet?.dormant ?? new Map();
+    const events = new WolfEvents({ name, threads, tap, dormant });
     const emit = (d: WolfEventDraft) => events.emit(d);
     const mem = new MemoryHost({ name, opts });
     const ws = new WorkspaceWiring({
       name,
       opts,
       threads,
+      dormant,
       boot: events.boot,
       subagents: () => this.subagents,
       recordOf: (id) => registry.recordOf(id),
+      records: () => registry.childSet?.records ?? [],
       locate: (t) => registry.locate(t),
     });
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
@@ -111,7 +115,7 @@ export class WolfServer {
       gitInfo,
       ws,
     });
-    const focus = new FocusOps({ name, opts, threads, emit, focusStore });
+    const focus = new FocusOps({ name, opts, threads, dormant, emit, focusStore });
     const settings = new SettingsOps({ name, opts });
     const grad = new GraduationHost({
       name,
@@ -234,7 +238,10 @@ export class WolfServer {
         handoffRows.close();
         messageRows.close();
       },
-      recoverChildren: async () => void (await this.subagents?.recover()),
+      recoverChildren: async () => {
+        registry.markRestored();
+        await this.subagents?.recover();
+      },
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->
     // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.

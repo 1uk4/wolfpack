@@ -376,7 +376,10 @@ function ThreadPageBody({
               working={working}
               activity={snapshot.activity}
               state={snapshot.connection}
-              facts={{ turnStartedAt: head?.turnStartedAt ?? listed?.turnStartedAt, compacting: threadContext?.compacting === true, questions }}
+              facts={{ turnStartedAt: head?.turnStartedAt ?? listed?.turnStartedAt, compacting: threadContext?.compacting === true,
+                questions,
+                needsYou: (loaded ? snapshot.thread?.status : listed?.status) === "needs-you",
+              }}
             />
           ),
           ...(loaded

@@ -166,7 +166,9 @@ function AgentRow({ name, count, sums, className }: { name: ReactNode; count?: n
   return (
     <tr className={className}>
       <th scope="row">{name}</th>
-      <td>{count}</td> <td>{formatTokens(tokensIn(sums))}</td> <td>{formatTokens(sums.output)}</td>{" "}
+      <td>{count}</td>
+      <td>{formatTokens(tokensIn(sums))}</td>
+      <td>{formatTokens(sums.output)}</td>
       <td>
         <Money sums={sums} />
       </td>
@@ -200,6 +202,8 @@ function Agents({ split, own }: { split: ThreadCostSplit; own: string }): ReactN
   );
 }
 
+const wholeDollars = (n: number): string => (n < 1 ? "<$1" : `$${Math.round(n).toLocaleString("en-US")}`);
+
 function Days({ split }: { split: ThreadCostSplit }): ReactNode {
   const days = dayRows(split);
   const kind = barKind(split.total);
@@ -210,6 +214,11 @@ function Days({ split }: { split: ThreadCostSplit }): ReactNode {
         <ul className="th-days">
           {days.map((d) => (
             <li key={d.day} title={`${shortDate(d.day)}: ${moneyLines(d.sums).join(", ")}`}>
+              {d.sums[kind] > 0 && (
+                <span aria-hidden="true" className="th-amount" data-len={wholeDollars(d.sums[kind]).length}>
+                  {wholeDollars(d.sums[kind])}
+                </span>
+              )}
               <i aria-hidden="true" style={{ height: `${(d.sums[kind] / max) * 56}px` }} />
               <span>{d.label}</span>
               <span className="sr-only">: {moneyLines(d.sums).join(", ")}</span>
@@ -294,8 +303,8 @@ function Helpers({ running, split }: { running: readonly SubagentSummary[]; spli
   );
 }
 
-function Plain({ wolf, costQ }: { wolf: string; costQ: QueryShape<ThreadCost | null> }): ReactNode {
-  const cost = costQ.data;
+function Plain({ wolf, costQ, own }: { wolf: string; costQ: QueryShape<ThreadCost | null>; own?: CostSums | undefined }): ReactNode {
+  const cost = own ?? costQ.data;
   if (!cost) {
     if (costQ.error) return <Failed what="Could not load the cost." retry={costQ.refresh} />;
     return <Note>{costQ.isLoading ? "Loading…" : "No cost is recorded for this thread."}</Note>;
@@ -309,7 +318,7 @@ function Plain({ wolf, costQ }: { wolf: string; costQ: QueryShape<ThreadCost | n
           ["Calls", String(cost.calls)],
         ]}
       />
-      <Note>The split needs a newer version of {wolf}.</Note>
+      {!own && costQ.data && <Note>The split needs a newer version of {wolf}.</Note>}
     </section>
   );
 }
@@ -328,7 +337,7 @@ export function ThreadDetails({
 }: {
   threadId: string;
   wolf: string;
-  kind: "home" | "feature";
+  kind: "home" | "feature" | "helper";
   context: ThreadContext | null;
   tasks: FeatureModel | null;
   helpers: readonly SubagentSummary[];
@@ -340,6 +349,14 @@ export function ThreadDetails({
   const split = splitQ.data ?? null;
   const own = kind === "home" ? "Home thread" : "This thread";
   const unpriced = split?.total.unpriced ?? 0;
+  if (kind === "helper") {
+    return (
+      <div className="th-body">
+        <ContextSection wolf={wolf} context={context} compaction={compaction} />
+        {!split && splitQ.error ? <Failed what="Could not load the cost." retry={splitQ.refresh} /> : <Plain wolf={wolf} costQ={costQ} own={split?.own} />}
+      </div>
+    );
+  }
   return (
     <div className="th-body">
       <ContextSection wolf={wolf} context={context} compaction={compaction} />
@@ -353,7 +370,7 @@ export function ThreadDetails({
           </>
         )
       ) : splitQ.error ? (
-        <Failed what="Could not load the cost split." retry={splitQ.refresh} />
+        <Failed what="Could not load the cost split: helpers are missing from the cost." retry={splitQ.refresh} />
       ) : splitQ.isLoading ? (
         <Note>Loading the split…</Note>
       ) : (

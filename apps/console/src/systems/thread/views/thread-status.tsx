@@ -10,6 +10,7 @@ export interface StatusFacts {
   turnStartedAt?: string | undefined;
   compacting?: boolean;
   questions?: number;
+  needsYou?: boolean;
 }
 
 /** The state next to the pane title. It also has the cost read again when a turn ends; the figures are ThreadStats. */
@@ -30,7 +31,7 @@ export function ThreadStatus({
   const held = useHeldAnimation();
   const questions = facts.questions ?? 0;
   const line = threadLine({
-    status: working ? "busy" : questions > 0 ? "needs-you" : "idle",
+    status: facts.needsYou || questions > 0 ? "needs-you" : working ? "busy" : "idle",
     turnStartedAt: facts.turnStartedAt,
     compactingSince: facts.compacting ? "unknown" : undefined,
   });
@@ -52,12 +53,12 @@ export function ThreadStatus({
           : "Idle";
   const time = line?.kind === "working" ? durationText(since, now) : "";
   return (
-    <span data-testid="thread-status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+    <span data-testid="thread-status" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
       <span
         data-testid="thread-working"
         style={held}
         {...(line?.kind === "working" ? { "data-ws-text": "" } : {})}
-        className={`truncate ${line?.kind === "needs-you" ? "text-status-attention" : ""}`}
+        className={`max-w-[24ch] truncate ${line?.kind === "needs-you" ? "text-status-attention" : ""}`}
       >
         {label}
       </span>

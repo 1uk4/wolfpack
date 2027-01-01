@@ -84,6 +84,14 @@ describe("ThreadStatus state", () => {
   });
 });
 
+describe("ThreadStatus needs you", () => {
+  it("shows Needs you over a running turn, also before any card is loaded", async () => {
+    const { api } = fakeApi();
+    const m = await mountView(<ThreadStatus threadId="alpha/t1" working state={"live" as never} facts={{ needsYou: true }} />, { hash: "#/", api });
+    assert.equal(text(m.host.querySelector("[data-testid=thread-working]")!), "Needs you");
+  });
+});
+
 describe("ThreadStatus cost", () => {
   it("reads the cost and its split when the turn ends, and once more 6 s later", async () => {
     const { api, calls } = fakeApi();

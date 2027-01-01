@@ -293,7 +293,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
         {has(status) ? (
           <div
             data-slot="status"
-            className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${hasStats ? "flex-[0_1_auto] overflow-hidden @max-[800px]/pane:max-w-[60%] @max-[800px]/pane:flex-[1_0_auto]" : wide && inlineActions ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}
+            className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${hasStats ? "flex-[0_0_auto] @max-[800px]/pane:flex-[1_0_auto]" : wide && inlineActions ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}
           >
             {status}
           </div>

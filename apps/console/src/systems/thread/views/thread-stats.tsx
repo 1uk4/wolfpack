@@ -5,7 +5,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popov
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { useThreadCost, useThreadCostSplit } from "../hooks";
 import type { FeatureModel } from "../model/feature-progress";
-import { costFigure, ringOf, todayFigure, type Figure, type Ring } from "../model/thread-stats";
+import { costFigure, money, ringOf, todayFigure, type Figure, type Ring } from "../model/thread-stats";
 import { costLabel } from "../model/thread-meta";
 import { ThreadDetails } from "./thread-details";
 import { useCompaction, useDetailsOpen } from "./use-thread-details";
@@ -41,7 +41,7 @@ function ContextCell({ ring }: { ring: Ring | null }): ReactNode {
       <span className="flex min-w-0 flex-col">
         <span className="hud-lab th-lab">Context</span>
         <span className="th-val">
-          {ring?.percent != null && <>{ring.percent}% </>}
+          {ring?.percent != null && <span className={ring.amber ? "th-warn" : undefined}>{ring.percent}% </span>}
           <small className="th-small th-ctx-sub">{ring?.label ?? "—"}</small>
         </span>
       </span>
@@ -49,7 +49,7 @@ function ContextCell({ ring }: { ring: Ring | null }): ReactNode {
   );
 }
 
-/** The figures. For a home or feature thread the whole group is one button that opens the details: put no control inside it. */
+/** The figures. The whole group is one button that opens the details: put no control inside it. */
 export function ThreadStats({
   threadId,
   wolf,
@@ -73,18 +73,20 @@ export function ThreadStats({
 }): ReactNode {
   const helper = kind === "helper";
   const costQ = useThreadCost(threadId);
-  const splitQ = useThreadCostSplit(helper ? null : threadId);
+  const splitQ = useThreadCostSplit(threadId);
   const cost = costQ.data ?? null;
   const split = splitQ.data ?? null;
-  const pending = (!helper && splitQ.isLoading) || (!split && costQ.isLoading);
-  const figure = pending ? { text: "…", est: false } : costFigure(split, cost);
-  const out = split ? split.total.output : cost?.output;
+  const pending = splitQ.isLoading || (!split && costQ.isLoading);
+  const sums = helper ? split?.own : split?.total;
+  const figure = pending ? { text: "…", est: false } : sums ? money(sums) : costFigure(null, cost);
+  const out = sums ? sums.output : cost?.output;
+  const missing = !helper && !split && splitQ.error ? "Helpers are missing from this figure: the cost split could not be read." : undefined;
   const compaction = useCompaction(onCompact, context);
   const details = useDetailsOpen(compaction.running);
   const panelId = useId();
   const cells = (
     <>
-      <Cell id="cost" label="Cost" title={!split && cost ? costLabel(cost) : undefined}>
+      <Cell id="cost" label="Cost" title={missing ?? (!split && cost ? costLabel(cost) : undefined)}>
         <span data-testid="thread-cost" className="flex min-w-0">
           <Money f={figure} />
         </span>
@@ -126,13 +128,6 @@ export function ThreadStats({
     </>
   );
   const look = `th-stats th-stats-${kind} hud-corners`;
-  if (helper) {
-    return (
-      <div role="group" aria-label="Cost, tokens and context" data-testid="thread-stats" className={look}>
-        {cells}
-      </div>
-    );
-  }
   return (
     <Popover open={details.open} onOpenChange={(next) => !next && details.close()}>
       <PopoverAnchor asChild>

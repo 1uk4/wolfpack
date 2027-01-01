@@ -152,3 +152,36 @@ describe("buildUpdatesView bundle machines", () => {
     expect(view("0.2.0-main.4", {}, false)).toMatchObject({ available: "0.2.0-main.7" });
   });
 });
+
+describe("buildUpdatesView worker machines", () => {
+  it("shows no update for a part the bundle ships but a worker does not run", () => {
+    const parts = { cli: "0.0.9", hubd: "0.1.0", console: "0.1.0" };
+    const machine = (id: string) => ({
+      id,
+      machine: id,
+      link: "online",
+      at: 1,
+      ageS: 1,
+      versions: {},
+      entries: [entry("workerd", id, { version: "0.2.0-main.7", channel: "main", components: parts })],
+    });
+    const v = buildUpdatesView({
+      presence: {
+        hub: { machine: "hub", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
+        wolves: [],
+        consoles: [],
+        machines: [machine("hub-1"), machine("worker-1")],
+      } as unknown as PresenceResponse,
+      manifests: { main: { manifest } },
+      commands: () => [],
+      isHubHost: (id) => id === "hub-1",
+    });
+    const behind = v.components.filter((r) => r.available !== null).map((r) => [r.machine, r.name]);
+    expect(behind).toEqual([
+      ["hub-1", "cli"],
+      ["hub-1", "hubd"],
+      ["hub-1", "console"],
+    ]);
+    expect(v.components.filter((r) => r.machine === "worker-1").map((r) => r.name)).toEqual(["workerd"]);
+  });
+});

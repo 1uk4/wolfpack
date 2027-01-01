@@ -44,6 +44,7 @@ describe("machine service rows", () => {
   it("takes versions and the pending update from the hub's update rows", () => {
     const rows = serviceRows({
       ...base,
+      versions: { console: "0.1.22" },
       updates: [
         { name: "console", current: "0.1.22", available: "0.1.23", state: "idle" },
         { name: "workerd", current: "0.1.9", available: null, state: "idle" },
@@ -52,6 +53,13 @@ describe("machine service rows", () => {
     const c = rows.find((r) => r.label === "console")!;
     assert.deepEqual([c.version, c.next, c.component], ["0.1.22", "0.1.23", null]);
     assert.equal(rows.find((r) => r.label === "workerd")!.version, "0.1.9");
+  });
+  it("drops the hub's bundled rows on a worker machine, and a console the machine does not run", () => {
+    const updates = ["cli", "hubd", "console", "workerd"].map((name) => ({ name, current: "0.1.9", available: null, state: null }));
+    const labels = (over: object) => serviceRows({ ...base, updates, ...over }).map((r) => r.label);
+    assert.deepEqual(labels({}), ["workerd"]);
+    assert.deepEqual(labels({ versions: { console: "0.1.9" } }), ["workerd", "console"]);
+    assert.deepEqual(labels({ isHub: true }), ["hub", "workerd", "console", "cli"]);
   });
   it("reads wolfd, console and workerd versions from the machine's presence report and explains each dot", () => {
     const rows = serviceRows({

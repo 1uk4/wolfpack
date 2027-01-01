@@ -12,6 +12,10 @@
  */
 const BUNDLE_REPO_URL = "https://github.com/1uk4/wolfpack/releases/download";
 
+export function installScript(channel: "stable" | "main" | undefined): string {
+  return channel === "main" ? INSTALL_SCRIPT.replace('hub_channel=""', 'hub_channel="main"') : INSTALL_SCRIPT;
+}
+
 export const INSTALL_SCRIPT = `#!/bin/sh
 # Wolfpack worker installer: installs the wolfpack bundle for this user and joins this machine to a hub.
 # Everything runs inside main(), called on the last line: a truncated download defines functions and runs nothing.
@@ -48,6 +52,7 @@ swap_in() {
 }
 
 main() {
+  hub_channel=""
   hub=""; code=""; channel=""; bundle_url=""; bundle_file=""; bundle_sha=""; join=1
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -81,16 +86,35 @@ main() {
   base="${"${WOLFPACK_HOME:-$HOME/.local/share/wolfpack}"}"
   bindir="$HOME/.local/bin"
   mkdir -p "$base" "$bindir"
-  # Linux user installs keep the updater's channel file under $base (no /var/lib access). --channel writes it atomically and keeps an
-  # existing valid mode; without --channel an existing file is left alone.
-  if [ "$os" = linux ] && [ -n "$channel" ]; then
-    mode=button
-    if [ -f "$base/release-channel.json" ]; then
-      old="$(sed -nE 's/.*"mode"[[:space:]]*:[[:space:]]*"(off|button|auto)".*/\\1/p' "$base/release-channel.json" | head -n 1)"
-      [ -n "$old" ] && mode="$old"
+  pick="$channel"
+  state="$base/release-channel.json"; other="${"${WOLFPACK_HOME:-$HOME/.wolfpack}"}/release-channel.json"
+  if [ "$os" = darwin ]; then t="$state"; state="$other"; other="$t"; fi
+  if [ -z "$pick" ]; then
+    saved="$state"
+    [ -f "$saved" ] || saved="$other"
+    if [ -f "$saved" ]; then
+      pick=stable
+      if grep -Eq '"channel"[[:space:]]*:[[:space:]]*"main"' "$saved"; then pick=main; fi
+    else
+      channel="$hub_channel"; pick="$hub_channel"
     fi
-    printf '{"schema":1,"channel":"%s","mode":"%s"}\\n' "$channel" "$mode" > "$base/release-channel.json.tmp"
-    mv "$base/release-channel.json.tmp" "$base/release-channel.json"
+  fi
+  # $state is the file this machine's updater reads. --channel or a main hub writes it atomically, keeping its valid mode, runtime and
+  # component modes; with neither, an existing file is left alone.
+  if [ -n "$channel" ]; then
+    mode=button; extra=""
+    if [ -f "$state" ]; then
+      json="$(tr '\\n' ' ' < "$state")"
+      old="$(printf '%s' "$json" | sed -nE 's/.*"mode"[[:space:]]*:[[:space:]]*"(off|button|auto)".*/\\1/p')"
+      [ -n "$old" ] && mode="$old"
+      old="$(printf '%s' "$json" | sed -nE 's/.*"runtime"[[:space:]]*:[[:space:]]*"(source|bundle)".*/\\1/p')"
+      [ -n "$old" ] && extra=",\\"runtime\\":\\"$old\\""
+      old="$(printf '%s' "$json" | sed -nE 's/.*"components"[[:space:]]*:[[:space:]]*(\\{([[:space:]]*"(console|hubd|wolfd|workerd)"[[:space:]]*:[[:space:]]*"(off|button|auto)"[[:space:]]*,?)*[[:space:]]*\\}).*/\\1/p')"
+      [ -n "$old" ] && extra="$extra,\\"components\\":$old"
+    fi
+    mkdir -p "${"${state%/*}"}"
+    printf '{"schema":1,"channel":"%s","mode":"%s"%s}\\n' "$channel" "$mode" "$extra" > "$state.tmp"
+    mv "$state.tmp" "$state"
   fi
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
@@ -117,7 +141,7 @@ main() {
     swap_in "$base/node.new" "$base/node"
   fi
 
-  # 2. The bundle and its .sha256: --bundle-file, --bundle-url, else the latest release asset (stable, falling back to main).
+  # 2. The bundle and its .sha256: --bundle-file, --bundle-url, else the chosen channel's asset (none chosen: stable, then main).
   if [ -n "$bundle_file" ]; then
     [ -f "$bundle_file" ] || die "no such bundle file: $bundle_file"
     cp "$bundle_file" "$tmp/bundle.tar.gz"
@@ -127,7 +151,7 @@ main() {
     if [ -n "$bundle_url" ]; then
       case "$bundle_url" in *\\?*) [ -n "$bundle_sha" ] || die "a --bundle-url with a query string needs --bundle-sha256 (there is no <url>.sha256 to derive)" ;; esac
       urls="$bundle_url"
-    elif [ -n "$channel" ]; then urls="$REPO_URL/install-bundle-$channel/wolfpack-bundle.tar.gz"
+    elif [ -n "$pick" ]; then urls="$REPO_URL/install-bundle-$pick/wolfpack-bundle.tar.gz"
     else urls="$REPO_URL/install-bundle-stable/wolfpack-bundle.tar.gz $REPO_URL/install-bundle-main/wolfpack-bundle.tar.gz"; fi
     got=0; : > "$tmp/err"
     for u in $urls; do
@@ -179,7 +203,7 @@ main() {
   chmod 755 "$bindir/wolfpack.tmp"
   mv "$bindir/wolfpack.tmp" "$bindir/wolfpack"
   say "installed wolfpack $(cat "$base/wolfpack/VERSION") in $base/wolfpack ($bindir/wolfpack)"
-  case ":$PATH:" in *":$bindir:"*) ;; *) say "note: add $bindir to your PATH (for example: export PATH=\\"$bindir:\\$PATH\\")" ;; esac
+  case ":$PATH:" in *":$bindir:"*) ;; *) say "note: add $bindir to your PATH, for example with this line:"; echo "export PATH=\\"$bindir:\\$PATH\\"" ;; esac
 
   [ "$join" = 1 ] || return 0
   # The code is visible in the process list (ps) while join runs; it is single-use and short-lived (10 minutes).

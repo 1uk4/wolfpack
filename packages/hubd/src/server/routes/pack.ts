@@ -21,11 +21,12 @@ import type { Handler } from "../router.js";
 /** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
 const INSTANCE_STALE_MS = 10 * 60_000;
 
-/** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
-function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
+/** A pack reply: body plus `ETag`; a GET with a matching `If-None-Match` is 304, unless it carries `live` state the ETag (pack revision) does not cover. */
+function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply, live = false): void {
   res.setHeader("ETag", `"${r.etag}"`);
+  if (live) res.setHeader("Cache-Control", "no-store");
   const none = req.headers["if-none-match"];
-  if (req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
+  if (!live && req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
     res.writeHead(304);
     return void res.end();
   }
@@ -74,11 +75,11 @@ const putOrPatchPack: Handler = async (ctx, { req, res, identity, m }) => {
 };
 
 const listMachines: Handler = async (ctx, { req, res }) => {
-  return sendPack(req, res, await ctx.packRoutes.listMachines());
+  return sendPack(req, res, await ctx.packRoutes.listMachines(), true);
 };
 
 const getMachine: Handler = async (ctx, { req, res, params }) => {
-  return sendPack(req, res, await ctx.packRoutes.getMachine(params.id!));
+  return sendPack(req, res, await ctx.packRoutes.getMachine(params.id!), true);
 };
 
 const createMachine: Handler = async (ctx, { req, res, identity }) => {
@@ -104,7 +105,7 @@ const patchMachine: Handler = async (ctx, { req, res, params, identity }) => {
 };
 
 const getWolf: Handler = async (ctx, { req, res, params }) => {
-  return sendPack(req, res, await ctx.packRoutes.getWolf(params.name!));
+  return sendPack(req, res, await ctx.packRoutes.getWolf(params.name!), true);
 };
 
 const createWolf: Handler = async (ctx, { req, res, identity }) => {

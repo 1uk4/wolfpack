@@ -10,7 +10,7 @@ type Name = (typeof UPDATES_ROUTE_NAMES)[number];
 export function createHubUpdatesRoutes(): Record<Name, Handler> {
   return {
     hubUpdates: async (ctx, { res }) => {
-      const { updateManifests, machinePresence, health, link } = ctx;
+      const { updateManifests, machinePresence, health, link, registry } = ctx;
       // Async and cached: the manifest fetch has a timeout and a TTL, and the presence snapshot is in memory. A failed fetch only sets manifestError.
       const presence = machinePresence.snapshot(health!.self());
       const channels = new Set<"stable" | "main">(["stable"]);
@@ -22,7 +22,9 @@ export function createHubUpdatesRoutes(): Record<Name, Handler> {
           manifests[c] = await updateManifests[c]();
         }),
       );
-      return send(res, 200, buildUpdatesView({ presence, manifests, commands: (h) => link.commands(h) }));
+      const pack = await registry.readPack().catch(() => undefined);
+      const isHubHost = pack && ((h: string) => pack.machines[h]?.roles.includes("hub") === true);
+      return send(res, 200, buildUpdatesView({ presence, manifests, commands: (h) => link.commands(h), isHubHost }));
     },
     hubUpdateNotes: async (ctx, { res, url }) => {
       const { updateManifests, releaseNotes, machinePresence, health } = ctx;

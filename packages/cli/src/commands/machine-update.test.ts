@@ -119,6 +119,11 @@ describe("machine add", () => {
     await machineAdd(d, io, "howler", { roles: ["worker", "console"], channel: "main" });
     expect(calls.at(-1)).toMatchObject({ patch: { body: { patch: { machines: { howler: { roles: ["worker", "console"], channel: "main" } } } } } });
   });
+  it("carries a given --channel into the printed install line", async () => {
+    const { d, out } = deps();
+    await machineAdd(d, io, "ranger", { channel: "main" });
+    expect(out.join("")).toContain("--code 'ABCD-1234' --channel main");
+  });
   it("refuses a machine that is already in the pack, and writes nothing", async () => {
     const { d } = deps();
     const before = calls.length;

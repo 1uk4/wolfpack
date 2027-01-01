@@ -39,6 +39,14 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "DELETE /v1/push/subscription": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "DELETE /v1/send-keys/:id": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
@@ -493,6 +501,14 @@
     "browser": "handler",
     "worker": "handler",
     "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/push": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
   "GET /v1/registry/instances": {
@@ -1439,6 +1455,14 @@
     "wolfScoped": "handler",
     "owner": "handler"
   },
+  "POST /v1/push/active": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "POST /v1/send": {
     "none": "401 unauthenticated",
     "sendKey": "handler",
@@ -2008,6 +2032,14 @@
     "owner": "handler"
   },
   "PUT /v1/presence/watch": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/push/subscription": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
     "browser": "handler",

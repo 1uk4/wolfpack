@@ -82,6 +82,9 @@ import { createHubRebuildRoutes } from "./server/routes/rebuild.js";
 import { createHubActivityRoutes } from "./server/routes/activity.js";
 import { createHubSettingsRoutes } from "./server/routes/settings.js";
 import { createHubUpdatesRoutes } from "./server/routes/updates.js";
+import { createHubPushRoutes } from "./server/routes/push/push.js";
+import { wirePush, type HubPush } from "./server/wire-push.js";
+import type { PushTransport } from "./services/push/webpush.js";
 import { createHubRelayRoutes, createRelayFallback } from "./server/routes/relay.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./server/routes/pack-routes.js";
@@ -197,6 +200,8 @@ export interface HubOptions {
   linkTimers?: Partial<LinkTimers>;
   /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
   threadRelay?: Partial<ThreadRelaySettings>;
+  /** @internal TEST-ONLY: the HTTP call to a push service (default: fetch). */
+  pushTransport?: PushTransport;
   /** @internal TEST-ONLY: the fetch the update manifest and release notes use (default: the global fetch). */
   updatesFetch?: typeof fetch;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
@@ -339,8 +344,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     domainCache,
     writerActor,
     registry: () => registry,
+    onNeedsYouChanged: () => push?.notifier.changed(),
   });
   let registry: ReturnType<typeof createRegistry>;
+  let push: HubPush | undefined;
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const { readBody, writeWork, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor } =
     wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
@@ -598,6 +605,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         .catch((e) => console.error(`hubd: voiding newly blocked calls failed: ${e instanceof Error ? e.message : String(e)}`));
     });
 
+    push = await wirePush({ dataDir: opts.dataDir, needsYou, tokens, now: opts.now, transport: opts.pushTransport });
+
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {
       dataDir: opts.dataDir,
@@ -664,6 +673,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       activityStats,
       host,
       needsYou,
+      push,
       prefs,
       stt,
       receiptsRoot,
@@ -734,6 +744,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubActivityRoutes());
     router.register(createHubSettingsRoutes());
     router.register(createHubUpdatesRoutes());
+    router.register(createHubPushRoutes());
     router.register(createHubRelayRoutes());
     router.fallback(createRelayFallback());
 
@@ -742,6 +753,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     socketId = listening.socketId;
     if (listening.port !== undefined) port = listening.port;
     revisions.start();
+    push.notifier.start();
     // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
     // Delayed a few seconds (unref'd) so startup traffic and the first curator tick go first on a 1-CPU host.
     digestRefreshTimer = setTimeout(() => {
@@ -841,6 +853,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         void tried("curator", () => at("curator", drained));
         void tried("sendDelivery", () => sendDelivery?.stop());
         void tried("sendKeys", () => sendKeys.flush());
+        void tried("push", () => push?.notifier.stop());
         void tried("watcher", () => at("watcher", stopWatcher()));
         void tried("tokens", () => at("tokens", tokensFlush()));
         void tried("bus", () => at("bus", bus.closeAll()));

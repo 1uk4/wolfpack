@@ -11,7 +11,7 @@
     "packages/devtools": 1543,
     "packages/engine": 2050,
     "packages/gateway": 33,
-    "packages/hubd": 3980,
+    "packages/hubd": 3994,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
     "packages/kb-read": 200,
@@ -144,6 +144,7 @@
       "lines": 24,
       "reason": "work-wolfpack-L3RcFnQ: the memory watcher of the test runner: what it samples, how a file's process says which file it runs, its fallbacks, why the preload outlives the run, and listeners attached before the queue await"
     },
-    { "package": "packages/usage", "lines": 7, "reason": "work-wolfpack-8ethPR0: when the cached ledger index must be rebuilt, that it is only safe under the ingest lock, and how a half-written line counts" }
+    { "package": "packages/usage", "lines": 7, "reason": "work-wolfpack-8ethPR0: when the cached ledger index must be rebuilt, that it is only safe under the ingest lock, and how a half-written line counts" },
+    { "package": "packages/hubd", "lines": 14, "reason": "work-wolfpack-ldOyncM: Web Push: what may not be logged or followed, when a sent mark is kept despite a failed save, why a new key drops subscriptions, why files are kept or push turned off, and why an item is or is not pushed" }
   ]
 }

@@ -1,0 +1,154 @@
+// wolfpack-test: no-cache
+import { afterEach, describe, expect, it } from "vitest";
+import { alive, restartRig, until, type ModelCall, type Reply, type RestartRig } from "./testing/restart-rig.js";
+
+let rig: RestartRig | undefined;
+afterEach(async () => {
+  await rig?.close();
+  rig = undefined;
+});
+
+async function boot(script: (call: ModelCall, restarted: boolean) => Reply, yaml?: string): Promise<RestartRig> {
+  rig = await restartRig(script, yaml);
+  return rig;
+}
+
+const INTERRUPTED = "Tool bash was interrupted and may have partially run";
+const hangsUntilRestart = (_: ModelCall, restarted: boolean): Reply => (restarted ? { text: "DONE" } : { hang: true });
+const runsCommand = (call: ModelCall): Reply =>
+  call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command: rig!.command } };
+
+const idle = async (r: RestartRig, id: string) =>
+  until("the thread to be idle", async () => {
+    const t = await r.thread(id);
+    return !t.busy && t;
+  });
+async function settled(r: RestartRig, id: string, count = 1): Promise<string[]> {
+  await until("the model calls after the restart", () => r.calls.filter((c) => c.restarted).length >= count);
+  const t = await until("the last reply", async () => {
+    const now = await idle(r, id);
+    return now.messages.at(-1)?.role === "assistant" && now.messages.at(-1).text && now;
+  });
+  return t.messages.map((m: { text: string }) => m.text);
+}
+
+describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real process)", { timeout: 60_000 }, (how) => {
+  async function restart(r: RestartRig) {
+    const stop = await r.restart(how);
+    if (how === "clean") {
+      expect(stop.code).toBe(0);
+      expect(stop.ms).toBeLessThan(5_000);
+    } else expect(stop.signal).toBe("SIGKILL");
+    return stop;
+  }
+
+  it("mid model call: finishes the same turn with nothing typed, sending the model call a second time", async () => {
+    const r = await boot(hangsUntilRestart);
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the model call", () => r.calls.length);
+    await restart(r);
+    expect(await settled(r, home)).toEqual(["GO", "DONE"]);
+    expect(r.calls.map((c) => c.restarted)).toEqual([false, true]);
+    expect(r.calls[1]!.all).toBe(r.calls[0]!.all);
+  });
+
+  const command = async () => {
+    const r = await boot(runsCommand);
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the command to start", () => r.marks().length);
+    const stop = await restart(r);
+    return { r, home, stop };
+  };
+
+  if (how === "clean")
+    it("mid command: stops the command, does not rerun it, and tells the model it was interrupted", async () => {
+      const { r, home } = await command();
+      expect(await settled(r, home)).toEqual(["GO", "DONE"]);
+      await until("the command to be gone", () => !alive(r.commandPid()), 5_000);
+      expect(r.marks()).toEqual(["start"]);
+      expect(r.calls[1]!.last).toContain(INTERRUPTED);
+    });
+  else
+    it("LOSS mid command: leaves the command running while telling the model it was interrupted", async () => {
+      const { r, home, stop } = await command();
+      expect(await settled(r, home)).toEqual(["GO", "DONE"]);
+      expect(r.calls[1]!.last).toContain(INTERRUPTED);
+      expect(stop.commandLeft).toBe(true);
+      expect(alive(r.commandPid())).toBe(true);
+      r.finishCommand();
+      await until("the left-over command to finish", () => r.marks().includes("end"));
+      expect(r.marks()).toEqual(["start", "end"]);
+    });
+
+  it("running sub-agent: sends the sub-agent's call again and delivers its result to the parent", async () => {
+    const r = await boot((call, restarted) => {
+      if (call.first.includes("CHILDWORK")) return restarted ? { text: "CHILD-RESULT" } : { hang: true };
+      if (call.all.includes("CHILD-RESULT")) return { text: "GOT-IT" };
+      return call.all.includes("tool_result") ? { text: "WAITING" } : { tool: "subagent", input: { agent: "worker", task: "CHILDWORK", cwd: rig!.cwd } };
+    });
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the sub-agent's call and the parent's reply", () => r.calls.some((c) => c.first.includes("CHILDWORK")) && r.calls.length === 3);
+    await idle(r, home);
+    await restart(r);
+    const texts = await settled(r, home, 2);
+    expect(texts.at(-2)).toContain("CHILD-RESULT");
+    expect(texts.at(-1)).toBe("GOT-IT");
+    expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toHaveLength(1);
+  });
+
+  it("open question card: keeps the card, and answering it continues the thread", async () => {
+    const pages = [{ title: "Q", questions: [{ id: "answer", ask: "Go on?", kind: "free", required: true }] }];
+    const r = await boot((call) => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "ask", input: { pages } }));
+    const home = await r.home();
+    await r.submit(home, "GO");
+    const callId = await until("the card", async () => (await r.thread(home)).pendingCards?.[0]?.callId as string);
+    await restart(r);
+    expect((await r.thread(home)).pendingCards.map((c: { callId: string }) => c.callId)).toEqual([callId]);
+    await r.api("POST", `/v1/threads/${encodeURIComponent(home)}/cards/${callId}/submit`, { answers: { answer: { value: "forty-two" } } });
+    await settled(r, home);
+    expect(r.calls.map((c) => c.restarted)).toEqual([false, true]);
+    expect(r.calls[1]!.last).toContain("forty-two");
+  });
+
+  it.each([
+    ["queued", "followUp"],
+    ["steered", "steer"],
+  ] as const)("%s message: keeps it and runs it after the resumed turn", async (disposition, whenBusy) => {
+    const r = await boot(hangsUntilRestart);
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await until("the model call", () => r.calls.length);
+    expect((await r.submit(home, "SECOND", whenBusy)).disposition).toBe(disposition);
+    await restart(r);
+    expect(await settled(r, home, 2)).toEqual(["GO", "DONE", "SECOND", "DONE"]);
+  });
+
+  it("DEFECT loop run: reports the run failed, yet still runs its turn again in the closed thread", async () => {
+    const r = await boot(hangsUntilRestart);
+    const { threadId } = await r.api("POST", "/v1/wolves/w1/loops/run", { workId: "work-demo-loop1", runId: "run1", whenBusy: "parallel" });
+    await until("the model call", () => r.calls.length);
+    await restart(r);
+    const result = await until("the run's result", () => r.workPosts[0]);
+    expect(result.path).toBe("/v1/work/work-demo-loop1/loop/runs/run1/result");
+    expect(result.body).toMatchObject({ status: "failed", summary: "wolfd restarted" });
+    expect((await settled(r, threadId)).at(-1)).toBe("DONE");
+    expect(await r.thread(threadId)).toMatchObject({ closed: true, closedReason: "wolfd restarted" });
+  });
+});
+
+describe("the command a killed wolfd left running (real process)", { timeout: 60_000 }, () => {
+  it("is ended by the new wolfd's runaway watchdog when it is not a system binary", async () => {
+    const node = `echo $$ >> pid; echo start >> marker; exec ${JSON.stringify(process.execPath)} -e 'setTimeout(()=>{},50000)'`;
+    const r = await boot(
+      (call) => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command: node } }),
+      "watchdog:\n  intervalS: 1\n  orphanGraceS: 1\n",
+    );
+    await r.submit(await r.home(), "GO");
+    await until("the command to start", () => r.marks().length);
+    expect((await r.restart("kill")).commandLeft).toBe(true);
+    await until("the watchdog to end the command", () => !alive(r.commandPid()), 30_000);
+  });
+});

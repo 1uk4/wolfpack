@@ -1,0 +1,190 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const BIN = fileURLToPath(new URL("../../../dist/bin/wolfd.js", import.meta.url));
+
+export type Reply = { text: string } | { tool: string; input: unknown } | { hang: true };
+
+export interface ModelCall {
+  first: string;
+  all: string;
+  last: string;
+}
+
+function sse(res: http.ServerResponse, reply: Reply, n: number): void {
+  const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  send("message_start", {
+    message: { id: `msg_${n}`, type: "message", role: "assistant", model: "claude-haiku-5-5", content: [], usage: { input_tokens: 1, output_tokens: 1 } },
+  });
+  if ("hang" in reply) {
+    send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: "partial " } });
+    return;
+  }
+  if ("text" in reply) {
+    send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: reply.text } });
+  } else {
+    send("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${n}`, name: reply.tool, input: {} } });
+    send("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(reply.input) } });
+  }
+  send("content_block_stop", { index: 0 });
+  send("message_delta", { delta: { stop_reason: "text" in reply ? "end_turn" : "tool_use" }, usage: { output_tokens: 1 } });
+  send("message_stop", {});
+  res.end();
+}
+
+export async function until<T>(what: string, probe: () => T | Promise<T>, ms = 20_000): Promise<NonNullable<T>> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const found = await probe();
+    if (found) return found as NonNullable<T>;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+export const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "") {
+  const root = mkdtempSync(join(tmpdir(), "wolfd-restart-"));
+  const work = join(root, "work");
+  mkdirSync(work);
+  const calls: (ModelCall & { restarted: boolean })[] = [];
+  const workPosts: { path: string; body: unknown }[] = [];
+  let restarted = false;
+  let n = 0;
+
+  const server = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const path = req.url!.split("?")[0]!;
+    const json = (status: number, value: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    if (path === "/v1/messages") {
+      const body = JSON.parse(raw) as { messages: unknown[]; tools?: unknown[] };
+      if (!JSON.stringify(body.tools ?? []).includes('"bash"')) return sse(res, { text: "ok" }, ++n);
+      const call = { first: JSON.stringify(body.messages[0]), all: JSON.stringify(body.messages), last: JSON.stringify(body.messages.at(-1)) };
+      calls.push({ ...call, restarted });
+      return sse(res, script(call, restarted), ++n);
+    }
+    if (req.method === "POST" && path.startsWith("/v1/work/")) {
+      workPosts.push({ path, body: raw ? JSON.parse(raw) : undefined });
+      return json(200, { ok: true });
+    }
+    const item = /^\/v1\/work\/(work-demo-loop1)$/.exec(path)?.[1];
+    if (item) return json(200, { item: { id: item, title: "Loop", kind: "task", stage: "ready", domain: "demo", durationMinutes: 5 }, body: "## Prompt\n\nLOOPJOB\n" });
+    json(404, { error: { code: "not_found", message: "no" } });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+
+  const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
+  writeFileSync(
+    join(root, "models.json"),
+    JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
+  );
+  writeFileSync(join(root, "wolf.yaml"), `name: w1\ncwd: ${work}\n${yaml}`);
+
+  let child: ChildProcess | undefined;
+  let exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
+  let out = "";
+  let url = "";
+
+  async function start(): Promise<void> {
+    out = "";
+    const proc = spawn(process.execPath, [BIN, "--config", join(root, "wolf.yaml"), "--port", "0"], {
+      env: {
+        HOME: root,
+        PATH: "/usr/bin:/bin",
+        WOLFPACK_MODELS_FILE: join(root, "models.json"),
+        WOLFPACK_ANTHROPIC_BASE_URL: origin,
+        ANTHROPIC_API_KEY: "test-only",
+        WOLFPACK_SUBAGENT_SLOTS: join(root, "slots"),
+        WORK_ENDPOINT: origin,
+        WORK_TOKEN: "t",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child = proc;
+    proc.stdout!.on("data", (d) => (out += d));
+    proc.stderr!.on("data", (d) => (out += d));
+    exited = new Promise((resolve) => proc.once("close", (code, signal) => resolve({ code, signal })));
+    url = await until("wolfd to serve", () => {
+      if (proc.exitCode !== null) throw new Error(`wolfd exited ${proc.exitCode}:\n${out}`);
+      return /serving (http:\S+)/.exec(out)?.[1];
+    });
+  }
+
+  async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await fetch(`${url}${path}`, {
+      method,
+      ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    const value = await res.json();
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(value)}`);
+    return value as T;
+  }
+
+  const marker = join(work, "marker");
+  const pidFile = join(work, "pid");
+  const release = join(work, "release");
+  const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+  await start();
+  return {
+    calls,
+    workPosts,
+    api,
+    cwd: work,
+    command: "echo $$ >> pid; echo start >> marker; i=0; while [ ! -f release ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; echo end >> marker",
+    marks: () => read(marker).split("\n").filter(Boolean),
+    commandPid: () => Number(read(pidFile).split("\n")[0]),
+    finishCommand: () => writeFileSync(release, ""),
+    home: async () => (await api("POST", "/v1/threads", { kind: "home" })).id as string,
+    thread: (id: string) => api("GET", `/v1/threads/${encodeURIComponent(id)}`),
+    submit: (id: string, input: string, whenBusy = "reject") => api("POST", `/v1/threads/${encodeURIComponent(id)}/submit`, { input, whenBusy }),
+    async restart(how: "clean" | "kill") {
+      const began = Date.now();
+      child!.kill(how === "clean" ? "SIGTERM" : "SIGKILL");
+      const end = await exited;
+      const ms = Date.now() - began;
+      const commandLeft = !!read(pidFile) && alive(Number(read(pidFile).split("\n")[0]));
+      restarted = true;
+      await start();
+      return { ...end, ms, commandLeft };
+    },
+    async close() {
+      writeFileSync(release, "");
+      child?.kill("SIGKILL");
+      await exited;
+      for (const pid of read(pidFile).split("\n").filter(Boolean).map(Number)) {
+        for (const target of [-pid, pid]) {
+          try {
+            process.kill(target, "SIGKILL");
+          } catch {
+          }
+        }
+      }
+      server.closeAllConnections();
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+export type RestartRig = Awaited<ReturnType<typeof restartRig>>;

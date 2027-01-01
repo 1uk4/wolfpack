@@ -201,7 +201,7 @@ async function sendOne(
   }
   if (!live && !ctx.held.has(rec.id)) {
     // A finished child needs a slot to run again; with none free the resume queues.
-    const adm = await admit(ctx, rec.id);
+    const adm = await admit(ctx, rec.id, rec.parentThreadId);
     if (!adm.run) {
       rec.queuedSeq = adm.seq;
       setPending(rec, [...pendingOf(rec), waiting]);

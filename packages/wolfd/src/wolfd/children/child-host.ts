@@ -24,6 +24,7 @@ export interface SubagentHostDeps {
   ws: WorkspaceWiring;
   handoff: FeatureHandoff;
   focusStore: FocusStore;
+  holdsStart?(parentThreadId: string): boolean;
 }
 
 /** The sub-agent manager with wolfd's seams: sub-agents are threads in the registry, with their own change sets. Undefined without subagents options and a den. */
@@ -40,6 +41,7 @@ export function wireChildren(deps: SubagentHostDeps): Children | undefined {
         ledger: deps.registry.ledger!,
         focus: deps.focusStore,
         settleMs: deps.settleMs,
+        holdsStart: deps.holdsStart,
         thread: (id) => deps.threads.get(id),
         knownThread: (id) => deps.threads.has(id) || (opts.den ? loadThreads(opts.den).some((t) => t.id === id) : false),
         threadOfConversation: (cid) => [...deps.threads.values()].find((t) => t.conv.id === cid),

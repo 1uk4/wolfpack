@@ -47,6 +47,7 @@ import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
+import { DrainRequestSchema, DrainStatusSchema } from "../schema/work/drain.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -1059,6 +1060,9 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
   ...WOLFD_COMMAND_ROUTES.map((x) => loose("POST", x.path, x)),
+  loose("PUT", "/v1/wolves/:name/drain", { body: DrainRequestSchema, response: DrainStatusSchema }),
+  loose("GET", "/v1/wolves/:name/drain", { response: DrainStatusSchema }),
+  loose("DELETE", "/v1/wolves/:name/drain", { response: DrainStatusSchema }),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
   loose("GET", "/v1/wolves/:name/memory/session-topics", { response: MemoryTopicsSchema }),
@@ -1160,6 +1164,9 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "POST /v1/send",
   "GET /v1/wolves/:name/frame-file",
+  "PUT /v1/wolves/:name/drain",
+  "GET /v1/wolves/:name/drain",
+  "DELETE /v1/wolves/:name/drain",
   "GET /v1/wolves/:name/usage",
   "GET /v1/wolves/:name/limits",
   "GET /v1/wolves/:name/memory/session-topics",

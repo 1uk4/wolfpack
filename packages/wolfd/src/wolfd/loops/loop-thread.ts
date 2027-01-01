@@ -39,6 +39,7 @@ export interface LoopThreadDeps {
   /** Mark a thread closed read-only history (keeps the record). */
   close(t: ThreadRuntime, reason: string): void;
   effectiveModel?: EffectiveModel;
+  draining?: () => boolean;
   /** Closed run threads kept per loop (default 50). */
   keep?: number;
   /** Read the loop item; undefined reason-less = unreadable. Default: the Work API. */
@@ -108,10 +109,24 @@ export class LoopThreads {
   /** Runs in flight, by work item: one run per loop at a time. */
   private readonly active = new Map<string, ActiveRun>();
 
+  private readonly reporting = new Set<string>();
+
   /** Saved run threads being opened again, by thread id: concurrent requests share one load. */
   private readonly restoring = new Map<string, Promise<void>>();
 
   constructor(private readonly d: LoopThreadDeps) {}
+
+  isRunning(threadId: string): boolean {
+    return [...this.active.values()].some((a) => a.threadId === threadId);
+  }
+
+  waiting(): { kind: "loop"; title?: string }[] {
+    const ids = [...[...this.active.values()].map((a) => a.threadId), ...this.reporting];
+    return ids.map((id) => {
+      const title = this.d.threads.get(id)?.summary.title;
+      return { kind: "loop", ...(title ? { title } : {}) };
+    });
+  }
 
   /**
    * A saved run thread is not attached at startup (up to 50 per loop): the first request for it opens it as read-only history.
@@ -192,6 +207,7 @@ export class LoopThreads {
     if (!den || !conversations) return { status: "unavailable", reason: "this wolf cannot host loop threads" };
     if (!memory().isWorkId(workId)) return { status: "unavailable", reason: "malformed work item id" };
     if (this.active.has(workId)) return { status: "already_running" };
+    if (this.d.draining?.()) return { status: "busy" };
     if (a.whenBusy === "wait" && this.d.threads.get(this.d.homeId)?.isRunning) return { status: "busy" };
     const id = loopThreadId(this.d.name, workId, runId);
     if (this.d.threads.has(id)) return { status: "already_running" };
@@ -260,6 +276,7 @@ export class LoopThreads {
         clearTimeout(timer);
         clearTimeout(recheck);
         unobserve();
+        this.reporting.add(id);
         release();
         const { ran } = model; // Read now: a model still being switched to has run nothing, so don't report it.
         void (async () => {
@@ -271,6 +288,7 @@ export class LoopThreads {
           } finally {
             await this.report(workId, runId, { status, summary: clip(text), ...(needsYou ? { needsYou } : {}), ...ran }).catch(onError);
             await this.prune(workId).catch(onError);
+            this.reporting.delete(id);
           }
         })();
       };

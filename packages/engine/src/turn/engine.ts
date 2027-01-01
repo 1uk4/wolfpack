@@ -140,7 +140,6 @@ export interface EngineConversation {
    */
   withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
   /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
-  /** Now while the drain gate holds a call of this conversation, afterwards the time it was released. */
   heldAt?(): number | undefined;
   abort(opts?: { stop?: boolean }): Promise<void>;
   configure(opts: ConfigureOptions): Promise<void>;

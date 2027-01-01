@@ -61,7 +61,7 @@ export const alive = (pid: number): boolean => {
   }
 };
 
-export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", bin = BIN) {
+export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", bin = BIN, extraEnv: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), "wolfd-restart-"));
   const work = join(root, "work");
   mkdirSync(work);
@@ -91,7 +91,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       if (hub.holdsResults) return;
       return json(200, { ok: true });
     }
-    const item = /^\/v1\/work\/(work-demo-loop1)$/.exec(path)?.[1];
+    const item = /^\/v1\/work\/(work-demo-loop[12])$/.exec(path)?.[1];
     if (item)
       return json(200, { item: { id: item, title: "Loop", kind: "task", stage: "ready", domain: "demo", durationMinutes: 5 }, body: "## Prompt\n\nLOOPJOB\n" });
     json(404, { error: { code: "not_found", message: "no" } });
@@ -130,6 +130,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
         WOLFPACK_SUBAGENT_SLOTS: join(root, "slots"),
         WORK_ENDPOINT: origin,
         WORK_TOKEN: "t",
+        ...extraEnv,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

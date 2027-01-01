@@ -641,6 +641,7 @@ async function startConfigured(
     const activityBag = activityOpt(env, config.identity.name, config.file, log);
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
+      drain: engine.drain,
       threadCosts,
       usageLedger: {
         dir: usageLedgerDir,

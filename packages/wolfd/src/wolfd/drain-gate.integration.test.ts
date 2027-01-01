@@ -14,17 +14,16 @@ afterEach(async () => {
   rig = undefined;
 });
 
-async function boot(script: (call: ModelCall, restarted: boolean) => Reply): Promise<RestartRig> {
-  rig = await restartRig(script, "", ENTRY);
+async function boot(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", env: Record<string, string> = {}): Promise<RestartRig> {
+  rig = await restartRig(script, yaml, ENTRY, env);
   return rig;
 }
 
 const file = (r: RestartRig, name: string) => join(r.cwd, name);
 const lines = (r: RestartRig, name: string) => (existsSync(file(r, name)) ? readFileSync(file(r, name), "utf8").split("\n").filter(Boolean) : []);
-const drain = async (r: RestartRig, method = "GET", body?: unknown) => {
-  const url = readFileSync(join(r.root, "drain-url"), "utf8");
-  return (await fetch(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) })).json() as Promise<any>;
-};
+const DRAIN = "/v1/wolves/w1/drain";
+const drain = (r: RestartRig, method = "GET", body?: unknown) => r.api(method, DRAIN, body);
+const drained = (r: RestartRig) => until("the drain to finish", async () => (await drain(r)).state === "drained");
 const holdAll = (r: RestartRig) => drain(r, "PUT", { id: "d1", hold: "all", leaseSeconds: 60 });
 const heldCalls = (r: RestartRig, count: number) => until(`${count} held`, async () => (await drain(r)).held === count);
 const parked = (r: RestartRig, name: string) => until("the call to park", () => existsSync(file(r, `${name}.parked`)));
@@ -77,7 +76,7 @@ describe.each(["clean", "kill"] as const)("calls held by a drain across a %s sto
     await heldCalls(r, 1);
     expect(await drain(r)).toMatchObject({ state: "waiting", waiting: [{ kind: "command", what: "bash" }] });
     r.finishCommand();
-    await until("the drain to finish", async () => (await drain(r)).state === "drained");
+    await drained(r);
     await restart(r);
     expect((await finished(r, home)).at(-1)).toBe("DONE");
     expect(r.marks()).toEqual(["start", "end"]);
@@ -121,15 +120,133 @@ describe.each(["clean", "kill"] as const)("calls held by a drain across a %s sto
   });
 });
 
-describe("a loop run under a drain (real process)", { timeout: 60_000 }, () => {
-  it("has its model call held", async () => {
+const post = (r: RestartRig, id: string, what: string, body: unknown = {}) => r.api("POST", `/v1/threads/${encodeURIComponent(id)}/${what}`, body);
+const runLoop = (r: RestartRig, n = 1) =>
+  r.api("POST", "/v1/wolves/w1/loops/run", { workId: `work-demo-loop${n}`, runId: `run${n}`, whenBusy: "parallel" });
+const childrenOf = async (r: RestartRig, id: string) => (await r.api("GET", `/v1/threads/${encodeURIComponent(id)}/children`)).items as any[];
+const spawn = (name: string, task: string) => ({ tool: "subagent", input: { agent: "worker", name, task, cwd: rig!.cwd } });
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+describe("the drain route (real process)", { timeout: 60_000 }, () => {
+  it("under `loops` refuses a new loop run while the running one and chats go on, and under `all` waits for the run to finish", async () => {
+    const r = await boot((call) => {
+      if (!call.all.includes("LOOPJOB")) return { text: "CHAT" };
+      return call.all.includes("tool_result") ? { text: "SUMMARY: done" } : bash(rig!.command);
+    });
+    const home = await r.home();
+    const { threadId } = await runLoop(r);
+    await until("the loop's command", () => r.marks().length);
+    await drain(r, "PUT", { id: "d1", hold: "loops", leaseSeconds: 60 });
+    expect(await runLoop(r, 2)).toEqual({ status: "busy" });
+    await r.submit(home, "HELLO");
+    expect(await finished(r, home)).toEqual(["HELLO", "CHAT"]);
+    const title = (await r.thread(threadId)).title;
+    const status = await holdAll(r);
+    expect(status.state).toBe("waiting");
+    expect(status.waiting).toEqual(
+      expect.arrayContaining([
+        { kind: "command", what: "bash", title },
+        { kind: "loop", title },
+      ]),
+    );
+    expect(JSON.stringify(status)).not.toContain("release");
+    r.finishCommand();
+    await drained(r);
+    expect(r.workPosts[0]!.body).toMatchObject({ status: "ok", summary: "done" });
+  });
+
+  it("keeps a queued and a steered message sent during the drain and runs both after the restart", async () => {
     const r = await boot(() => ({ text: "DONE" }));
+    const home = await r.home();
     await holdAll(r);
-    await r.api("POST", "/v1/wolves/w1/loops/run", { workId: "work-demo-loop1", runId: "run1", whenBusy: "parallel" });
+    await r.submit(home, "GO");
     await heldCalls(r, 1);
-    expect(r.calls).toHaveLength(0);
+    await r.submit(home, "LATER", "followUp");
+    await r.submit(home, "NOW", "steer");
+    await r.restart("clean");
+    await until("both messages to reach the model", () => r.calls.some((c) => c.all.includes("LATER") && c.all.includes("NOW")));
+    await finished(r, home);
+    expect(await drain(r)).toEqual({ draining: false });
+  });
+
+  it("lets the turn go on with no restart when the drain is cancelled by its own id", async () => {
+    const r = await boot(() => ({ text: "DONE" }));
+    const home = await r.home();
+    await holdAll(r);
+    await r.submit(home, "GO");
+    await heldCalls(r, 1);
+    expect(await drain(r, "DELETE", undefined)).toEqual({ draining: false });
+    expect(await finished(r, home)).toEqual(["GO", "DONE"]);
+    await holdAll(r);
+    expect(await r.api("DELETE", `${DRAIN}?id=other`)).toMatchObject({ draining: true, id: "d1" });
+  });
+
+  it("lets the turn go on with no restart when the lease runs out", async () => {
+    const r = await boot(() => ({ text: "DONE" }));
+    const home = await r.home();
+    await drain(r, "PUT", { id: "d1", hold: "all", leaseSeconds: 10 });
+    await r.submit(home, "GO");
+    await heldCalls(r, 1);
+    expect(await finished(r, home)).toEqual(["GO", "DONE"]);
+    expect(await drain(r)).toEqual({ draining: false });
+  });
+
+  it("does not abort a turn held longer than the stall timeout", async () => {
+    const r = await boot(() => ({ text: "DONE" }), "", { WOLFPACK_STALL_TIMEOUT_MS: "1500" });
+    const home = await r.home();
+    await holdAll(r);
+    await r.submit(home, "GO");
+    await heldCalls(r, 1);
+    await pause(3_500);
+    expect((await drain(r)).held).toBe(1);
     await drain(r, "DELETE");
-    await until("the run's result", () => r.workPosts[0]);
+    expect(await finished(r, home)).toEqual(["GO", "DONE"]);
     expect(r.calls).toHaveLength(1);
+  });
+
+  it("stops a held turn when the owner presses Stop", async () => {
+    const r = await boot(() => ({ text: "DONE" }));
+    const home = await r.home();
+    await holdAll(r);
+    await r.submit(home, "GO");
+    await heldCalls(r, 1);
+    await post(r, home, "abort");
+    await until("the turn to stop", async () => !(await r.thread(home)).busy);
+    await drain(r, "DELETE");
+    expect(r.calls).toHaveLength(0);
+    expect((await drain(r, "PUT", { id: "d2", hold: "all", leaseSeconds: 60 })).held).toBe(0);
+  });
+
+  it("starts no queued sub-agent under `all`, and starts it once the drain is cancelled", async () => {
+    const r = await boot(
+      (call) => {
+        if (call.first.includes("FIRSTJOB") || call.first.includes("SECONDJOB")) return { hang: true };
+        return call.all.includes("tool_result") ? { text: "WAITING" } : { tools: [spawn("one", "FIRSTJOB"), spawn("two", "SECONDJOB")] };
+      },
+      "subagents:\n  maxRunning: 1\n",
+    );
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await finished(r, home);
+    const all = await until("both sub-agents", async () => {
+      const found = await childrenOf(r, home);
+      return found.length === 2 ? found : undefined;
+    });
+    const running = all.find((c) => c.state === "running");
+    const queued = all.find((c) => c.state === "queued");
+    const states = async () => Object.fromEntries((await childrenOf(r, home)).map((c) => [c.title, c.state]));
+    await holdAll(r);
+    await post(r, running.id, "abort");
+    await pause(3_000);
+    expect(await states()).toMatchObject({ [queued.title]: "queued" });
+    await drain(r, "DELETE");
+    const job = queued.title === "one" ? "FIRSTJOB" : "SECONDJOB";
+    await until("the queued sub-agent to start", () => r.calls.some((c) => c.first.includes(job)));
+  });
+
+  it("rejects a drain request it does not understand", async () => {
+    const r = await boot(() => ({ text: "DONE" }));
+    await expect(drain(r, "PUT", { id: "d1", hold: "some", leaseSeconds: 60 })).rejects.toThrow("400");
+    expect(await drain(r)).toEqual({ draining: false });
   });
 });

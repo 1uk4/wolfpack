@@ -34,6 +34,7 @@ export interface WolfServerOptions {
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
+  drain?: import("@wolfpack/engine/turn").DrainGate;
   /** The home conversation. */
   conversation: EngineConversation;
   /** Creates and reopens the conversations behind feature threads. Unset: this wolf refuses to host feature threads. */

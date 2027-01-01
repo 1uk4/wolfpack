@@ -103,11 +103,13 @@ function consumedBy(echo: { submissionId?: string }, turnId: string): boolean {
 const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
 
 interface Echo {
-  id: string;
+  readonly id: string;
   /** Submit order: a restored row goes back by this. */
   seq: number;
-  text: string;
-  attachments?: Attachment[];
+  readonly text: string;
+  readonly attachments?: Attachment[];
+  /** Its transcript row, built once so the row skips rendering; everything it draws is readonly above. */
+  message?: ThreadMessage;
   /** Set when the ack names the server's message. */
   messageId?: string;
   /** The submit was acked (so it is no longer pending). */
@@ -215,6 +217,7 @@ export class ThreadSession {
   private refusals = new Map<object, (text: string, attachments?: Attachment[]) => void>();
   private listeners = new Set<() => void>();
   private cache: SessionSnapshot | null = null;
+  private settledCache: { messages: ThreadMessage[]; cards: ThreadView["cards"]; settled: Record<string, CardCall> } | null = null;
 
   constructor(opts: SessionOptions) {
     this.opts = opts;
@@ -255,7 +258,7 @@ export class ThreadSession {
     const gone = this.absorbedEchoes(real);
     const echoMessages: ThreadMessage[] = this.echoes
       .filter((e) => !gone.has(e.id) && e.acked)
-      .map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
+      .map((e) => (e.message ??= { id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
     const serverError = this.view.error === this.dismissedServer ? null : readableError(this.view.error);
     const queuedRows: QueuedRow[] = [
       ...this.echoes
@@ -281,7 +284,7 @@ export class ThreadSession {
       loadingEarlier: this.loadingEarlierValue,
       earlierCount: this.older.length,
       cards: this.view.cards,
-      settled: settledOf(real, this.view.cards),
+      settled: this.settledFor(real),
       sendPending: this.sendPending,
       connection: this.connection,
       contextRev: this.contextRev,
@@ -289,6 +292,15 @@ export class ThreadSession {
     };
     return this.cache;
   };
+
+  /** The same object while the messages and pending cards are the same, so the rows that read it do not render again. */
+  private settledFor(messages: ThreadMessage[]): Record<string, CardCall> {
+    const c = this.settledCache;
+    if (c && c.cards === this.view.cards && c.messages.length === messages.length && c.messages.every((m, i) => m === messages[i])) return c.settled;
+    const settled = settledOf(messages, this.view.cards);
+    this.settledCache = { messages, cards: this.view.cards, settled };
+    return settled;
+  }
 
   /** The echoes the record now holds: the acked id wins; otherwise the oldest unabsorbed echo with identical text takes a newer user message. */
   private absorbedEchoes(real: ThreadMessage[]): Set<string> {

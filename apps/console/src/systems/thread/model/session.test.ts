@@ -158,6 +158,25 @@ describe("ThreadSession echoes", () => {
   });
 });
 
+describe("ThreadSession sent message identity", () => {
+  it("keeps a sent message the same object while the reply streams, and replaces it with the server's copy", async () => {
+    const f = fake();
+    const s = session(f);
+    s.applyDetail(detail([]));
+    f.submit = async () => ({ messageId: "entry-7", disposition: "started" });
+    await s.send({ text: "look", attachments: [{ id: "att1", name: "a.png", mime: "image/png", size: 1 } as never] });
+    const sent = s.getSnapshot().messages[0];
+    s.applyEvent(ev(1000, { type: "turn-start", turnId: "t" }));
+    s.applyEvent(ev(1001, { type: "text-delta", turnId: "t", text: "a" }));
+    s.applyEvent(ev(1002, { type: "text-delta", turnId: "t", text: "b" }));
+    assert.equal(s.getSnapshot().messages.length, 2);
+    assert.equal(s.getSnapshot().messages[0], sent);
+    s.applyDetail(detail([msg("entry-7", "user", "look at this")]));
+    assert.equal(s.getSnapshot().messages[0]!.id, "entry-7");
+    assert.notEqual(s.getSnapshot().messages[0], sent);
+  });
+});
+
 describe("ThreadSession mid-turn echoes (production ack shape)", () => {
   const busyThread = (s: ThreadSession) => s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
   const snap = (s: ThreadSession, rows: ReturnType<typeof msg>[]) => s.applyEvent(ev(6, { type: "snapshot", upToId: 6, thread: detail(rows, { busy: true }) }));
@@ -1242,5 +1261,24 @@ describe("ThreadSession hand-off answers", () => {
     fail();
     await Promise.all([first, second]);
     assert.equal(f.answers.length, 1);
+  });
+});
+
+describe("ThreadSession settled asks", () => {
+  it("keeps the same settled asks while a reply streams, and reads them again when the record changes", () => {
+    const s = session(fake());
+    const asked = (closed?: string) => ({
+      ...msg("a1", "assistant", "asked"),
+      tools: [{ callId: "q1", name: "ask_user", args: {}, card: { tool: "ask_user", title: "Q", fields: [] }, ...(closed ? { closed } : {}) }],
+    });
+    s.applyDetail(detail([asked("skipped")]));
+    const before = s.getSnapshot().settled;
+    assert.deepEqual(Object.keys(before), ["q1"]);
+    s.applyEvent(ev(1000, { type: "turn-start", turnId: "t" }));
+    s.applyEvent(ev(1001, { type: "text-delta", turnId: "t", text: "hi" }));
+    assert.equal(s.getSnapshot().messages.length, 2);
+    assert.equal(s.getSnapshot().settled, before);
+    s.applyDetail(detail([asked()]));
+    assert.deepEqual(Object.keys(s.getSnapshot().settled), []);
   });
 });

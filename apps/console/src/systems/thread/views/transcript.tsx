@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -38,6 +38,7 @@ export interface TranscriptProps {
   loadingEarlier: boolean;
   earlierCount: number;
   loadEarlier(): Promise<number>;
+  /** Keep its identity until what it draws changes: a row renders again only when its props do. */
   renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
   /** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
   readAttachment?: ((id: string) => Promise<Blob>) | undefined;
@@ -211,7 +212,7 @@ function MessageBody({
       // Keyed by `found` too: find reopens a closed notice the first time only (a revealed key stays revealed).
       if (declined) return <WolfDeclined key={key} origin={declined} />;
       const handoff = parseHandoffNotice(text);
-      if (handoff) return <HandoffNotice key={key} origin={handoff} />;
+      if (handoff) return <HandoffNotice key={key} origin={handoff} threadId={threadId} />;
       const sub = parseSubagentMessage(text);
       if (sub)
         return (
@@ -260,6 +261,73 @@ function MessageBody({
   });
 }
 
+type RowProps = Pick<TranscriptProps, "renderTool" | "readAttachment" | "revealed" | "subagents" | "onOpenChild" | "standalone" | "threadId"> & {
+  message: ViewMessage;
+  flash: boolean;
+  extraClass: string;
+  whoLabel: string | undefined;
+  whoClass: string | undefined;
+};
+
+/** One message, memoised so a streaming reply renders only what changed. Context, query, store and blob reads render it on their own. */
+const TranscriptRow = memo(function TranscriptRow({
+  message: m,
+  flash,
+  extraClass,
+  whoLabel,
+  whoClass,
+  renderTool,
+  readAttachment,
+  revealed,
+  subagents,
+  onOpenChild,
+  standalone,
+  threadId,
+}: RowProps): ReactNode {
+  const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
+  if (compaction) {
+    const data = compaction.data as { summary?: string; reason?: string } | undefined;
+    return <CompactionDivider summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
+  }
+  const own = ownerText(m);
+  const sent = sentAttachments(m);
+  const frame = {
+    id: messageAnchorId(m.id),
+    [FIND_ROOT_ATTR]: "",
+    "data-flash": flash || undefined,
+    className: `scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${extraClass}`,
+  };
+  if (own !== null)
+    return (
+      <Message from={m.role} {...frame}>
+        <div data-testid="user-message" className={cn(USER_BLOCK, whoClass)}>
+          <div className="font-medium uppercase tracking-wide text-muted-foreground">{whoLabel ?? "You"}</div>
+          <div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">
+            {own}
+          </div>
+          {sent && <SentAttachments items={sent} read={readAttachment} />}
+        </div>
+      </Message>
+    );
+  // Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
+  return (
+    <Message from={m.role === "user" ? "assistant" : m.role} {...frame}>
+      <MessageContent>
+        <MessageBody
+          message={m}
+          renderTool={renderTool}
+          revealed={revealed}
+          subagents={subagents}
+          onOpenChild={onOpenChild}
+          standalone={standalone}
+          threadId={threadId}
+        />
+        {sent && <SentAttachments items={sent} read={readAttachment} />}
+      </MessageContent>
+    </Message>
+  );
+});
+
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
 export function Transcript({
   messages,
@@ -280,6 +348,10 @@ export function Transcript({
   active = true,
   children,
 }: TranscriptProps): ReactNode {
+  // Read at click time, so a new callback from the page does not render every row again.
+  const openRef = useRef(onOpenChild);
+  openRef.current = onOpenChild;
+  const openChild = useCallback((id: string) => openRef.current?.(id), []);
   return (
     <Conversation className="min-h-0 flex-1">
       <ScrollKeeper active={active} />
@@ -300,57 +372,23 @@ export function Transcript({
         )}
         {messages.length === 0 && <ConversationEmptyState />}
         {messages.map((m) => {
-          const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
-          if (compaction) {
-            const data = compaction.data as { summary?: string; reason?: string } | undefined;
-            return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
-          }
-          const own = ownerText(m);
-          if (own !== null) {
-            const who = userBlock?.(m);
-            const sent = sentAttachments(m);
-            return (
-              <Message
-                key={m.id}
-                from={m.role}
-                id={messageAnchorId(m.id)}
-                {...{ [FIND_ROOT_ATTR]: "" }}
-                data-flash={flashId === m.id || undefined}
-                className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
-              >
-                <div data-testid="user-message" className={cn(USER_BLOCK, who?.className)}>
-                  <div className="font-medium uppercase tracking-wide text-muted-foreground">{who?.label ?? "You"}</div>
-                  <div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">
-                    {own}
-                  </div>
-                  {sent && <SentAttachments items={sent} read={readAttachment} />}
-                </div>
-              </Message>
-            );
-          }
-          // Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
+          const who = userBlock?.(m);
           return (
-            <Message
+            <TranscriptRow
               key={m.id}
-              from={m.role === "user" ? "assistant" : m.role}
-              id={messageAnchorId(m.id)}
-              {...{ [FIND_ROOT_ATTR]: "" }}
-              data-flash={flashId === m.id || undefined}
-              className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
-            >
-              <MessageContent>
-                <MessageBody
-                  message={m}
-                  renderTool={renderTool}
-                  revealed={revealed}
-                  subagents={subagents}
-                  onOpenChild={onOpenChild}
-                  standalone={standalone}
-                  threadId={threadId}
-                />
-                {sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
-              </MessageContent>
-            </Message>
+              message={m}
+              flash={flashId === m.id}
+              extraClass={messageClass?.(m) ?? ""}
+              whoLabel={who?.label}
+              whoClass={who?.className}
+              renderTool={renderTool}
+              readAttachment={readAttachment}
+              revealed={revealed}
+              subagents={subagents}
+              onOpenChild={onOpenChild && openChild}
+              standalone={standalone}
+              threadId={threadId}
+            />
           );
         })}
         {children}

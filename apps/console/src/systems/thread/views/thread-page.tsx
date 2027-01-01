@@ -174,7 +174,7 @@ function ThreadPageBody({
   const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
   // One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
-  const setRowOpen = (key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open }));
+  const setRowOpen = useCallback((key: string, open: boolean) => setOpenRows((o) => (o[key] === open ? o : { ...o, [key]: open })), []);
 
   // A settled ask is its own transcript item, never folded into a tool group.
   const standalone = useMemo(() => new Set(Object.keys(snapshot.settled)), [snapshot.settled]);
@@ -411,24 +411,34 @@ function ThreadPageBody({
   );
 
   // The page draws the tool rows: it owns their expand state (R3).
-  const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
-    const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
-      const key = `${m.id}:${t.key}`;
-      // A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
-      const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
-      if (settled) return <SettledAsk key={key} call={settled} {...(api.diagramUrl ? { diagramUrl: (d: string) => api.diagramUrl!(id, d) } : {})} />;
+  const renderTool = useCallback(
+    (m: { id: string }, item: ToolRenderItem): ReactNode => {
+      const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
+        const key = `${m.id}:${t.key}`;
+        // A closed ask is a record of what was said, not a tool row (TH-01.25, TH-12.8).
+        const settled = t.part.toolCallId ? snapshot.settled[t.part.toolCallId] : undefined;
+        if (settled) return <SettledAsk key={key} call={settled} {...(api.diagramUrl ? { diagramUrl: (d: string) => api.diagramUrl!(id, d) } : {})} />;
+        return (
+          <ToolRow
+            key={key}
+            threadId={id}
+            entry={toolEntryOf(t.part)}
+            open={runOpen(openRows, key)}
+            onOpenChange={(o) => setRowOpen(key, o)}
+            artifact={richArtifact(t.part)}
+          />
+        );
+      };
+      if (item.kind === "tool") return tool(item);
+      const key = `${m.id}:${item.key}`;
       return (
-        <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(openRows, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />
+        <ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
+          {item.items.map(tool)}
+        </ToolGroup>
       );
-    };
-    if (item.kind === "tool") return tool(item);
-    const key = `${m.id}:${item.key}`;
-    return (
-      <ToolGroup key={key} entries={item.entries} open={runOpen(openRows, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
-        {item.items.map(tool)}
-      </ToolGroup>
-    );
-  };
+    },
+    [openRows, snapshot.settled, api, id, setRowOpen],
+  );
 
   let body: ReactNode;
   if (!loaded && loadError) {

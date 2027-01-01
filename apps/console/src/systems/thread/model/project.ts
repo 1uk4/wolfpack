@@ -104,9 +104,18 @@ function projectLive(l: LiveTurn): ViewMessage {
   return { id, role: "assistant", parts };
 }
 
+/** Record messages never change in place (a revision is a new object): one projection per object, so its row can skip rendering. */
+const projected = new WeakMap<ThreadMessage, ViewMessage>();
+
+function projectCached(m: ThreadMessage): ViewMessage {
+  let out = projected.get(m);
+  if (!out) projected.set(m, (out = projectOne(m)));
+  return out;
+}
+
 /** The transcript of a thread: history in order, then the live turn. A message with no parts is left out (the live turn never is). */
 export function projectMessages(view: Pick<ThreadView, "messages" | "live">): ViewMessage[] {
-  const out = view.messages.map(projectOne).filter((m) => m.parts.length > 0);
+  const out = view.messages.map(projectCached).filter((m) => m.parts.length > 0);
   if (view.live) out.push(projectLive(view.live));
   return out;
 }

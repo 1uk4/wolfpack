@@ -1,7 +1,7 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7840,
+    "apps/console": 7847,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
@@ -33,6 +33,11 @@
       "package": "packages/workerd",
       "lines": 3,
       "reason": "work-wolfpack-ojSjYN3: send keys: no error or log may carry the message text, and only the router's 404 means an old wolfd"
+    },
+    {
+      "package": "apps/console",
+      "lines": 7,
+      "reason": "work-wolfpack-9uVsZRm: why object identity must hold (projections, settled asks, the panel context, transcript rows) so a streaming reply renders only the live row; the types cannot show it"
     },
     {
       "package": "packages/wolfd",

@@ -485,7 +485,7 @@ describe("Pack machine cards", () => {
       await openAcme(m.host);
       const status = m.host.querySelector("[data-testid='machine-update-acme'] [role='status']")!;
       assert.deepEqual(
-        [...status.querySelectorAll("p")].map((p) => p.textContent),
+        [...status.querySelectorAll("p, li")].map((p) => p.textContent),
         [...lines],
       );
     });

@@ -6,7 +6,7 @@ import { useNoticed } from "../../../shared/query/hooks";
 import { Button, Chip, ConfirmButton } from "../../../shared/ui/page";
 import { Loader2 } from "lucide-react";
 import { useRollbackMachine, useRunMachineUpdate, useUpdatesView } from "../hooks";
-import { rollbackLabel, updateArea, type MachineUpdateInput } from "../model/machine-update";
+import { rollbackLabel, updateArea, type MachineUpdateInput, type WaitText } from "../model/machine-update";
 import { useUpdateWaitDemo } from "../update-wait-demo";
 import { answered, claimMachine, useSentLocks } from "../update-sent";
 import { Notice } from "./notice";
@@ -14,6 +14,20 @@ import { Notice } from "./notice";
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
 
 const paragraphs = (text: readonly string[]): ReactNode => text.map((item, i) => <p key={i}>{item}</p>);
+
+const waitBody = ({ head, wolves, notes }: WaitText): ReactNode => (
+  <div className="flex min-w-0 flex-col gap-1.5">
+    <div>{paragraphs(head)}</div>
+    {wolves.length ? (
+      <ul className="flex list-disc flex-col gap-0.5 pl-4">
+        {wolves.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
+    ) : null}
+    <div className="text-xs text-muted-foreground">{paragraphs(notes)}</div>
+  </div>
+);
 
 const RESTART_SENT = "Restart now sent to";
 const waitText = "min-w-0 flex-1 basis-64 break-words";
@@ -90,13 +104,13 @@ export function MachineUpdateArea({
         <div role="status" className={line}>
           <div className={`${waitText} flex items-start gap-2`}>
             <Loader2 data-spinner className="mt-1 size-3 shrink-0 animate-spin" aria-hidden="true" />
-            <div className="min-w-0">{paragraphs(area.text)}</div>
+            {waitBody(area)}
           </div>
           {restartNow}
         </div>
       ) : area.kind === "blocked" ? (
         <div role="status" className={line}>
-          <div className={waitText}>{paragraphs(area.text)}</div>
+          <div className={waitText}>{waitBody(area)}</div>
           {area.retries ? null : locked ? (
             updating
           ) : (

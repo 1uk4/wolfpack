@@ -21,13 +21,19 @@ export interface MachineUpdateInput {
   now?: number;
 }
 
+export interface WaitText {
+  head: string[];
+  wolves: string[];
+  notes: string[];
+}
+
 export type UpdateArea =
   | { kind: "none" }
   | { kind: "unsupported"; why: string }
   | { kind: "available"; from: string | null; to: string | null; legacy: boolean }
   | { kind: "progress"; label: string; phase: "downloading" | "switching" | "restarting" | "checking" | "healthy" }
-  | { kind: "waiting"; text: string[] }
-  | { kind: "blocked"; text: string[]; retries: boolean }
+  | ({ kind: "waiting" } & WaitText)
+  | ({ kind: "blocked"; retries: boolean } & WaitText)
   | { kind: "failed"; code: string; message: string; rolledBack: boolean; retryable: boolean };
 
 const SOURCE_WHY = "No bundle updater here (a source install or an older worker). Update it from that machine.";
@@ -71,27 +77,28 @@ function clock(iso: string, now: number): string {
   return `${time}${days === 1 ? " tomorrow" : ""}`;
 }
 
-function waitingText(s: UpdateState, busyWolves: number, now: number): string[] {
-  const lines = wolfLines(s);
-  const head = lines.length
-    ? [lines.length === 1 ? "A wolf is finishing what it is doing:" : "The wolves are finishing what they are doing:", ...lines]
+function waitingText(s: UpdateState, busyWolves: number, now: number): WaitText {
+  const wolves = wolfLines(s);
+  const head = wolves.length
+    ? [wolves.length === 1 ? "A wolf is finishing what it is doing:" : "The wolves are finishing what they are doing:"]
     : [busyWolves > 0 ? `Waiting for ${busyWolves} ${busyWolves === 1 ? "wolf" : "wolves"} to go idle.` : "Waiting for wolves to go idle."];
   const limit = s.waitingUntil ? ` Anything still running at ${clock(s.waitingUntil, now)} is interrupted.` : "";
-  return [...head, `The update then starts by itself.${limit}`, FORCE];
+  return { head, wolves, notes: [`The update then starts by itself.${limit}`, FORCE] };
 }
 
-function blockedText(s: UpdateState): string[] {
+function blockedText(s: UpdateState): WaitText {
   const on = s.waitingOn ?? [];
   const why = !on.length ? "" : on.some((w) => !w.kind) ? " because a busy wolf could not be paused" : " because the wolves stayed busy";
-  const lines = wolfLines(s);
-  return [
-    `The update is still available. It was not installed${why}.`,
-    ...(lines.length ? ["Still busy:", ...lines] : []),
+  const wolves = wolfLines(s);
+  const next =
     s.blocked === "retries"
       ? "It retries by itself within 30 minutes."
-      : `Press Update when ${on.length === 1 && !s.waitingMore ? "it finishes" : "they finish"}.`,
-    FORCE,
-  ];
+      : `Press Update when ${on.length === 1 && !s.waitingMore ? "it finishes" : "they finish"}.`;
+  return {
+    head: [`The update is still available. It was not installed${why}.`, ...(wolves.length ? ["Still busy:"] : [])],
+    wolves,
+    notes: [next, FORCE],
+  };
 }
 
 export function updateArea(i: MachineUpdateInput): UpdateArea {
@@ -106,9 +113,9 @@ export function updateArea(i: MachineUpdateInput): UpdateArea {
     // "unhealthy" is the watchdog's went-back-to-the-previous-version code; "rollback-unhealthy" means the previous one failed too.
     return { kind: "failed", code, message: s.error?.message ?? "The update failed.", rolledBack: code === "unhealthy", retryable: s.error?.retryable ?? true };
   }
-  if (s?.blocked) return { kind: "blocked", retries: s.blocked === "retries", text: blockedText(s) };
+  if (s?.blocked) return { kind: "blocked", retries: s.blocked === "retries", ...blockedText(s) };
   if (s?.state === "installing" && (s.pendingIdle || s.phase === "waiting-idle"))
-    return { kind: "waiting", text: waitingText(s, i.busyWolves, i.now ?? Date.now()) };
+    return { kind: "waiting", ...waitingText(s, i.busyWolves, i.now ?? Date.now()) };
   if (s?.state === "downloading") return { kind: "progress", label: "Downloading and verifying", phase: "downloading" };
   if (s?.state === "installing")
     return s.phase === "restarting"

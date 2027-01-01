@@ -89,7 +89,7 @@ describe("rollbackLabel", () => {
   it("names the previous version and hides when there is none or an update is running", () => {
     assert.equal(rollbackLabel({ commands: cmds, previous: "0.2.9" }, { kind: "none" }), "Roll back to v0.2.9");
     assert.equal(rollbackLabel({ commands: cmds, previous: null }, { kind: "none" }), null);
-    assert.equal(rollbackLabel({ commands: cmds, previous: "0.2.9" }, { kind: "waiting", text: [] }), null);
+    assert.equal(rollbackLabel({ commands: cmds, previous: "0.2.9" }, { kind: "waiting", head: [], wolves: [], notes: [] }), null);
   });
 });
 
@@ -142,7 +142,7 @@ describe("updateArea waiting for busy wolves", () => {
   const waiting = st({ state: "installing", phase: "waiting-idle", pendingIdle: true });
   const lines = (over: Partial<UpdateState>, busyWolves = 0) => {
     const a = updateArea({ ...base, busyWolves, now, state: { ...waiting, ...over } });
-    return a.kind === "waiting" ? a.text : a.kind;
+    return a.kind === "waiting" ? [...a.head, ...a.wolves, ...a.notes] : a.kind;
   };
   const start = "The update then starts by itself.";
   const force = "Restart now interrupts whatever is still running.";
@@ -202,13 +202,9 @@ describe("updateArea waiting for busy wolves", () => {
     assert.deepEqual(blocked(state), {
       kind: "blocked",
       retries: false,
-      text: [
-        "The update is still available. It was not installed because a busy wolf could not be paused.",
-        "Still busy:",
-        "wolfa: build-check",
-        "Press Update when it finishes.",
-        force,
-      ],
+      head: ["The update is still available. It was not installed because a busy wolf could not be paused.", "Still busy:"],
+      wolves: ["wolfa: build-check"],
+      notes: ["Press Update when it finishes.", force],
     });
     assert.equal(updateArea({ ...base, pending: true, state: st({ state: "available", blocked: "stays", ...state }) }).kind, "progress");
   });
@@ -216,9 +212,11 @@ describe("updateArea waiting for busy wolves", () => {
     assert.deepEqual(blocked({ blocked: "retries" }), {
       kind: "blocked",
       retries: true,
-      text: ["The update is still available. It was not installed.", "It retries by itself within 30 minutes.", force],
+      head: ["The update is still available. It was not installed."],
+      wolves: [],
+      notes: ["It retries by itself within 30 minutes.", force],
     });
     const drains = blocked({ waitingOn: [{ wolf: "wolfa", kind: "command" }] });
-    assert.equal(drains.kind === "blocked" && drains.text[0], "The update is still available. It was not installed because the wolves stayed busy.");
+    assert.equal(drains.kind === "blocked" && drains.head[0], "The update is still available. It was not installed because the wolves stayed busy.");
   });
 });

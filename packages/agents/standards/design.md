@@ -26,6 +26,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 16. **Message blocks are tinted.** The owner's YOU block and thread/subagent message blocks use `MESSAGE_BLOCK` (message-block.ts): a 10% `--primary` mix over `--card` (`color-mix`) plus a `border-primary/40` left bar. `--card` alone equals the page in dark, so never use it bare for a block that must stand out. No shadow, border box or rounded card.
 17. **A confirm label never reads like the button it replaces** (owner, 25 Dec). It says "Confirm:" and what will happen ("Confirm: update 3 machines"); names go in the title.
 18. **A button that sends something cannot send it twice** (owner, 25 Dec). A double click neither confirms nor sends again, and while the work runs the button shows a spinning loader, reads "Updating…" (or its own verb) and is disabled, in every place that offers the same action.
+25. **Sidebar rows are plain and quiet** (owner, 1 Jan). A helper is one unboxed line with a bot icon; a thread has a second line only when there is something to say. An empty drop target (the Den) shows only while something is dragged to it.
 
 ## Build a screen
 
@@ -80,7 +81,6 @@ New console UI is written fresh; do not copy files from the old console.
 Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
 
 UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).
-25. **Sidebar rows are plain and quiet** (owner, 1 Jan). A helper is one unboxed line with a bot icon; a thread has a second line only when there is something to say. An empty drop target (the Den) shows only while something is dragged to it.
 
 ## Safe areas (phone)
 - Every modal, sheet, drawer and full-screen surface respects the device safe areas. Use the shared utilities `pt-safe`, `pb-safe`, `px-safe` (or `max(<gap>, var(--safe-left))` for side gaps), never raw `env(safe-area-inset-*)`.

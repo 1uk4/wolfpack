@@ -22,7 +22,7 @@ import { COLLAPSED_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, re
 import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
 import { Den, dragsWolf } from "./sidebar/den";
 import { SubagentRow } from "./sidebar/helper-row";
-import { Row, threadRoute } from "./sidebar/thread-row";
+import { Row, THREADS_PATH, threadRoute } from "./sidebar/thread-row";
 import { groupThreads, type Entry, type Group } from "./sidebar/groups";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
@@ -72,7 +72,6 @@ function storage(): Pick<Storage, "getItem" | "setItem"> {
   }
 }
 
-const THREADS_PATH = "/threads";
 /** Safety net for the wolves' online dots: presence.changed (and thread.changed) refresh them at once, so this only catches a missed event. Paused while the tab is hidden. */
 const ROSTER_POLL_MS = 60_000;
 
@@ -257,16 +256,30 @@ export function Sidebar({
     const under = g.rows.some((r) => r.t.kind !== "home" || r.kids.length > 0);
     const fold: WolfFold | undefined =
       isFiltering || onlyWolf || !under ? undefined : { expanded: !wolfFolded(g.wolf), onToggle: () => flip(COLLAPSED_KEY, collapsed, setCollapsed, g.wolf) };
+    const active = (x: AnyThreadSummary) => focusedPath === THREADS_PATH && focusedThread === x.id;
+    const shownRows = onScreen(g);
+    const visible = new Set(shownRows.flatMap((r) => [r.t, ...r.kids]).map((x) => x.id));
+    const isHidden = (x: AnyThreadSummary) => active(x) && !visible.has(x.id);
+    const hides = (r: Entry) => r.kids.some(isHidden);
+    /** A folded wolf's one row stands for everything under it; a folded thread's row for its helpers. */
+    const holds = (t: AnyThreadSummary) =>
+      wolfFolded(g.wolf) && t.kind === "home" ? g.rows.some((r) => isHidden(r.t) || hides(r)) : g.rows.some((r) => r.t.id === t.id && hides(r));
     const head =
       w && !hasHome ? (
-        <WolfHeaderRow key={`wolf-header-${g.wolf}`} wolf={w} counts={counts.get(w.name)} menu={isFiltering ? undefined : menuFor(g.wolf)} fold={fold} />
+        <WolfHeaderRow
+          key={`wolf-header-${g.wolf}`}
+          wolf={w}
+          counts={counts.get(w.name)}
+          menu={isFiltering ? undefined : menuFor(g.wolf)}
+          fold={fold}
+          holds={g.rows.some((r) => isHidden(r.t) || hides(r))}
+        />
       ) : null;
-    const active = (x: AnyThreadSummary) => focusedPath === THREADS_PATH && focusedThread === x.id;
     const picked = (x: AnyThreadSummary) => selected !== null && walk[selected]?.id === x.id;
     const offline = w ? !w.online : false;
     return [
       ...(head ? [head] : []),
-      ...onScreen(g).flatMap(({ t, kids, helpers, running }) => {
+      ...shownRows.flatMap(({ t, kids, helpers, running }) => {
         const own = threadAccent(t.id, t.settings?.color).hex;
         const threadFold: WolfFold | undefined =
           isFiltering || helpers === 0
@@ -277,6 +290,7 @@ export function Sidebar({
             key={t.id}
             t={t}
             active={active(t)}
+            holds={holds(t)}
             selected={picked(t)}
             offline={offline}
             dot={own}
@@ -438,7 +452,10 @@ export function Sidebar({
         className={packOpen ? "hidden" : cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
         onDragStart={(e) => {
           // A layout change inside dragstart can cancel the drag, so the Den appears a tick later.
-          if (dragsWolf(e)) dragTimer.current = setTimeout(() => setDragging(true), 0);
+          if (!dragsWolf(e)) return;
+          dragTimer.current = setTimeout(() => setDragging(true), 0);
+          // React never hears the dragend of a row that unmounted mid-drag.
+          e.target.addEventListener("dragend", endDrag, { once: true });
         }}
         onDragOver={(e) => {
           if (dragsWolf(e)) e.preventDefault();

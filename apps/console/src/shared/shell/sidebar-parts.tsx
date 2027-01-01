@@ -285,7 +285,7 @@ export function FoldButton({
   label: string;
   fold: WolfFold;
   testid: string;
-  wolf?: string;
+  wolf?: string | undefined;
   className?: string;
 }): ReactNode {
   const Chevron = fold.expanded ? ChevronDown : ChevronRight;
@@ -313,7 +313,9 @@ export function WolfHeaderRow({
   counts,
   menu,
   fold,
+  holds = false,
 }: {
+  holds?: boolean;
   wolf: FrameWolf;
   counts?: WolfCounts | undefined;
   menu?: WolfMenuProps | undefined;
@@ -324,10 +326,12 @@ export function WolfHeaderRow({
     <div
       data-testid="wolf-header"
       data-wolf={wolf.name}
+      aria-current={holds ? "true" : undefined}
       className={cn(
         "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pl-8 pr-3 max-md:pl-11",
         menu && "pr-9 max-md:pr-12",
         !wolf.online && "opacity-50",
+        holds && "bg-accent",
       )}
     >
       {fold ? <FoldButton testid="wolf-fold" wolf={wolf.name} label={wolf.name} fold={fold} /> : null}

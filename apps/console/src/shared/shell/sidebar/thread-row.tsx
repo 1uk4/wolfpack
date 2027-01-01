@@ -9,12 +9,12 @@ import type { WolfCounts } from "../../thread/thread-lists";
 import type { FrameWolf, useFrameThreadActions } from "../frame-data";
 import { FoldButton, RowMenu, WolfPrefsMenu, WolfRowBody, useRouteDrag, useWolfHandle, wolfHex, type WolfFold, type WolfMenuProps } from "../sidebar-parts";
 
-export const threadRoute = (id: string) => `/threads?id=${encodeURIComponent(id)}`;
+export const THREADS_PATH = "/threads";
+export const threadRoute = (id: string) => `${THREADS_PATH}?id=${encodeURIComponent(id)}`;
 /** The closing reason a thread carries when the owner closed it (a graduation reads differently and cannot be reopened). */
 const CLOSED_BY_OWNER = "Closed by you";
 
 function metaOf(t: AnyThreadSummary): string {
-  if (t.parentThreadId !== undefined) return t.agent ?? "agent";
   if (t.status === "needs-you") return "needs you";
   if (t.status === "busy") return "Working…";
   if (t.closed) return "closed";
@@ -24,6 +24,10 @@ function metaOf(t: AnyThreadSummary): string {
 interface RowProps {
   t: AnyThreadSummary;
   active: boolean;
+  /** The open thread is hidden by this row's fold: highlight the row in its place. */
+  holds?: boolean;
+  /** Extra indent of a thread row (a CSS length), for a further level above it. */
+  indent?: string;
   selected: boolean;
   offline: boolean;
   dot: string | undefined;
@@ -48,6 +52,8 @@ function errText(e: unknown): string {
 export function Row({
   t,
   active,
+  holds = false,
+  indent = "0rem",
   selected,
   offline,
   dot,
@@ -69,10 +75,11 @@ export function Row({
   const meta = metaOf(t);
   const working = t.status === "busy";
   const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
+  const lit = active || holds;
   const common = {
     href: `#${route}`,
     onClick: (e: MouseEvent) => go(route, e),
-    "aria-current": active ? ("page" as const) : undefined,
+    "aria-current": active ? ("page" as const) : holds ? ("true" as const) : undefined,
     "data-testid": "session-row",
     "data-selected": selected || undefined,
     "data-offline": offline || undefined,
@@ -89,8 +96,8 @@ export function Row({
           className={cn(
             "relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pl-8 pr-3 text-left transition-colors hover:bg-accent max-md:pl-11",
             menu && "pr-9 max-md:pr-12",
-            active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
-            selected && !active && "bg-accent/60 ring-1 ring-border",
+            lit && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
+            selected && !lit && "bg-accent/60 ring-1 ring-border",
           )}
         >
           {t.status === "needs-you" && !active ? (
@@ -141,17 +148,25 @@ export function Row({
         ]
     : [];
   return (
-    <div className="group/row relative" data-testid="row-wrap">
-      {fold ? <FoldButton testid="thread-fold" label={`helpers of ${t.title}`} fold={fold} className="left-4 w-6 max-md:left-2" /> : null}
+    <div className="group/row relative" data-testid="row-wrap" style={{ "--row-indent": indent } as CSSProperties}>
+      {fold ? (
+        <FoldButton
+          testid={home ? "wolf-fold" : "thread-fold"}
+          wolf={home ? t.wolf : undefined}
+          label={home ? t.wolf : `helpers of ${t.title}`}
+          fold={fold}
+          className="left-[calc(var(--row-indent)+1rem)] w-6 max-md:left-[calc(var(--row-indent)+0.5rem)]"
+        />
+      ) : null}
       <a
         {...common}
         {...(handle as object)}
         className={cn(
-          "relative flex min-h-9 w-full items-center gap-2 rounded-lg py-1 pl-10 pr-3 text-left text-sm transition-colors hover:bg-accent max-md:min-h-11 max-md:pl-[3.25rem]",
+          "relative flex min-h-9 w-full items-center gap-2 rounded-lg py-1 pl-[calc(var(--row-indent)+2.5rem)] pr-3 text-left text-sm transition-colors hover:bg-accent max-md:min-h-11 max-md:pl-[calc(var(--row-indent)+3.25rem)]",
           offline && "opacity-50",
           (menuItems.length > 0 || (home && menu)) && "pr-9 max-md:pr-12",
-          active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
-          selected && !active && "bg-accent/60 ring-1 ring-border",
+          lit && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
+          selected && !lit && "bg-accent/60 ring-1 ring-border",
         )}
       >
         {!home ? (

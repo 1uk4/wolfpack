@@ -51,7 +51,7 @@ export function Den({
       className={cn(
         "mt-2 shrink-0 rounded-xl transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none",
         dragging && "border border-dashed border-ring",
-        count === 0 && "sticky bottom-0 bg-background",
+        count === 0 && "sticky bottom-0 z-20 bg-background",
         over && "bg-accent ring-2 ring-ring",
       )}
     >

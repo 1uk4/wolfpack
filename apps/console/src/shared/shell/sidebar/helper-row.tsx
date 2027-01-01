@@ -12,7 +12,6 @@ export const isRunning = (t: { state?: string | undefined; status?: string | und
 /** What a nested subagent row reads from a thread (a sidebar summary or the chat bar's BarThread). */
 export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; parentThreadId?: string };
 
-/** A subagent's one-line, indented row: "title · agent", the shimmer while it runs. A plain click opens its pane over the current page; a modified click keeps the thread route. Shared by the sidebar and the chat bar's rows. */
 export function SubagentRow({
   t,
   route,
@@ -23,6 +22,7 @@ export function SubagentRow({
   wolf,
   afterOpen,
   testid = "session-row",
+  indent = "3.25rem",
 }: {
   t: SubagentRowThread;
   route: string;
@@ -33,6 +33,8 @@ export function SubagentRow({
   wolf: { color?: string | undefined } | undefined;
   afterOpen?: () => void;
   testid?: string;
+  /** Where the line to the parent stands (a CSS length); null draws none, for a helper whose parent isn't listed. */
+  indent?: string | null;
 }): ReactNode {
   const opener = useSubagentModal();
   const running = isRunning(t);
@@ -43,7 +45,7 @@ export function SubagentRow({
     afterOpen?.();
   };
   const drag = useRouteDrag(route);
-  const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
+  const accent = { "--thread-accent": dot ?? "transparent", "--helper-indent": indent ?? undefined } as CSSProperties;
   return (
     <div
       data-testid="row-wrap"
@@ -55,7 +57,7 @@ export function SubagentRow({
       )}
       style={accent}
     >
-      <span aria-hidden="true" className="absolute inset-y-0 left-[3.25rem] w-px bg-border" />
+      {indent === null ? null : <span aria-hidden="true" className="absolute inset-y-0 left-(--helper-indent) w-px bg-border" />}
       <a
         href={`#${route}`}
         {...(drag as object)}
@@ -67,7 +69,10 @@ export function SubagentRow({
         data-offline={offline || undefined}
         title={offline ? "offline" : undefined}
         data-compact="true"
-        className="flex min-h-7 min-w-0 grow items-center gap-1.5 pl-16 pr-2 max-md:min-h-11"
+        className={cn(
+          "flex min-h-7 min-w-0 grow items-center gap-1.5 pr-2 max-md:min-h-11",
+          indent === null ? "pl-2.5" : "pl-[calc(var(--helper-indent)+0.75rem)]",
+        )}
       >
         <span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", t.state === "failed" && "text-destructive")}>
           {running ? (

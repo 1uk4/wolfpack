@@ -879,6 +879,18 @@ describe("sidebar: helpers under a thread", () => {
     assert.match(text(m.host.querySelector("[data-selected=true]")!), /rex/);
   });
 
+  it("an open helper under a folded thread or wolf highlights that folded row, and only it", async () => {
+    rows.push(helper("s1", "Run one", "running"));
+    const current = (host: Element) => [...host.querySelectorAll("[data-testid=session-row][aria-current]")].map((a) => a.getAttribute("href"));
+    mem.set("wolfpack:sidebar-collapsed-threads", JSON.stringify(["t2"]));
+    const m = await mountView(view, { hash: "#/threads?id=s1", api, prefs });
+    assert.deepEqual(current(m.host), ["#/threads?id=t2"]);
+    unmountView();
+    mem.set("wolfpack:sidebar-collapsed-wolves", JSON.stringify(["luna"]));
+    const folded = await mountView(view, { hash: "#/threads?id=s1", api, prefs });
+    assert.deepEqual(current(folded.host), ["#/threads?id=t1"]);
+  });
+
   it("a thread whose helpers all finished keeps the arrow and shows no count; one without helpers has neither", async () => {
     rows.push(helper("s1", "Done one", "done"));
     const m = await mountView(view, { hash: "#/work", api, prefs });
@@ -912,6 +924,17 @@ describe("sidebar: Den", () => {
     await drag(rex(m.host), "dragstart", WOLF);
     assert.match(text(den(m.host)!), /Drop here/);
     await drag(rex(m.host), "dragend", WOLF);
+    assert.ok(den(m.host) === null);
+  });
+
+  it("a drag whose row leaves the list before it ends still removes the empty Den", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const dragged = rex(m.host);
+    await drag(dragged, "dragstart", WOLF);
+    const search = m.host.querySelector("[data-testid=session-search]");
+    await type(search, "luna");
+    await drag(dragged, "dragend", WOLF);
+    await type(search, "");
     assert.ok(den(m.host) === null);
   });
 

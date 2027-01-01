@@ -25,7 +25,7 @@ const STROKE = { fill: "none", strokeWidth: 2, strokeLinecap: "round", strokeLin
 /**
  * The wolf mark with a light band sweeping across it while the wolf works (idle: solid, dimmed).
  * Avatar and large sizes sit the mark at 60% of a tinted disc; inline is the bare mark beside text.
- * `icon="bot"` draws a helper's bot instead of the wolf. `label` adds the "working…" text, shimmering with it. The sweep holds still while the window is not in use.
+ * `label` adds the "working…" text, shimmering with it. The sweep holds still while the window is not in use.
  */
 export function WorkingShimmer({
   color,

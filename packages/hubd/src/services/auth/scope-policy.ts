@@ -53,6 +53,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubNeedsYou: READERS, // owner check inside the handler; other scopes see only what they can read (decision 0072)
   hubPackHealth: READERS, // the same presence store graded; names and states only, no work ids
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
+  hubGetLoadHistory: ["owner", "device"],
   hubPutPresenceWatch: ["owner", "device"], // a console lease, keyed by its token
   hubGetPush: ["owner", "device"],
   hubPutPushSubscription: ["owner", "device"],
@@ -318,6 +319,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubGetKeyUses: "owner-only",
   hubPutKeyUses: "owner-only",
   hubPutConsolePresence: "owner-only",
+  hubGetLoadHistory: "owner-only",
   hubPutPresenceWatch: "owner-only",
   hubGetPush: "owner-only",
   hubPutPushSubscription: "owner-only",

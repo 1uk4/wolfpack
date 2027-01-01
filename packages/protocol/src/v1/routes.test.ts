@@ -162,6 +162,7 @@ const EXPECTED = [
   // Presence
   "GET /v1/presence",
   "PUT /v1/presence/consoles/:id",
+  "GET /v1/presence/load-history",
   "PUT /v1/presence/watch",
   "DELETE /v1/presence/watch",
   "GET /v1/pack/health",

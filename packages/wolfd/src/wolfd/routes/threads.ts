@@ -4,6 +4,8 @@ import type { RouteDef } from "./router.js";
 import { sessionSizesByType } from "../threads/session-sizes.js";
 import { loadThreads, removeThread, saveThread, setThreadArchived } from "../threads/threads.js";
 
+const FAILED_LISTED_MS = 7 * 86_400_000;
+
 /** The wolf a create names: the body's `wolf` (v1), else the `wolf` query. */
 function wolfOfCreate(raw: unknown, url: URL): string | null {
   const named = raw && typeof raw === "object" ? (raw as { wolf?: unknown }).wolf : undefined;
@@ -23,7 +25,9 @@ export function threadsRoutes(): RouteDef[] {
         const summaries = svc.threads.summaries();
         const settledChild = (s: AnyThreadSummary) => s.kind === "subagent" && (s.state === "done" || s.state === "failed" || s.state === "stopped");
         const visible = url.searchParams.get("archived") === "1" ? summaries : summaries.filter((s) => !s.archived);
-        const listed = all ? visible : visible.filter((s) => !settledChild(s));
+        const since = url.searchParams.get("failed") === "1" ? Date.now() - FAILED_LISTED_MS : Infinity;
+        const lately = (s: AnyThreadSummary) => s.state === "failed" && Date.parse(s.finishedAt ?? "") >= since;
+        const listed = all ? visible : visible.filter((s) => !settledChild(s) || lately(s));
         return c.json(200, { items: await Promise.all(listed.map((s) => (settledChild(s) ? s : svc.threads.withWorkspace(s)))), next: null });
       },
     },

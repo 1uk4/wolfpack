@@ -1,63 +1,100 @@
-import { LIVE_LOAD_INTERVAL_MS, WATCH_DEADMAN_MS, type MachineLoad } from "@wolfpack/protocol";
+import { LIVE_LOAD_INTERVAL_MS, WATCH_DEADMAN_MS, type LoadPoint, type MachineLoad } from "@wolfpack/protocol";
+import { createLoadRing } from "./load-ring.js";
 
-/**
- * Live Pack load (work-wolfpack-sf74RD4): while the hub says someone watches, sample the machine and send a `load` frame every
- * LIVE_LOAD_INTERVAL_MS. Single flight: the next sample is scheduled after the previous one finishes, so a slow sampler never overlaps.
- * A watch with no refresh stops itself after WATCH_DEADMAN_MS.
- */
+/** Always records one reading per interval; while the hub says someone watches, also sends each one (work-wolfpack-BSJufV0). */
 export interface LiveLoad {
-  /** Start (or, when running, only refresh the dead-man). */
+  start(): void;
+  stop(): void;
+  /** Start watching (sends the history) or, when watched, only refresh the dead-man. */
   on(): void;
   off(): void;
 }
 export interface LiveLoadDeps {
   sample: () => Promise<MachineLoad | undefined>;
+  sampleLight: (readMemory: boolean) => Promise<{ cpuPct: number; memPct?: number } | undefined>;
   send: (load: MachineLoad) => unknown;
+  sendHistory: (points: LoadPoint[]) => unknown;
+  /** Unwatched, memory is read at most this often (macOS spawns vm_stat for it). 0: every reading. */
+  memoryEveryMs?: number;
   intervalMs?: number;
   deadmanMs?: number;
+  now?: () => number;
+  /** Monotonic ms for the schedule. */
+  clock?: () => number;
 }
 
 export function createLiveLoad(d: LiveLoadDeps): LiveLoad {
   const interval = d.intervalMs ?? LIVE_LOAD_INTERVAL_MS;
   const deadman = d.deadmanMs ?? WATCH_DEADMAN_MS;
-  let running = false;
-  let gen = 0;
+  const now = d.now ?? Date.now;
+  const clock = d.clock ?? (() => performance.now());
+  const ring = createLoadRing(now);
   let tick: ReturnType<typeof setTimeout> | undefined;
   let dead: ReturnType<typeof setTimeout> | undefined;
+  let due = 0;
+  let busy = false;
+  let watched = false;
+  let memoryAt = -Infinity;
 
-  const stop = () => {
-    running = false;
-    gen++;
-    if (tick) clearTimeout(tick);
-    if (dead) clearTimeout(dead);
-    tick = dead = undefined;
-  };
-  const arm = () => {
-    if (dead) clearTimeout(dead);
-    dead = setTimeout(stop, deadman);
-    dead.unref();
-  };
-  const loop = async (mine: number) => {
-    tick = undefined;
+  const read = async () => {
+    if (busy) return;
+    busy = true;
     try {
-      const load = await d.sample();
-      if (mine === gen && running && load) d.send(load);
+      const at = now();
+      if (watched) {
+        const load = await d.sample();
+        if (!load) return;
+        memoryAt = clock();
+        ring.add({ at, cpuPct: load.cpuPct, memPct: load.memPct });
+        if (watched) d.send(load);
+      } else {
+        // half an interval of slack, so timer jitter does not push a due read to the next slot
+        const readMemory = clock() - memoryAt >= (d.memoryEveryMs ?? 0) - interval / 2;
+        if (readMemory) memoryAt = clock();
+        const light = await d.sampleLight(readMemory);
+        if (light) ring.add({ at, ...light });
+      }
     } catch {
-      // a failed sample or send skips this frame
+      // a failed sample or send leaves a gap
+    } finally {
+      busy = false;
     }
-    // a stop (and maybe a restart) during the await bumped gen: this loop is stale and ends here
-    if (mine === gen && running) {
-      tick = setTimeout(() => void loop(mine), interval);
-      tick.unref();
-    }
+  };
+  const schedule = () => {
+    // missed slots are skipped, never replayed
+    do due += interval;
+    while (due <= clock());
+    tick = setTimeout(() => {
+      schedule();
+      void read();
+    }, due - clock());
+    tick.unref();
+  };
+  const off = () => {
+    watched = false;
+    if (dead) clearTimeout(dead);
+    dead = undefined;
   };
   return {
-    on() {
-      arm();
-      if (running) return;
-      running = true;
-      void loop(gen);
+    start() {
+      if (tick) return;
+      due = clock();
+      void read();
+      schedule();
     },
-    off: stop,
+    stop() {
+      off();
+      if (tick) clearTimeout(tick);
+      tick = undefined;
+    },
+    on() {
+      if (dead) clearTimeout(dead);
+      dead = setTimeout(off, deadman);
+      dead.unref();
+      if (watched) return;
+      watched = true;
+      d.sendHistory(ring.list());
+    },
+    off,
   };
 }

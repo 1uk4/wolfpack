@@ -44,7 +44,7 @@ export function UpdateEverything(): ReactNode {
           ? "No online machine can update right now."
           : undefined;
   const go = async () => {
-    // Claim all first, so neither this button nor the Pack header can send to them while the commands go out one by one.
+    // Claim all first, so neither this button nor the sidebar footer can send to them while the commands go out one by one.
     const claimed = targets.flatMap((id) => {
       const claim = claimMachine(id, rows);
       return claim === null ? [] : [{ id, claim }];

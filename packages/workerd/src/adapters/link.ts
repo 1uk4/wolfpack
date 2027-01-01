@@ -460,6 +460,7 @@ export class HubLink {
           kbRevisions: this.o.kbRevisions?.() ?? {},
           relayBody: true,
           liveLoad: true,
+          loadHistory: true,
           ...(advertised.length ? { commands: advertised } : {}),
           ...(this.o.pubkey?.() ? { pubkey: this.o.pubkey!() } : {}),
         }),

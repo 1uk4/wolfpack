@@ -57,6 +57,7 @@ export const PACK_ROUTE_NAMES = [
   "hubMachineCommand",
   "hubPutConsolePresence",
   "hubPutPresenceWatch",
+  "hubGetLoadHistory",
   "hubDeletePresenceWatch",
   "hubGetKeyUses",
   "hubPutKeyUses",
@@ -235,6 +236,8 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   return send(res, 200, { ok: true });
 };
 
+const LOAD_HISTORY_WAIT_MS = 1500;
+
 /** Live-load watch lease, one per tab: key = token id + ":" + the optional `x-wolfpack-watch-id` header (1-64 of [A-Za-z0-9_-], else "default"). */
 const watchKey = (identity: Parameters<Handler>[1]["identity"], ctx: Parameters<Handler>[0], req: Parameters<Handler>[1]["req"]) => {
   const h = req.headers["x-wolfpack-watch-id"];
@@ -248,6 +251,11 @@ const putPresenceWatch: Handler = async (ctx, { req, res, identity }) => {
 const deletePresenceWatch: Handler = async (ctx, { req, res, identity }) => {
   ctx.watchLeases.release(watchKey(identity, ctx, req));
   res.writeHead(204).end();
+};
+
+const getLoadHistory: Handler = async (ctx, { res, identity }) => {
+  ctx.gates.deviceCaller(identity);
+  return send(res, 200, await ctx.loadHistory.read(LOAD_HISTORY_WAIT_MS));
 };
 
 const getKeyUses: Handler = async (ctx, { res, identity }) => {
@@ -316,6 +324,7 @@ export function createHubPackRoutes(): Record<Name, Handler> {
     hubPutConsolePresence: putConsolePresence,
     hubPutPresenceWatch: putPresenceWatch,
     hubDeletePresenceWatch: deletePresenceWatch,
+    hubGetLoadHistory: getLoadHistory,
     hubGetKeyUses: getKeyUses,
     hubPutKeyUses: putKeyUses,
   };

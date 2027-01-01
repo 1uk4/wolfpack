@@ -18,7 +18,7 @@
     "packages/kb-store": 881,
     "packages/lint-rules": 160,
     "packages/memory": 2722,
-    "packages/memory-extension": 1402,
+    "packages/memory-extension": 1420,
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
@@ -44,6 +44,21 @@
       "package": "apps/console",
       "lines": 7,
       "reason": "work-wolfpack-9uVsZRm: why object identity must hold (projections, settled asks, the panel context, transcript rows) so a streaming reply renders only the live row; the types cannot show it"
+    },
+    {
+      "package": "packages/memory-extension",
+      "lines": 18,
+      "reason": "work-wolfpack-zR5srPO: the ship queue's ordering, restart and wait-limit rules, which the types cannot show"
+    },
+    {
+      "package": "packages/memory-extension",
+      "lines": 24,
+      "reason": "work-wolfpack-hq6Db7b: the bounds of ship-note retries and catch-up, and what the crash and outage tests stand in for"
+    },
+    {
+      "package": "packages/memory",
+      "lines": 7,
+      "reason": "work-wolfpack-hq6Db7b: why a landed group is not redone, one distill per task, and what ends a sweep"
     },
     {
       "package": "packages/wolfd",

@@ -46,9 +46,11 @@ export interface GraduationDeps {
   engine: () => Engine;
   /** Folds the pending observations of the item and its tasks into the Record. */
   drain: DrainWork;
+  /** Resolves once queued ship distills are written; throws when they are not in time. */
+  settled?: () => Promise<void>;
   /** Ships an item that is not complete yet. */
   ship: (id: string) => Promise<unknown>;
-  /** Final feature pass before the distill (memory.workLog: append). Not set by the durable runtime today. */
+  /** Final feature pass before the distill (memory.workLog: append). */
   finalPass?: (featureId: string) => Promise<unknown>;
   /**
    * Files an owner-approval request on the hub (never acts on the item): resolves with the request id and whether one was
@@ -105,6 +107,7 @@ export function createGraduation(deps: GraduationDeps) {
   /** Step 1: distill, write the token file. Nothing is sent or archived. */
   async function preview(id: string, callerConversation?: number): Promise<GraduationPreview> {
     try {
+      await deps.settled?.();
       const scope = await assertReady(id, callerConversation);
       const roots = needRoots();
       const p = await previewGraduation({
@@ -149,6 +152,7 @@ export function createGraduation(deps: GraduationDeps) {
     callerConversation?: number,
   ): Promise<{ preview: GraduationPreview; requestId: string; existing: boolean; lateFolded: number }> {
     try {
+      await deps.settled?.();
       assertIdle(id, callerConversation);
       const roots = needRoots();
       const p = await loadPreview(id, token);

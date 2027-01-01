@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { runFinalPass } from "./final-pass.js";
 import { distillTaskToFeature, sweepPendingDistills } from "./ship-distill.js";
 import { InMemoryWorkRecordStore } from "../work-log/work-record.js";
 
@@ -63,12 +64,37 @@ describe("distillTaskToFeature", () => {
     const partial = (await store.get("f"))!.body;
     expect(partial).toContain("Use a TTL map");
     expect(partial).not.toMatch(/distilled:t(?=[,\s])/);
-    expect(await run()).toEqual({ ok: true, status: "distilled", lines: 2 });
+    expect(await run()).toEqual({ ok: true, status: "distilled", lines: 1 });
     const body = (await store.get("f"))!.body;
     expect(body.match(/Use a TTL map/g)).toHaveLength(1);
     expect(body).toMatch(/Eviction ran on every read <!-- src:[^>]*distilled:t(?=[,\s])/);
     expect(prompts).toHaveLength(2);
     expect(await run()).toEqual({ ok: true, status: "already", lines: 0 });
+  });
+
+  it("a redo after a partial write adds nothing to a group that landed, however the model words it", async () => {
+    const reply = { lines: [{ group: "Decisions", text: "Use a TTL map" }] };
+    const { store, run } = setup({ reply });
+    await run();
+    // As a stop between the appends leaves it: a group's lines, no marker.
+    store.items.f!.body = store.items.f!.body.replace(",distilled:t -->", " -->");
+    reply.lines = [
+      { group: "Decisions", text: "Cache entries now expire" },
+      { group: "Decisions", text: "A TTL map it is" },
+    ];
+    expect(await run()).toEqual({ ok: true, status: "marker-only", lines: 0 });
+    const body = (await store.get("f"))!.body;
+    expect(body.match(/TTL map/g)).toHaveLength(1);
+    expect(body).not.toContain("expire");
+    expect(body).not.toContain("nothing durable");
+    expect(await run()).toEqual({ ok: true, status: "already", lines: 0 });
+  });
+
+  it("two distills of one task at once make one model call", async () => {
+    const { prompts, run } = setup();
+    const [a, b] = await Promise.all([run(), run()]);
+    expect(a).toEqual(b);
+    expect(prompts).toHaveLength(1);
   });
 
   it("an empty model answer writes one marker line, so the task is not retried", async () => {
@@ -168,13 +194,13 @@ describe("sweepPendingDistills", () => {
       },
     } as never;
     const client = {
-      query: async (q: { kind?: string; partOf?: string }) => {
+      query: async (q: { partOf?: string; assignee?: string }) => {
         queries.push(q);
-        if (q.partOf) return tasks.map((t) => ({ id: t.id, kind: "task", stage: t.stage ?? "shipped", partOf: "f", updated: t.updated }));
-        return [{ id: "f", kind: "feature", stage: "in_build", partOf: null, updated: "2026-01-01" }];
+        return tasks.map((t) => ({ id: t.id, kind: "task", stage: t.stage ?? "shipped", partOf: "f", assignee: "alpha", updated: t.updated }));
       },
     };
-    const run = (limit?: number) => sweepPendingDistills({ client, store, engine, src: "alpha", limit, now: () => new Date("2026-11-09T10:30:00Z") });
+    const run = (limit?: number, featureId?: string) =>
+      sweepPendingDistills({ client, store, engine, src: "alpha", limit, featureId, now: () => new Date("2026-11-09T10:30:00Z") });
     return { store, calls, queries, run };
   }
 
@@ -189,18 +215,31 @@ describe("sweepPendingDistills", () => {
     const r = await s.run();
     expect(s.calls).toHaveLength(1);
     expect(r.distilled).toEqual(["t2"]);
-    expect(s.queries).toHaveLength(2); // the feature list, then one query for that feature's children
+    expect(s.queries).toEqual([{ assignee: "alpha" }]); // one list call for all the wolf's tasks
   });
 
-  it("goes oldest first and stops at the limit", async () => {
+  it("goes newest first and stops at the limit", async () => {
     const s = sweepSetup([
-      { id: "new", updated: "2026-03-01" },
       { id: "old", updated: "2026-01-01" },
+      { id: "new", updated: "2026-03-01" },
       { id: "mid", updated: "2026-02-01" },
     ]);
-    expect((await s.run(2)).distilled).toEqual(["old", "mid"]);
+    expect((await s.run(2)).distilled).toEqual(["new", "mid"]);
     expect(s.calls).toHaveLength(2);
-    expect((await s.run(2)).distilled).toEqual(["new"]);
+    expect((await s.run(2)).distilled).toEqual(["old"]);
+  });
+
+  const emptyTasks = Array.from({ length: 20 }, (_, n) => ({ id: `e${n}`, updated: `2026-01-${n + 10}`, body: "## Plan\n\nnothing" }));
+
+  it("reaches a new task behind 20 older ones that never get a marker", async () => {
+    const s = sweepSetup([...emptyTasks, { id: "fresh", updated: "2026-03-01" }]);
+    expect((await s.run()).distilled).toEqual(["fresh"]);
+  });
+
+  it("a one-feature sweep reads past 20 empty tasks to an old one with a log", async () => {
+    const s = sweepSetup([{ id: "old", updated: "2025-01-01" }, ...emptyTasks]);
+    expect((await s.run()).distilled).toEqual([]);
+    expect((await s.run(20, "f")).distilled).toEqual(["old"]);
   });
 
   it("skips a task with an empty Record without a model call and does not spend the limit on it", async () => {
@@ -215,7 +254,29 @@ describe("sweepPendingDistills", () => {
 
   it("a model failure does not throw and leaves the task for the next run", async () => {
     const s = sweepSetup([{ id: "t1", updated: "2026-01-01" }], undefined, new Error("model down"));
-    expect(await s.run()).toEqual({ distilled: [], failed: ["t1"] });
+    expect(await s.run()).toEqual({ distilled: [], failed: ["t1"], retry: true });
     expect(s.store.items.f!.body).not.toContain("distilled:t1");
+  });
+
+  it("a final pass whose signal aborts stops after the running task and leaves the Record untidied", async () => {
+    const turn = new AbortController();
+    const calls: string[] = [];
+    const s = sweepSetup([
+      { id: "t1", updated: "2026-01-02" },
+      { id: "t2", updated: "2026-01-01" },
+    ]);
+    const engine = { call: async (step: string) => (calls.push(step), turn.abort(), { lines: [{ group: "Changes", text: "folded" }] }) } as never;
+    const client = {
+      query: async (q: { partOf?: string }) =>
+        q.partOf
+          ? [
+              { id: "t1", stage: "shipped" },
+              { id: "t2", stage: "shipped" },
+            ]
+          : [],
+    };
+    expect(await runFinalPass({ client, store: s.store, engine, featureId: "f", src: "alpha", signal: turn.signal })).toEqual({ ok: false, reason: "aborted" });
+    expect(calls).toEqual(["workDistill"]);
+    expect(s.store.items.f!.body).not.toContain("final-pass:");
   });
 });

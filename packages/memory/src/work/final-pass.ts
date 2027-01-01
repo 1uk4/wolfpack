@@ -85,7 +85,11 @@ export async function runFinalPass(opts: {
   engine: Pick<Engine, "call">;
   featureId: string;
   src: string;
+  /** Ends the catch-up between two tasks; the Record is then left untidied for the next pass. */
+  signal?: AbortSignal;
 }): Promise<FinalPassResult> {
-  await sweepPendingDistills({ client: opts.client, store: opts.store, engine: opts.engine, featureId: opts.featureId, src: opts.src, limit: 20 });
+  const { client, store, engine, featureId, src, signal } = opts;
+  await sweepPendingDistills({ client, store, engine, featureId, src, signal, limit: 20 });
+  if (signal?.aborted) return { ok: false, reason: "aborted" };
   return finalFeaturePass(opts);
 }

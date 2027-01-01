@@ -25,10 +25,15 @@
     "packages/wolfd": 3479,
     "packages/work": 238,
     "packages/workerd": 1486,
-    "packages/workspaces": 368,
+    "packages/workspaces": 380,
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "packages/workspaces",
+      "lines": 12,
+      "reason": "work-wolfpack-5gI1ueF: when a remembered result may be reused: racy file times, files that keep the base as their pre-image, failed git answers and failed reads"
+    },
     {
       "package": "packages/workerd",
       "lines": 3,

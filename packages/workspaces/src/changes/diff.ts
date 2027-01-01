@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { devNull } from "node:os";
 import { gitRaw, type GitRawResult } from "../git.js";
 
@@ -7,13 +8,14 @@ export function run(cwd: string, args: string[]): Promise<Run> {
   return gitRaw(cwd, args, { maxBuffer: 32 * 1024 * 1024, lcAll: true });
 }
 
-/** Counts for pre-image vs current file. null means absent. `same` when git reports no difference. */
-export async function numstat(pre: string | null, cur: string | null): Promise<{ added: number; removed: number; same: boolean }> {
+/** Counts for pre-image vs current file. null means absent. `same` when git reports no difference; `failed` when it gave no answer. */
+export async function numstat(pre: string | null, cur: string | null): Promise<{ added: number; removed: number; same: boolean; failed?: boolean }> {
   // --no-index exits 1 when the files differ; that is not an error.
   const r = await run(process.cwd(), ["diff", "--no-index", "--numstat", "--", pre ?? devNull, cur ?? devNull]);
   if (r.code === 0) return { added: 0, removed: 0, same: true };
   const m = /^(\d+)\t(\d+)\t/.exec(r.stdout.toString("utf8"));
-  return { added: m ? Number(m[1]) : 0, removed: m ? Number(m[2]) : 0, same: false };
+  const failed = !m && !r.stdout.toString("utf8").startsWith("-\t-\t");
+  return { added: m ? Number(m[1]) : 0, removed: m ? Number(m[2]) : 0, same: false, ...(failed ? { failed } : {}) };
 }
 
 /** Unified diff of pre vs current; headers are rewritten to a/<rel> b/<rel> so no absolute path leaks. */
@@ -42,6 +44,25 @@ export async function gitShow(root: string, ref: string, rel: string): Promise<B
   const r = await run(root, ["show", `${ref}:./${rel}`]);
   if (r.code === 0) return r.stdout;
   return /does not exist in|exists on disk, but not in/.test(r.stderr) ? null : undefined;
+}
+
+export async function gitBlobIds(root: string, ref: string): Promise<Map<string, string> | undefined> {
+  const r = await run(root, ["ls-tree", "-r", "-z", ref]);
+  if (r.code !== 0) return undefined;
+  const ids = new Map<string, string>();
+  for (const line of r.stdout.toString("utf8").split("\0")) {
+    const tab = line.indexOf("\t");
+    const [, type, id] = line.slice(0, tab).split(" ");
+    if (type === "blob") ids.set(line.slice(tab + 1), id!);
+  }
+  return ids;
+}
+
+export function blobId(content: Buffer, like: string): string {
+  return createHash(like.length === 64 ? "sha256" : "sha1")
+    .update(`blob ${content.length}\0`)
+    .update(content)
+    .digest("hex");
 }
 
 /** Paths (relative to root) changed against ref, plus untracked files. */

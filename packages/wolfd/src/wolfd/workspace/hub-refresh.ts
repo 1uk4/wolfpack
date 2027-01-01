@@ -17,7 +17,10 @@ export async function startHubRefresh(o: {
   await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
   const startedFresh = wi?.snapshot(wsId).source === "hub";
   let lastRefresh = Date.now();
-  let lastRefreshed: Promise<unknown> = Promise.resolve();
+  /** Resolves to whether the hub answered. */
+  let lastRefreshed = Promise.resolve(false);
+  /** When the oldest fetch still out began: a refresh that joins it is as slow as it is. */
+  let outSince: number | undefined;
   /** How often the hub has spoken: an announced change, or its return after a silence. */
   let heard = 0;
   let resynced = false;
@@ -37,7 +40,20 @@ export async function startHubRefresh(o: {
   const refreshIfDue = () => {
     if (!isDirty() && !(o.hasHub && (!eventsTrusted() || Date.now() - lastRefresh > 60_000))) return;
     lastRefresh = Date.now();
-    lastRefreshed = Promise.all([wi?.refresh(wsId), packSkills?.refresh()]).catch(failed);
+    const before = wi?.snapshot(wsId);
+    const began = (outSince ??= performance.now());
+    const refresh: Promise<boolean> = Promise.all([wi?.refresh(wsId), packSkills?.refresh()])
+      .then(([state]) => {
+        const answered = state?.source === "hub" && state !== before;
+        // Back within a turn's wait, so waiting pays again, even with the event stream still down.
+        if (answered && performance.now() - began < 2000) gaveUp = undefined;
+        return answered;
+      })
+      .catch((e: unknown) => (failed(e), false))
+      .finally(() => {
+        if (refresh === lastRefreshed) outSince = undefined;
+      });
+    lastRefreshed = refresh;
   };
   return {
     /** A turn waits for an announced change, or for any refresh that is out when one may have gone unheard. */
@@ -47,11 +63,10 @@ export async function startHubRefresh(o: {
       if (trusted && (!isDirty() || startupAt === heard)) return;
       if (stuck(trusted)) return;
       const at = heard;
-      const done = await withTimeout(
-        lastRefreshed.then(() => true),
-        2000,
-      );
-      if (!done || isDirty()) gaveUp = { at, trusted };
+      const start = performance.now();
+      const answered = await withTimeout(lastRefreshed, 2000);
+      // A failure that took most of the wait would cost the next message the same.
+      if (answered === undefined || isDirty() || (!answered && performance.now() - start > 1000)) gaveUp = { at, trusted };
     },
     /** A sub-agent keeps its instructions for its whole run, so a spawn waits for any refresh that is out. */
     async forSpawn(): Promise<void> {

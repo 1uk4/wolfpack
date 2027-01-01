@@ -21,7 +21,7 @@ afterEach(async () => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fakeHub() {
-  const state = { text: "rules one", hold: false, asked: 0, fail: false, holdOnConnect: false, down: false, abandoned: 0 };
+  const state = { text: "rules one", hold: false, asked: 0, fail: false, holdOnConnect: false, down: false, abandoned: 0, delay: 0 };
   const held: (() => void)[] = [];
   const streams: ServerResponse[] = [];
   const server = createServer((req, res) => {
@@ -45,7 +45,8 @@ async function fakeHub() {
       const text = state.text;
       const doc = { name: "instructions", text, revision: 1, updatedAt: new Date().toISOString(), updatedBy: "o", deleted: false, bytes: text.length };
       const answer = () => json({ instructions: doc, standards: [{ ...doc, name: "house" }] });
-      if (state.fail) json({ error: { code: "internal", message: "boom" } }, 500);
+      if (state.delay) setTimeout(() => (state.fail ? json({ error: { code: "internal", message: "boom" } }, 500) : answer()), state.delay);
+      else if (state.fail) json({ error: { code: "internal", message: "boom" } }, 500);
       else if (state.hold) {
         held.push(answer);
         res.on("close", () => void (res.writableEnded || state.abandoned++));
@@ -336,6 +337,75 @@ describe("a change the event stream may have missed", () => {
     t.hub.state.hold = true;
     t.unheard();
     expect(await held(t)).toBe(true);
+  });
+});
+
+describe("a hub that answers again while its event stream stays down", () => {
+  const downAndHung = async (step?: Parameters<typeof boot>[0]) => {
+    const t = await boot(step);
+    await t.turn();
+    t.hub.drop();
+    await sleep(100);
+    t.hub.state.hold = true;
+    return t;
+  };
+  /** One message gives up on the hub, which then answers; the next one's refresh completes behind it. */
+  const recover = async (t: Awaited<ReturnType<typeof boot>>) => {
+    expect(await held(t)).toBe(true);
+    t.hub.release();
+    await sleep(100);
+    await t.turn();
+    await sleep(100);
+  };
+
+  it("is waited for again by a message", async () => {
+    const t = await downAndHung();
+    await recover(t);
+    t.hub.state.text = "rules two";
+    t.hub.state.delay = 400;
+    await t.turn();
+    expect(t.prompts.at(-1)).toContain("rules two");
+  });
+
+  it("is waited for again by a spawn", async () => {
+    let spawning = false;
+    let t!: Awaited<ReturnType<typeof boot>>;
+    t = await downAndHung(async () => {
+      if (!spawning) return undefined;
+      spawning = false;
+      t.hub.state.text = "rules two";
+      t.hub.state.delay = 400;
+      return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "look", name: "tester" }), { stopReason: "toolUse" });
+    });
+    addTester(t.w);
+    await recover(t);
+    spawning = true;
+    await t.turn();
+    await expect.poll(() => t.prompts.find((p) => p.includes("You test."))).toContain("rules two");
+  });
+
+  it("costs one wait, not one per message, when every answer is slower than the wait", async () => {
+    const t = await boot();
+    await t.turn();
+    t.hub.drop();
+    await sleep(100);
+    t.hub.state.delay = 3_000;
+    expect(await held(t)).toBe(true);
+    // Joins the fetch that is still out, and sees it answered soon after.
+    expect(await held(t)).toBe(false);
+    await sleep(1_000);
+    expect(await held(t)).toBe(false);
+  });
+
+  it("is given up on when its failure takes most of the wait", async () => {
+    const t = await boot();
+    await t.turn();
+    t.hub.drop();
+    await sleep(100);
+    t.hub.state.fail = true;
+    t.hub.state.delay = 1_600;
+    expect(await held(t)).toBe(true);
+    expect(await held(t)).toBe(false);
   });
 });
 

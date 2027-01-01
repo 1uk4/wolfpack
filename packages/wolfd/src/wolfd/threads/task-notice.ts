@@ -191,6 +191,10 @@ export async function pendingTaskNotice(den: string, conversationId: string, rea
  * races the deadline, and a slow or failing Work API drops just that part.
  */
 export async function pendingNotices(den: string, conversationId: string, reader?: TaskNoticeReader, deadlineMs = 1500): Promise<PendingNotice> {
+  return memory().shareWorkReads(() => gatherNotices(den, conversationId, reader, deadlineMs));
+}
+
+async function gatherNotices(den: string, conversationId: string, reader: TaskNoticeReader | undefined, deadlineMs: number): Promise<PendingNotice> {
   const none: PendingNotice = { text: "", commit() {} };
   const context = await pendingContextNotice(den, conversationId).catch(() => none);
   let task = none;

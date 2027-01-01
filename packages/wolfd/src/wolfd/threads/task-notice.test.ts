@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFocusStore } from "@wolfpack/memory";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createFocusStore, fetchWorkItem, forgetWorkRead } from "@wolfpack/memory";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { section } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { pendingNotices, pendingTaskNotice, stripTaskNotice, withTaskNotice, type TaskNoticeReader, type WorkItemLite } from "./task-notice.js";
+import { pendingNotices, pendingTaskNotice, stripTaskNotice, withTaskNotice, workApiReader, type TaskNoticeReader, type WorkItemLite } from "./task-notice.js";
 
 let den: string;
 let items: Map<string, { item: WorkItemLite; body: string }>;
@@ -177,6 +177,27 @@ describe("context update line", () => {
     n.commit();
     expect((await pendingNotices(den, "1", reader)).text).toBe("");
     expect(stripTaskNotice(stripTaskNotice(withTaskNotice(n.text, "hello")))).toBe("hello");
+  });
+
+  it("reads the bound item once for the context update and the task update", async () => {
+    const hub = { endpoint: "http://127.0.0.1:1", token: "t" };
+    let gets = 0;
+    vi.stubGlobal("fetch", () => {
+      gets++;
+      return Promise.resolve(
+        new Response(JSON.stringify({ item: { id: "T1", kind: "task", domain: "wolfpack", title: "Demo", stage: "in_build" }, body: "" })),
+      );
+    });
+    const ext = adaptToDurable(
+      { name: "t", sections: [section("active_task", async () => `## Active Task\n\n${(await fetchWorkItem("T1", hub)).kind}`, { frozen: true })] } as never,
+      { wolfDen: den, wolfName: "w" },
+    );
+    const [sec] = ext.sections as unknown as Array<{ render(i: unknown, c: unknown): Promise<string | undefined> }>;
+    await sec!.render({ conversationId: "1", shown: {} }, ctx);
+    forgetWorkRead("T1");
+    gets = 0;
+    await pendingNotices(den, "1", workApiReader(hub));
+    expect(gets).toBe(1);
   });
 
   it("still carries the context update on a wolf with no Work API", async () => {

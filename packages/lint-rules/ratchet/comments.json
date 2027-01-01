@@ -95,6 +95,11 @@
       "reason": "work-wolfpack-hQ8Ss2o: the crash guard moved here from wolfd with its comments, shared by the three daemons"
     },
     {
+      "package": "apps/desktop",
+      "lines": 10,
+      "reason": "work-wolfpack-XALWEca: why a token promotion may be skipped, why the window code is minted early, and why a quit or shutdown does not signal a running command line call"
+    },
+    {
       "package": "packages/gateway",
       "lines": 55,
       "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal. work-wolfpack-mWfqXUc: what the permission check gets, and when ending a refused sign-in is safe."

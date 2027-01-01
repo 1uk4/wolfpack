@@ -639,7 +639,15 @@ async function main() {
     // A quit during startup nulls `supervisor` (before-quit): stop here instead of touching it.
     if (!supervisor) return;
     url = `${supervisor.urls.hubd}/`;
-    landingUrl = `${url}#/pair?code=${encodeURIComponent(supervisor.mintWindowCode())}`;
+    let code;
+    try {
+      code = await supervisor.mintWindowCode();
+    } catch (err) {
+      if (err?.stopped) return;
+      throw err;
+    }
+    if (!supervisor) return;
+    landingUrl = `${url}#/pair?code=${encodeURIComponent(code)}`;
     log(`console up: ${url}`);
     appRuntime = true;
   } else {

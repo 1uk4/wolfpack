@@ -5,6 +5,7 @@
  * A card is never shortened: it is sent whole or left out, and so are the answers saved on it.
  * Ids are never cut, so cursors resume as before, and the thread read (`GET /v1/threads/:id`) still returns everything.
  */
+import { tail } from "@wolfpack/engine/turn";
 import type { PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { sliceSafe } from "./messages.js";
 
@@ -100,13 +101,6 @@ function cutStrings(value: unknown, max: number): unknown {
     if (call.args && typeof call.args === "object" && JSON.stringify(call.args) !== JSON.stringify(out.args)) out.args = { ...(out.args as object), ...MARKER };
   }
   return out;
-}
-
-/** The last `max` characters, not starting on half a surrogate pair. */
-function tail(s: string, max: number): string {
-  if (s.length <= max) return s;
-  const end = s.slice(-max);
-  return `…${/^[\udc00-\udfff]/.test(end) ? end.slice(1) : end}`;
 }
 
 const bulky = (v: unknown): boolean => v !== undefined && JSON.stringify(v).length > BULK;

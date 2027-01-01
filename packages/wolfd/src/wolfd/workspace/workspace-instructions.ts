@@ -51,6 +51,8 @@ export class WorkspaceInstructions {
   /** A refresh that has not started: whoever asks meanwhile gets this one. */
   private readonly queued = new Map<string, Promise<WorkspaceInstructionsState>>();
   private running: Promise<unknown> = Promise.resolve();
+  /** The fetch that is out, and how many changes it was asked with. */
+  private readonly out = new Map<string, { seen: number; result: Promise<WorkspaceInstructionsState> }>();
   private readonly warned = new Set<string>();
   private readonly aborts = new Map<string, AbortController>();
   private closed = false;
@@ -82,9 +84,13 @@ export class WorkspaceInstructions {
   refresh(ws: string): Promise<WorkspaceInstructionsState> {
     const waiting = this.queued.get(ws);
     if (waiting) return waiting;
-    const next = this.running.then(() => {
+    const out = this.out.get(ws);
+    if (out && out.seen >= (this.changes.get(ws) ?? 0)) return out.result;
+    const next: Promise<WorkspaceInstructionsState> = this.running.then(() => {
       this.queued.delete(ws);
-      return this.fetch(ws);
+      const result = this.fetch(ws).finally(() => this.out.delete(ws));
+      this.out.set(ws, { seen: this.changes.get(ws) ?? 0, result });
+      return result;
     });
     this.queued.set(ws, next);
     this.running = next.catch(() => {});
@@ -132,7 +138,11 @@ export class WorkspaceInstructions {
       this.warned.delete(ws);
     } catch (err) {
       if (this.closed) return this.snapshot(ws);
-      if (ctl.signal.reason === OVERTAKEN) return this.fetch(ws);
+      if (ctl.signal.reason === OVERTAKEN) {
+        const out = this.out.get(ws);
+        if (out) out.seen = this.changes.get(ws) ?? 0;
+        return this.fetch(ws);
+      }
       const gone = (err as { code?: string } | null)?.code === "not_found";
       answered = gone;
       if (gone) {

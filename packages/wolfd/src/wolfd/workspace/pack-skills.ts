@@ -32,6 +32,8 @@ export class PackSkills {
   /** The warnings already logged; a good refresh forgets them. */
   private readonly warned = new Set<string>();
   private running: Promise<void> = Promise.resolve();
+  /** The fetch that is out, and how many changes it was asked with. */
+  private out: { seen: number; result: Promise<void> } | undefined;
   private closed = false;
 
   constructor(private readonly opts: { client: PackSkillsClient; den: string; log?: (line: string) => void; timeoutMs?: number }) {}
@@ -53,10 +55,13 @@ export class PackSkills {
   /** Never rejects. Refreshes run one after another, so an older answer never lands on top of a newer one. */
   refresh(): Promise<void> {
     if (this.queued) return this.queued;
+    if (this.out && this.out.seen >= this.changes) return this.out.result;
     this.queued = this.running
       .then(() => {
         this.queued = undefined;
-        return this.fetch();
+        const result: Promise<void> = this.fetch().finally(() => (this.out = undefined));
+        this.out = { seen: this.changes, result };
+        return result;
       })
       .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err));
     this.running = this.queued;

@@ -38,6 +38,10 @@ export interface CallOptions {
   ifNoneMatch?: string;
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
+  /** Streams: called for every comment block (`: ka`, `: connected`): the server is there, with nothing to say. */
+  onComment?: () => void;
+  /** Streams: called when a connection that answered ends, for whatever reason. */
+  onDisconnect?: () => void;
   /** The presence watch routes: one lease per id, sent as `x-wolfpack-watch-id`. */
   watchId?: string;
 }
@@ -386,6 +390,7 @@ export class V1Core {
             else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
           }
           // An id-only frame (no data) is a keepalive carrying the cursor: yielded as data "" so `stream` can advance past it.
+          if (block.startsWith(":")) args0.onComment?.();
           if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
           else if (id !== undefined) yield { id, data: "" };
         }
@@ -398,6 +403,7 @@ export class V1Core {
         /* already closed */
       }
       hook.close?.();
+      args0.onDisconnect?.();
     }
   }
 }

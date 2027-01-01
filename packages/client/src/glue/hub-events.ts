@@ -41,6 +41,8 @@ export function watchApprovals(
     onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
     onPackSkillsChanged?: () => void;
     onResync?: () => void;
+    /** `true` on each keepalive (the hub sends them after any replay), `false` when a connection ends. */
+    onAlive?: (alive: boolean) => void;
   } = {},
 ): () => void {
   const ctl = new AbortController();
@@ -59,7 +61,8 @@ export function watchApprovals(
     const onEventId = (id: string) => void (lastEventId = id);
     while (!ctl.signal.aborted) {
       try {
-        for await (const frame of client.events.stream(undefined, { signal: ctl.signal, onEventId, lastEventId })) {
+        const alive = { onComment: () => opts.onAlive?.(true), onDisconnect: () => opts.onAlive?.(false) };
+        for await (const frame of client.events.stream(undefined, { signal: ctl.signal, onEventId, lastEventId, ...alive })) {
           // A frame means the hub is up and the token works: the next failure starts a fresh backoff and is logged again.
           fails = 0;
           rejected = false;

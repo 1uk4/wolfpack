@@ -215,6 +215,16 @@ describe("pack skills cache", () => {
 });
 
 describe("pack skills changed events", () => {
+  it("is not fetched again for a caller that asks while the announced fetch is out", async () => {
+    const { den } = boot();
+    let fetches = 0;
+    const cache = new PackSkills({ den, client: { pack: { skillsList: async () => (fetches++, { skills: [] }) } } });
+    cache.onChanged();
+    await Promise.resolve();
+    await cache.refresh();
+    expect(fetches).toBe(1);
+  });
+
   it("fetches at most twice for a burst: the one running and one after it", async () => {
     const { den } = boot();
     const answers: (() => void)[] = [];

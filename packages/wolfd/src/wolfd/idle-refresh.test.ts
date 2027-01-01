@@ -21,7 +21,7 @@ afterEach(async () => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fakeHub() {
-  const state = { text: "rules one", hold: false, asked: 0, fail: false, resync: false, abandoned: 0 };
+  const state = { text: "rules one", hold: false, asked: 0, fail: false, resync: false, down: false, abandoned: 0 };
   const held: (() => void)[] = [];
   const streams: ServerResponse[] = [];
   const server = createServer((req, res) => {
@@ -32,6 +32,7 @@ async function fakeHub() {
     };
     if (path === "/v1/events") {
       res.writeHead(200, { "content-type": "text/event-stream" });
+      if (state.down) return void res.end();
       res.write(":ok\n\n");
       streams.push(res);
       if (state.resync) {
@@ -65,8 +66,13 @@ async function fakeHub() {
     for (const s of to ? [to] : streams) s.write(`id: ${id}\nevent: ${type}\ndata: ${JSON.stringify(ev)}\n\n`);
   };
   const announce = () => send("workspace.instructions-changed", { workspace: "work", name: "instructions", revision: 2, deleted: false });
+  const beat = () => streams.forEach((s) => s.write(": ka\n\n"));
+  const drop = () => {
+    state.down = true;
+    for (const s of streams.splice(0)) s.end();
+  };
   const env = { WOLFPACK_HUB_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, WOLFPACK_HUB_TOKEN: "t" };
-  return { state, env, release, announce, send, server, connected: () => streams.length > 0 };
+  return { state, env, release, announce, beat, drop, send, server, connected: () => streams.length > 0 };
 }
 
 async function boot(step?: (n: number) => Promise<ReturnType<typeof fauxAssistantMessage> | undefined>, resyncOnConnect = false) {
@@ -84,11 +90,18 @@ async function boot(step?: (n: number) => Promise<ReturnType<typeof fauxAssistan
     await w.client.submit(threadId, "go", { whenBusy: "reject" });
     for await (const _ of w.client.watchTurn(threadId));
   };
-  const idle = () => {
+  /** The clock jumps with nothing heard meanwhile: the machine slept, or the event stream went silently dead. */
+  const unheard = () => {
     const later = Date.now() + 120_000;
     vi.spyOn(Date, "now").mockReturnValue(later);
   };
-  return { hub, w, prompts, turn, idle };
+  /** An idle spell on a healthy stream: the clock moves on and the hub's keepalives keep arriving. */
+  const idle = async () => {
+    unheard();
+    hub.beat();
+    await sleep(100);
+  };
+  return { hub, w, prompts, turn, idle, unheard };
 }
 
 const SOON = { timeout: 1_000 };
@@ -105,7 +118,7 @@ describe("a message after an idle minute", () => {
     await t.turn();
     t.hub.state.text = "rules two";
     t.hub.state.hold = true;
-    t.idle();
+    await t.idle();
 
     const done = t.turn();
     await expect.poll(() => t.prompts.length, SOON).toBeGreaterThanOrEqual(2);
@@ -124,7 +137,7 @@ describe("a message after an idle minute", () => {
     const feat = await t.w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     const before = t.hub.state.asked;
     t.hub.state.hold = true;
-    t.idle();
+    await t.idle();
     await Promise.all([t.turn(), t.turn(feat.id)]);
     t.hub.release();
     expect(t.hub.state.asked - before).toBe(1);
@@ -243,6 +256,52 @@ describe("a change the hub announced", () => {
   });
 });
 
+describe("a change the event stream may have missed", () => {
+  /** A hub that has a new text, has announced nothing and answers only after `ms`. */
+  const changed = (t: Awaited<ReturnType<typeof boot>>, ms = 400) => {
+    t.hub.state.text = "rules two";
+    t.hub.state.hold = true;
+    setTimeout(t.hub.release, ms);
+  };
+
+  it("reaches the first message after a sleep or a silently dead stream", async () => {
+    const t = await boot();
+    await t.turn();
+    changed(t);
+    t.unheard();
+    await t.turn();
+    expect(t.prompts.at(-1)).toContain("rules two");
+  });
+
+  it("reaches the first message after the stream dropped", async () => {
+    const t = await boot();
+    await t.turn();
+    await t.idle();
+    t.hub.drop();
+    await sleep(100);
+    changed(t);
+    await t.turn();
+    expect(t.prompts.at(-1)).toContain("rules two");
+  });
+
+  it("holds one message for a hub that does not answer, and no later one until the hub is heard again", async () => {
+    const t = await boot();
+    await t.turn();
+    t.hub.state.hold = true;
+    t.unheard();
+    expect(await held(t)).toBe(true);
+    t.unheard();
+    expect(await held(t)).toBe(false);
+    t.hub.beat();
+    await sleep(100);
+    t.hub.release();
+    await sleep(100);
+    t.hub.state.hold = true;
+    t.unheard();
+    expect(await held(t)).toBe(true);
+  });
+});
+
 /** An agent that carries the hub's `house` standard, which a sub-agent keeps for its whole run. */
 function addTester(w: TestWolf) {
   const agents = join(w.root, "agent", "agents");
@@ -255,7 +314,7 @@ describe("a sub-agent spawn", () => {
     let t!: Awaited<ReturnType<typeof boot>>;
     t = await boot(async (n) => {
       if (n !== 2) return undefined;
-      if (afterIdle) t.idle();
+      if (afterIdle) await t.idle();
       t.hub.state.text = "rules two";
       t.hub.state.hold = true;
       setTimeout(t.hub.release, 400);
@@ -275,7 +334,7 @@ describe("a sub-agent spawn", () => {
 
   it("waits for the age refresh a turn left running behind it", async () => {
     const t = await spawn(false);
-    t.idle();
+    await t.idle();
     await t.turn();
     await expect.poll(() => childPrompt(t)).toContain("rules two");
   });

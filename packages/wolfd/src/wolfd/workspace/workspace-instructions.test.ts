@@ -45,6 +45,16 @@ describe("WorkspaceInstructions", () => {
     expect(wi.isDirty("ranger")).toBe(false);
   });
 
+  it("asks the hub once when a refresh that already covers every announced change is out", async () => {
+    let calls = 0;
+    const { wi } = setup(stub(() => (calls++, { instructions: null, standards: [] })));
+    wi.onChanged({ workspace: "ranger", name: "instructions", revision: 2, deleted: false });
+    const first = wi.refresh("ranger");
+    await Promise.resolve();
+    await Promise.all([first, wi.refresh("ranger")]);
+    expect(calls).toBe(1);
+  });
+
   it("gives up a fetch that hangs once a change is announced, and answers with the newer one", async () => {
     let calls = 0;
     const client: InstructionsClient = {

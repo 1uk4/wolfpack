@@ -11,7 +11,7 @@
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
  * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
- * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); see refreshForTurn for which turn gets the new text.
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); see workspace/hub-refresh.ts for which turn gets the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
@@ -72,6 +72,7 @@ import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { PackSkills } from "./workspace/pack-skills.js";
+import { startHubRefresh } from "./workspace/hub-refresh.js";
 import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
@@ -438,37 +439,7 @@ async function startConfigured(
         log,
       })
     : undefined;
-  const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
-  await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
-  const startedFresh = wi?.snapshot(wsId).source === "hub";
-  let lastRefresh = Date.now();
-  let lastRefreshed: Promise<unknown> = Promise.resolve();
-  /** How often the hub has spoken, and its count when a turn's wait got nothing: no more waiting until it rises. */
-  let heard = 0;
-  let resynced = false;
-  let gaveUpAt = -1;
-  const isDirty = () => wi?.isDirty(wsId) || packSkills?.isDirty();
-  /** Starts a refresh when a hub event marked something dirty or the last one is over a minute old (a missed event). */
-  const refreshIfDue = () => {
-    if (!isDirty() && !(hubTarget && Date.now() - lastRefresh > 60_000)) return;
-    lastRefresh = Date.now();
-    lastRefreshed = Promise.all([wi?.refresh(wsId), packSkills?.refresh()]).catch((e: unknown) =>
-      log(`warn: hub refresh failed: ${e instanceof Error ? e.message : String(e)}`),
-    );
-  };
-  /** A turn waits only for a change the hub announced; an age refresh runs behind it and shows from the next one. */
-  const refreshForTurn = async () => {
-    refreshIfDue();
-    if (!isDirty() || gaveUpAt === heard) return;
-    const at = heard;
-    await withTimeout(lastRefreshed, 2000);
-    if (isDirty()) gaveUpAt = at;
-  };
-  /** A sub-agent keeps its instructions for its whole run, so a spawn waits for any refresh that is out. */
-  const refreshForSpawn = async () => {
-    refreshIfDue();
-    await withTimeout(lastRefreshed, 1500);
-  };
+  const hubRefresh = await startHubRefresh({ wi, packSkills, wsId, hasHub: !!hubTarget, log });
   /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
   const rootCache = new Map<string, string>();
   const rootFor = (at: string): string => {
@@ -706,7 +677,7 @@ async function startConfigured(
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
-              beforeSpawn: refreshForSpawn,
+              beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),
         workspacesRoot: wsSettings.root,
@@ -748,33 +719,12 @@ async function startConfigured(
       },
       work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
-      ...(wi
-        ? {
-            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => {
-              if (ev.workspace !== wsId) return;
-              heard++;
-              wi.onChanged(ev);
-            },
-            onHubResync: () => {
-              // The first connection's resync repeats what startup just fetched: refresh, but no turn waits for it.
-              if (startedFresh && !resynced) gaveUpAt = heard;
-              resynced = true;
-              wi.onChanged({ workspace: wsId, name: "instructions", revision: 0, deleted: false });
-              wi.refresh(wsId).catch((e: unknown) => log(`warn: hub refresh failed: ${e instanceof Error ? e.message : String(e)}`));
-            },
-          }
-        : {}),
-      ...(packSkills
-        ? {
-            onPackSkillsChanged: () => {
-              heard++;
-              packSkills.onChanged();
-            },
-          }
-        : {}),
+      ...(wi ? { onInstructionsChanged: hubRefresh.onInstructionsChanged, onHubResync: hubRefresh.onResync } : {}),
+      ...(packSkills ? { onPackSkillsChanged: hubRefresh.onPackSkillsChanged } : {}),
+      onHubAlive: hubRefresh.onAlive,
       // Also without a hub: the wolf's own skills change while it runs.
       beforeSubmit: async (threadId: string) => {
-        await refreshForTurn();
+        await hubRefresh.forTurn();
         const thread = server.threads.get(threadId);
         // A running turn keeps its prompt; the next idle one picks the change up.
         if (thread && !thread.isRunning) await prompts.apply(thread.conv);

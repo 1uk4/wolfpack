@@ -185,6 +185,7 @@ export class GraduationHost {
         ...(this.d.opts.onInstructionsChanged ? { onInstructionsChanged: this.d.opts.onInstructionsChanged } : {}),
         ...(this.d.opts.onPackSkillsChanged ? { onPackSkillsChanged: this.d.opts.onPackSkillsChanged } : {}),
         ...(this.d.opts.onHubResync ? { onResync: this.d.opts.onHubResync } : {}),
+        ...(this.d.opts.onHubAlive ? { onAlive: this.d.opts.onHubAlive } : {}),
       },
     );
   }

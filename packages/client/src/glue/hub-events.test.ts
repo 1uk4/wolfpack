@@ -38,6 +38,24 @@ async function hubScripted(...conns: ({ status: number } | { frame: unknown })[]
   return { target: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, times };
 }
 
+describe("watchApprovals stream liveness", () => {
+  it("reports the stream alive on a keepalive and not alive once the connection ends", async () => {
+    server = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end(": ka\n\n");
+    });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    const seen: boolean[] = [];
+    stop = watchApprovals(
+      { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" },
+      () => {},
+      () => {},
+      { onAlive: (a) => seen.push(a) },
+    );
+    await vi.waitFor(() => expect(seen.slice(0, 2)).toEqual([true, false]));
+  });
+});
+
 describe("watchApprovals reconnect loop", () => {
   it("waits twice, then four times, then eight times the base between failed connections", async () => {
     const { target, times } = await hubScripted({ status: 400 });

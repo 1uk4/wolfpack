@@ -30,6 +30,7 @@ export interface WolfServerOptions {
   /** The hub said a pack-wide skill changed. */
   onPackSkillsChanged?: () => void;
   onHubResync?: () => void;
+  onHubAlive?: (alive: boolean) => void;
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;

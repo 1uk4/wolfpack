@@ -93,6 +93,15 @@ export function threadMetaRoutes(): RouteDef[] {
       },
     },
     {
+      key: "GET /v1/threads/:id/cost-split",
+      handler: async (c) => {
+        const t = c.svc.checkThread(c.params.id);
+        const costs = c.svc.opts.threadCosts;
+        if (!costs) throw new HttpError("not_found", "this wolf keeps no cost split");
+        return c.json(200, await costs.split(t.summary.id, t.summary.kind === "feature" ? t.summary.boundWorkItem : undefined));
+      },
+    },
+    {
       key: "GET /v1/threads/:id/git",
       handler: async (c) => {
         const t = c.svc.checkThread(c.params.id);

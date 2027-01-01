@@ -93,6 +93,7 @@ import {
   ThreadContextSchema,
   ThreadGitSchema,
   ThreadCostSchema,
+  ThreadCostSplitSchema,
   LedgerResponseSchema,
   SubagentSummarySchema,
   AnyThreadSummarySchema,
@@ -839,6 +840,11 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: ThreadCostSchema,
     extra: machineErrs,
     note: "The thread's token and cost totals from the usage ledger; `partial` is true when older ledger rows were left out. Refetch at turn end.",
+  }),
+  r("GET", "/v1/threads/:id/cost-split", {
+    response: ThreadCostSplitSchema,
+    extra: machineErrs,
+    note: "The thread's cost with its helpers, by agent, task and day; 404 from a wolf that predates it. Refetch at turn end.",
   }),
   r("GET", "/v1/threads/:id/git", {
     response: ThreadGitSchema,

@@ -607,6 +607,14 @@
     "wolfScoped": "404 not_found",
     "owner": "404 not_found"
   },
+  "GET /v1/threads/:id/cost-split": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
   "GET /v1/threads/:id/diagrams/:diagramId": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",

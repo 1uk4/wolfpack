@@ -160,6 +160,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   streamWorkspaceEvents: DEVICE_WOLF,
   getThreadGit: DEVICE_WOLF,
   getThreadCost: DEVICE_WOLF,
+  getThreadCostSplit: DEVICE_WOLF,
   getThread: DEVICE_WOLF,
   getAttachment: DEVICE_WOLF,
   getDiagram: DEVICE_WOLF,

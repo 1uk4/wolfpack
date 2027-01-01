@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChildStore } from "./child-store.js";
+import { childLinkRecorder } from "./child-links.js";
 import { checkRecord } from "./child-store-file.js";
 import type { ChildRecord } from "./subagent-store.js";
 import { quarantine } from "../../threads/threads.js";
@@ -32,6 +33,7 @@ function fromRow(raw: unknown): ChildRecord | string {
 /** The children kept in `<den>/wolfd/child-threads.json`. */
 export function childThreadStore(den: string): ChildStore {
   const file = childThreadsFile(den);
+  const recordLinks = childLinkRecorder(den);
   return {
     load(onError) {
       let raw: string;
@@ -51,6 +53,7 @@ export function childThreadStore(den: string): ChildStore {
           if (typeof r === "string") onError?.(new Error(`child-threads.json: skipped a child record (${r})`));
           else out.push(r);
         }
+        recordLinks(out);
         return out;
       } catch (e) {
         quarantine(file, e, onError);
@@ -62,6 +65,7 @@ export function childThreadStore(den: string): ChildStore {
       const tmp = `${file}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify({ threads: all.map(toRow) }));
       renameSync(tmp, file);
+      recordLinks(all);
     },
   };
 }

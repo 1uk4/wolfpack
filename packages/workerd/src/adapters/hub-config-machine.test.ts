@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PackPriceTableSchema } from "@wolfpack/protocol";
 import { parsePriceTable } from "@wolfpack/usage";
-import { withHubEnv, withMachineId, withUsagePrices } from "./hub-config.js";
+import { withHubEnv, withMachineId, withOwnerTimezone, withUsagePrices } from "./hub-config.js";
 
 describe("withHubEnv", () => {
   const hub = { hubUrl: "https://hub.test", token: "worker-token" };
@@ -61,5 +61,13 @@ describe("withUsagePrices", () => {
       })();
       expect(PackPriceTableSchema.safeParse(t).success).toBe(usageOk);
     }
+  });
+});
+
+describe("withOwnerTimezone", () => {
+  it("passes the pack's timezone to wolfd unless one is set already", () => {
+    expect(withOwnerTimezone({}, { timezone: "Europe/Berlin" })).toEqual({ WOLFPACK_OWNER_TIMEZONE: "Europe/Berlin" });
+    expect(withOwnerTimezone({ WOLFPACK_OWNER_TIMEZONE: "UTC" }, { timezone: "Europe/Berlin" }).WOLFPACK_OWNER_TIMEZONE).toBe("UTC");
+    expect(withOwnerTimezone({}, {})).toEqual({});
   });
 });

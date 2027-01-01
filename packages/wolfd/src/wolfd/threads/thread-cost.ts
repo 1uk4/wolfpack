@@ -6,14 +6,14 @@
  *  - after that `refresh()` (called when an ingest finishes, i.e. after a turn) reads only the bytes appended since the last
  *    read of each file, so the cost is the size of the new rows.
  * Seed and refresh run one at a time on one chain, so a row is never counted twice. A replaced ledger (see `replaced`) reseeds every
- * total under that same chain; a short replacement that keeps the same inode, size and first bytes is a known, low-risk miss. Rows without a `thread` stamp (older
- * `conv-<id>` rows) are not counted.
+ * total under that same chain; a short replacement that keeps the same inode, size and first bytes is a known, low-risk miss. `get` skips rows without a `thread` stamp; `split` does not.
  */
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { usage } from "../adapters/usage.js";
 import type { PriceTable, UsageEvent } from "../ports/usage.js";
-import type { ThreadCost } from "@wolfpack/protocol";
+import type { ThreadCost, ThreadCostSplit } from "@wolfpack/protocol";
+import { CostSplit, type SplitOptions } from "./cost/cost-split.js";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 const CHUNK = 4 * 1024 * 1024;
@@ -53,6 +53,7 @@ interface Acc {
 
 export interface ThreadCostSource {
   get(threadId: string): Promise<ThreadCost>;
+  split(threadId: string, workItemId?: string): Promise<ThreadCostSplit>;
   refresh(): Promise<void>;
 }
 
@@ -62,6 +63,7 @@ export class ThreadCosts implements ThreadCostSource {
   private readonly idents = new Map<string, Ident>();
   private readonly priceOverride: PriceTable | undefined;
   private partial = false;
+  private readonly splits: CostSplit | undefined;
   private seeded = false;
   private chain: Promise<void> = Promise.resolve();
 
@@ -76,9 +78,17 @@ export class ThreadCosts implements ThreadCostSource {
   /** `maxBytes` caps the seed read; `maxLineBytes` drops longer lines (usage rows are small); `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
   constructor(
     private readonly dir: string,
-    opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open; priceOverride?: PriceTable } = {},
+    opts: {
+      maxBytes?: number;
+      chunkBytes?: number;
+      maxLineBytes?: number;
+      open?: typeof open;
+      priceOverride?: PriceTable;
+      split?: SplitOptions;
+    } = {},
   ) {
     this.priceOverride = opts.priceOverride;
+    this.splits = opts.split ? new CostSplit(opts.split) : undefined;
     this.openFile = opts.open ?? open;
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.chunkBytes = opts.chunkBytes ?? CHUNK;
@@ -99,6 +109,12 @@ export class ThreadCosts implements ThreadCostSource {
       partial: this.partial,
       ...(a?.since ? { since: a.since } : {}),
     };
+  }
+
+  async split(threadId: string, workItemId?: string): Promise<ThreadCostSplit> {
+    if (!this.splits) throw new Error("ThreadCosts was built without split options");
+    await this.run(() => (this.seeded ? Promise.resolve() : this.seed()));
+    return this.splits.get(threadId, workItemId, this.partial);
   }
 
   /** Read the rows appended since the last read. Before the first read this does nothing: the seed will see them. */
@@ -183,6 +199,7 @@ export class ThreadCosts implements ThreadCostSource {
     if ((await Promise.all(files.map((f) => this.replaced(f)))).some(Boolean)) {
       // Replaced, truncated or rewritten: the totals include rows of the old content, so drop them all and seed again (still on the run chain).
       this.totals.clear();
+      this.splits?.clear();
       this.offsets.clear();
       this.idents.clear();
       this.discardOpen.clear();
@@ -299,7 +316,9 @@ export class ThreadCosts implements ThreadCostSource {
       if (!line.trim()) continue;
       try {
         const e = usage().parseEvent(JSON.parse(line), this.priceOverride);
-        if (e) this.add(e);
+        if (!e) continue;
+        this.add(e);
+        this.splits?.add(e);
       } catch {
         /* a torn line */
       }

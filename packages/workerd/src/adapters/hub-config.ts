@@ -39,6 +39,12 @@ export function withUsagePrices(env: NodeJS.ProcessEnv, pack: unknown): NodeJS.P
   return { ...env, WOLFPACK_USAGE_PRICES: JSON.stringify(prices) };
 }
 
+export function withOwnerTimezone(env: NodeJS.ProcessEnv, pack: unknown): NodeJS.ProcessEnv {
+  const tz = (pack as { timezone?: unknown } | null | undefined)?.timezone;
+  if (typeof tz !== "string" || env.WOLFPACK_OWNER_TIMEZONE?.trim()) return env;
+  return { ...env, WOLFPACK_OWNER_TIMEZONE: tz };
+}
+
 /** ~/.wolfpack/workerd (the ~/.wolfpack convention), or $WORKERD_CONFIG_DIR. */
 export const workerdConfigDir = (): string => resolveWorkerdConfigDir();
 export const hubConfigFile = (dir = workerdConfigDir()): string => join(dir, "hub.json");

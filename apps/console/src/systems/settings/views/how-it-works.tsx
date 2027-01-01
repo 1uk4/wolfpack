@@ -326,9 +326,11 @@ const CHIP = "rounded border border-border bg-background px-1.5 py-0.5 text-xs";
 export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly string[] | null; onOpen(n: FlowNode): void }): ReactNode {
   const lanes = useMemo(() => flowLanes(map), [map]);
   const [sel, setSel] = useState<number | null>(null);
-  const [done, setDone] = useState<{ map: SystemMap; lay: FlowLayout } | null>(null);
+  const [done, setDone] = useState<{ map: SystemMap; lay: FlowLayout | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   // A layout drawn for another map (a tab switch before the new one is ready) is never used.
   const lay = done?.map === map ? done.lay : null;
+  const failed = done?.map === map && done.lay === null;
   useEffect(() => {
     let live = true;
     void layoutMap(map).then(
@@ -336,13 +338,17 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
         if (live) setDone({ map, lay: l });
       },
       () => {
-        if (live) setDone(null);
+        if (live) setDone({ map, lay: null });
       },
     );
     return () => {
       live = false;
     };
-  }, [map]);
+  }, [map, attempt]);
+  const retry = (): void => {
+    setDone(null);
+    setAttempt((a) => a + 1);
+  };
   const box = useRef<HTMLDivElement>(null);
   const [cw, setCw] = useState(0);
   useEffect(() => {
@@ -418,8 +424,10 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
                 })}
               </div>
             </div>
+          ) : failed ? (
+            <StateBlock kind="error" text="Couldn't draw the map. Reload the page if Retry doesn't work." onRetry={retry} />
           ) : (
-            <p className="p-4 text-sm text-muted-foreground">Drawing the map…</p>
+            <StateBlock kind="loading" inline text="Drawing the map…" />
           )}
         </div>
         {scrolls ? (

@@ -7,6 +7,8 @@ import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
 import {
+  type DrainRequest,
+  type DrainStatus,
   SIGN_IN_PIPE_ENV,
   SIGN_IN_SAVED,
   SIGN_IN_SAVING,
@@ -529,6 +531,29 @@ export class Supervisor implements WolfRegistry {
       const slow = /timeout|abort/i.test(`${(e as Error).name} ${(e as Error).message}`);
       return slow && c.answered && Date.now() - c.answered.at < 30 * 60_000 ? c.answered.running : false;
     }
+  }
+
+  async wolfDrain(name: string, request: DrainRequest): Promise<DrainStatus | "unsupported"> {
+    const c = this.children.get(name);
+    if (c?.adopted && !this.wolfdUnits) return "unsupported";
+    if (!c?.url) throw new Error(`wolf ${name} is not online`);
+    let status: DrainStatus;
+    try {
+      status = (await postJson(c.url, `/v1/wolves/${encodeURIComponent(name)}/drain`, request, 2000, "PUT")) as DrainStatus;
+    } catch (e) {
+      if (/answered 404/.test((e as Error).message)) return "unsupported";
+      throw e;
+    }
+    if (status.draining) {
+      const running = status.waiting.map((w) => ({ ...(w.title ? { title: w.title } : {}), ...(w.subagent ? { subagent: true } : {}) }));
+      c.answered = { at: Date.now(), running: running.length > 0 && running };
+    }
+    return status;
+  }
+
+  async wolfUndrain(name: string, id: string): Promise<void> {
+    const url = this.children.get(name)?.url;
+    if (url) await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/drain?id=${encodeURIComponent(id)}`, {}, 2000, "DELETE");
   }
 
   /** F7-8: ask this wolf's wolfd to push its pooled observations for `workId` to the hub (its flushWorkObservations route). Rejects when the wolf is not online or wolfd refuses. */

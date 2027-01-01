@@ -167,7 +167,8 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
       return true;
     },
     status,
-    parked: (conversationId) => current()?.hold === "all" && holds.has(conversationId) && ![...running.values()].some((w) => w.conversationId === conversationId),
+    parked: (conversationId) =>
+      current()?.hold === "all" && holds.has(conversationId) && ![...running.values()].some((w) => w.conversationId === conversationId),
     heldAt: (conversationId) => (holds.has(conversationId) ? now() : released.get(conversationId)),
     setExempt(next) {
       exempt = next;

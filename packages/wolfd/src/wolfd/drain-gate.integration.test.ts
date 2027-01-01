@@ -121,8 +121,7 @@ describe.each(["clean", "kill"] as const)("calls held by a drain across a %s sto
 });
 
 const post = (r: RestartRig, id: string, what: string, body: unknown = {}) => r.api("POST", `/v1/threads/${encodeURIComponent(id)}/${what}`, body);
-const runLoop = (r: RestartRig, n = 1) =>
-  r.api("POST", "/v1/wolves/w1/loops/run", { workId: `work-demo-loop${n}`, runId: `run${n}`, whenBusy: "parallel" });
+const runLoop = (r: RestartRig, n = 1) => r.api("POST", "/v1/wolves/w1/loops/run", { workId: `work-demo-loop${n}`, runId: `run${n}`, whenBusy: "parallel" });
 const childrenOf = async (r: RestartRig, id: string) => (await r.api("GET", `/v1/threads/${encodeURIComponent(id)}/children`)).items as any[];
 const spawn = (name: string, task: string) => ({ tool: "subagent", input: { agent: "worker", name, task, cwd: rig!.cwd } });
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -221,13 +220,10 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
   });
 
   it("starts no queued sub-agent under `all`, and starts it once the drain is cancelled", async () => {
-    const r = await boot(
-      (call) => {
-        if (call.first.includes("FIRSTJOB") || call.first.includes("SECONDJOB")) return { hang: true };
-        return call.all.includes("tool_result") ? { text: "WAITING" } : { tools: [spawn("one", "FIRSTJOB"), spawn("two", "SECONDJOB")] };
-      },
-      "subagents:\n  maxRunning: 1\n",
-    );
+    const r = await boot((call) => {
+      if (call.first.includes("FIRSTJOB") || call.first.includes("SECONDJOB")) return { hang: true };
+      return call.all.includes("tool_result") ? { text: "WAITING" } : { tools: [spawn("one", "FIRSTJOB"), spawn("two", "SECONDJOB")] };
+    }, "subagents:\n  maxRunning: 1\n");
     const home = await r.home();
     await r.submit(home, "GO");
     await finished(r, home);

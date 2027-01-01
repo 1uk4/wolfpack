@@ -153,7 +153,20 @@ export class WolfServer {
       effectiveModel: (t, stored) => settings.effectiveModelView(t, stored),
     });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
-    this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff, holdsStart: (id) => !!drain?.holdsStart(id), parked: (id) => !!drain?.parked(id) });
+    this.subagents = wireChildren({
+      name,
+      opts,
+      settleMs,
+      focusStore,
+      threads,
+      emit,
+      registry,
+      classifier: () => cls.classifier,
+      ws,
+      handoff,
+      holdsStart: (id) => !!drain?.holdsStart(id),
+      parked: (id) => !!drain?.parked(id),
+    });
     handoff.installBridges();
     registry.makeThread(
       { id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) },

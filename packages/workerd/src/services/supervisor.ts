@@ -58,7 +58,7 @@ export interface SupervisorOptions {
   systemctl?: (args: string[]) => Promise<string>;
   /** Consecutive failed restarts tolerated before a wolf is marked failed. Default 10. */
   maxRestarts?: number;
-  /** SIGTERM → SIGKILL grace on shutdown. Default 5000. */
+  /** SIGTERM → SIGKILL grace on shutdown. Default 15000: every outer stop limit (unit, plist, desktop) stays above it. */
   graceMs?: number;
   savingGraceMs?: number;
   env?: NodeJS.ProcessEnv;
@@ -161,7 +161,7 @@ export class Supervisor implements WolfRegistry {
   constructor(private readonly opts: SupervisorOptions) {
     this.backoff = { baseMs: 500, capMs: 30_000, healthyResetMs: 60_000, ...opts.backoff };
     this.maxRestarts = opts.maxRestarts ?? 10;
-    this.graceMs = opts.graceMs ?? 5000;
+    this.graceMs = opts.graceMs ?? 15_000;
     this.savingGraceMs = opts.savingGraceMs ?? 15_000;
     this.command = opts.command ?? defaultWolfdCommand();
     this.transport = opts.transport ?? (opts.command ? "tcp" : "socket");

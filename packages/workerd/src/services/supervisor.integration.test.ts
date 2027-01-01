@@ -90,6 +90,22 @@ describe("Supervisor stopping a wolf that is saving a renewed sign-in", { timeou
     }
   });
 
+  it("gives a wolf still saving a sign-in longer than a busy one", async () => {
+    const s = await started(["alpha"], "report(); released(() => process.exit(0));", {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const stopping = s.stop();
+      for (const until = performance.now() + 500; performance.now() < until;) await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(kills()).toBe(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(kills()).toBe(1);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops several wolves side by side", async () => {
     const onTerm = `writeFileSync(root + "/" + name + ".term", ""); setInterval(() => existsSync(root + "/alpha.term") && existsSync(root + "/beta.term") && process.exit(0), 20);`;
     await (await started(["alpha", "beta"], onTerm, {})).stop();

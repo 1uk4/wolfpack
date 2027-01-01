@@ -162,7 +162,7 @@ export class Supervisor implements WolfRegistry {
     this.backoff = { baseMs: 500, capMs: 30_000, healthyResetMs: 60_000, ...opts.backoff };
     this.maxRestarts = opts.maxRestarts ?? 10;
     this.graceMs = opts.graceMs ?? 15_000;
-    this.savingGraceMs = opts.savingGraceMs ?? 15_000;
+    this.savingGraceMs = opts.savingGraceMs ?? 17_000;
     this.command = opts.command ?? defaultWolfdCommand();
     this.transport = opts.transport ?? (opts.command ? "tcp" : "socket");
     this.wolfdUnits = opts.wolfdUnits ?? this.command.some((a) => basename(a) === "wolfd-unit.sh");

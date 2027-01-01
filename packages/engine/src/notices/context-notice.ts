@@ -13,10 +13,10 @@
  * render and after a compaction (the baseline omits earlier system entries). pi-durable wraps whatever render returns,
  * so a frozen render returns the unwrapped text.
  *
- * State is in memory and small (a hash plus the list lines of each section): after a wolfd restart the first render of a
- * conversation compares the frozen text with the fresh one, so a change is announced at most once more. A deleted or
- * closed thread calls `forgetContext`. Counts in parentheses (entry counts in the KB outline) are not announced: they
- * drift with every sweep. Subagent children are never frozen (`excludeFromFreeze`).
+ * State is in memory and small (a hash plus each section's list lines): after a wolfd restart a change is announced at most
+ * once more. A deleted or closed thread calls `forgetContext`. Entry counts in parentheses are not announced (every sweep
+ * moves them). Subagent children (`freezeForSubagent`) get no notice and keep only a mark: the transcript holds their frozen
+ * text, through a resume or restart, until a compaction. Their active_task stays live, so they still hear of a rebind.
  */
 import { createHash } from "node:crypto";
 /** Added to the context when nothing is bound. (@wolfpack/memory re-exports it.) */
@@ -41,7 +41,7 @@ interface Seen {
 }
 
 const seen = new Map<string, Map<string, Seen>>();
-const unfrozen = new Set<string>();
+const subagents = new Set<string>();
 const keyOf = (den: string, conversationId: string | number) => `${den}\u0000${conversationId}`;
 
 /** How the model re-reads what a section carries. The notice grammar below is built from these exact names and tails. */
@@ -92,9 +92,8 @@ function digest(name: string, text: string): Digest {
 const isTransient = (name: string, text: string) =>
   name === "active_task" && (/^## Active Task\n\nBound to \S+ \(loading\.\.\.\)/.test(text) || text.startsWith("## Active Task\n\nError:"));
 
-/** Subagent children keep the old per-request behaviour: no freezing, no notice. */
-export function excludeFromFreeze(den: string, conversationId: string | number): void {
-  unfrozen.add(keyOf(den, conversationId));
+export function freezeForSubagent(den: string, conversationId: string | number): void {
+  subagents.add(keyOf(den, conversationId));
 }
 
 /**
@@ -111,7 +110,7 @@ export function freezeSection(
   refresh?: Seen["refresh"],
 ): string | undefined {
   const k = keyOf(den, conversationId);
-  if (unfrozen.has(k)) return fresh;
+  if (subagents.has(k)) return name === "active_task" || shown === undefined ? fresh : unwrap(name, shown);
   const sections = seen.get(k) ?? new Map<string, Seen>();
   seen.set(k, sections);
   const prev = sections.get(name);
@@ -186,5 +185,5 @@ export async function pendingContextNotice(den: string, conversationId: string |
 /** A deleted or closed conversation frees its memory. */
 export function forgetContext(den: string, conversationId: string | number): void {
   seen.delete(keyOf(den, conversationId));
-  unfrozen.delete(keyOf(den, conversationId));
+  subagents.delete(keyOf(den, conversationId));
 }

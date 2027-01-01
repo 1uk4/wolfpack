@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { section } from "../extension/index.js";
-import { excludeFromFreeze, forgetContext, pendingContextNotice, UNBOUND_CONTEXT } from "../notices/context-notice.js";
+import { forgetContext, freezeForSubagent, pendingContextNotice, UNBOUND_CONTEXT } from "../notices/context-notice.js";
 import { adaptToDurable, toDurableResult } from "./durable.js";
 
 describe("toDurableResult", () => {
@@ -146,14 +146,22 @@ describe("frozen sections", () => {
     expect((await pendingContextNotice(den, "50")).text).toBe("");
   });
 
-  it("does not freeze a subagent child, and forgetting a conversation drops its state", async () => {
-    const text = { kb: "- a (1)", task: UNBOUND };
-    const { kb, den } = setup(text);
-    excludeFromFreeze(den, "60");
-    text.kb = "- a (1)\n- b (1)";
-    expect(await kb.render({ conversationId: "60", shown: { kb_access: tagged("kb_access", "- a (1)") } }, ctx)).toBe(text.kb);
+  it("keeps a subagent child's shown text without a notice, shows fresh text when nothing is shown, and leaves its active_task live", async () => {
+    const text = { kb: "- a (1)\n- b (1)", task: bound("work-wolfpack-AbC1234", "T") };
+    const { kb, task, den } = setup(text);
+    freezeForSubagent(den, "60");
+    const shown = { kb_access: tagged("kb_access", "- a (1)"), active_task: tagged("active_task", UNBOUND) };
+    expect(await kb.render({ conversationId: "60", shown }, ctx)).toBe("- a (1)");
+    expect(await task.render({ conversationId: "60", shown }, ctx)).toBe(text.task);
     expect((await pendingContextNotice(den, "60")).text).toBe("");
+    expect(await kb.render({ conversationId: "60", shown: {} }, ctx)).toBe(text.kb);
+    forgetContext(den, "60");
+    expect(await task.render({ conversationId: "60", shown }, ctx)).toBe(UNBOUND);
+  });
 
+  it("forgetting a conversation drops its state", async () => {
+    const text = { kb: "- a (1)\n- b (1)", task: UNBOUND };
+    const { kb, den } = setup(text);
     await kb.render({ conversationId: "61", shown: { kb_access: tagged("kb_access", "- a (1)") } }, ctx);
     expect((await pendingContextNotice(den, "61")).text).not.toBe("");
     forgetContext(den, "61");

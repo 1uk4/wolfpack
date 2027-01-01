@@ -244,6 +244,23 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     await until("the queued sub-agent to start", () => r.calls.some((c) => c.first.includes(job)));
   });
 
+  it("does not resume the sub-agent of a loop run that had ended when the restart came", async () => {
+    const r = await boot((call, restarted) => {
+      if (call.first.includes("CHILDWORK")) return restarted ? { text: "CHILD-RESULT" } : { hang: true };
+      if (!call.all.includes("LOOPJOB")) return { text: "HOME" };
+      return call.all.includes("tool_result") ? { text: "SUMMARY: done" } : spawn("kid", "CHILDWORK");
+    });
+    const home = await r.home();
+    await runLoop(r);
+    await until("the run's result", () => r.workPosts[0]);
+    await until("the sub-agent's call", () => r.calls.some((c) => c.first.includes("CHILDWORK")));
+    await r.restart("clean");
+    await r.submit(home, "GO");
+    await until("the home reply", () => r.calls.some((c) => c.restarted && c.last.includes("GO")));
+    await finished(r, home);
+    expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toEqual([]);
+  });
+
   it("rejects a drain request it does not understand", async () => {
     const r = await boot(() => ({ text: "DONE" }));
     await expect(drain(r, "PUT", { id: "d1", hold: "some", leaseSeconds: 60 })).rejects.toThrow("400");

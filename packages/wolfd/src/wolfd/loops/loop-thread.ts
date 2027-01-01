@@ -398,8 +398,9 @@ export class LoopThreads {
   }
 
   async halt(rows: SavedThread[], cutOffChildren: (threadId: string) => string[]): Promise<void> {
-    for (const r of rows.filter(isCutOff)) {
-      for (const id of [r.conversationId, ...cutOffChildren(r.id)]) await this.d.opts.conversations?.halt?.(id);
+    for (const r of rows.filter((row) => row.kind === "loop")) {
+      const own = isCutOff(r) ? [r.conversationId] : [];
+      for (const id of [...own, ...cutOffChildren(r.id)]) await this.d.opts.conversations?.halt?.(id);
     }
   }
 

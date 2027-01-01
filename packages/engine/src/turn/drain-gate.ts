@@ -34,6 +34,7 @@ export interface DrainGate {
   cancel(id?: string): boolean;
   status(): DrainStatus;
   heldAt(conversationId: string): number | undefined;
+  parked(conversationId: string): boolean;
   setExempt(exempt: (conversationId: string) => boolean): void;
 }
 
@@ -166,6 +167,7 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
       return true;
     },
     status,
+    parked: (conversationId) => current()?.hold === "all" && holds.has(conversationId) && ![...running.values()].some((w) => w.conversationId === conversationId),
     heldAt: (conversationId) => (holds.has(conversationId) ? now() : released.get(conversationId)),
     setExempt(next) {
       exempt = next;

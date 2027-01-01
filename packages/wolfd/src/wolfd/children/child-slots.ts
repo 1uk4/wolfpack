@@ -45,8 +45,9 @@ const queuedToStart = (ctx: ChildCtx): ChildRecord[] => ctx.records.filter((r) =
 
 /** Take a wolf slot and a host slot, or neither. Never throws. */
 async function take(ctx: ChildCtx, id: string): Promise<boolean> {
-  if (ctx.closed || ctx.held.size >= ctx.maxRunning) return false;
-  if (!(await ctx.pool.tryAcquire(id))) return false;
+  const parked = [...ctx.held].filter((child) => ctx.port.parked?.(child)).length;
+  if (ctx.closed || ctx.held.size - parked >= ctx.maxRunning) return false;
+  if (!(await ctx.pool.tryAcquire(id, parked))) return false;
   if (ctx.closed) {
     ctx.pool.release(id); // wolfd closed while the slot was being taken
     return false;

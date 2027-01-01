@@ -61,6 +61,7 @@ export interface SubagentOptions {
 export interface SubagentPort {
   readonly name: string;
   holdsStart?(parentThreadId: string): boolean;
+  parked?(childThreadId: string): boolean;
   readonly den: string;
   /** Where the child records are kept. */
   readonly childSet: ChildSet;

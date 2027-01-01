@@ -30,6 +30,11 @@ export class WolfDrain {
     return now.draining && now.hold === "all" && !this.inLoopRun(parentThreadId);
   }
 
+  parked(threadId: string): boolean {
+    const thread = this.d.threads.get(threadId);
+    return !!thread && this.d.gate.parked(thread.conv.id);
+  }
+
   start(request: DrainRequest): DrainStatus {
     this.d.gate.start(request);
     return this.status();

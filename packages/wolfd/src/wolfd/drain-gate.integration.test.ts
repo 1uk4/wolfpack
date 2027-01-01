@@ -1,5 +1,5 @@
 // wolfpack-test: no-cache
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -242,6 +242,42 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     await drain(r, "DELETE");
     const job = queued.title === "one" ? "FIRSTJOB" : "SECONDJOB";
     await until("the queued sub-agent to start", () => r.calls.some((c) => c.first.includes(job)));
+  });
+
+  it.each([
+    ["the wolf's", "subagents:\n  maxRunning: 1\n", 0],
+    ["the host's", "", 5],
+  ] as const)("starts a loop run's sub-agent while a held chat sub-agent fills %s limit", async (_limit, yaml, otherWolves) => {
+    let loopCalls = 0;
+    const r = await boot((call) => {
+      if (call.first.includes("CHATJOB")) return call.all.includes("tool_result") ? { text: "CHAT-DONE" } : bash(onceCommand);
+      if (call.first.includes("LOOPKID")) return { hang: true };
+      if (call.all.includes("LOOPJOB")) return [bash(": parked:lg"), spawn("kid", "LOOPKID")][loopCalls++] ?? { text: "SUMMARY: done" };
+      if (call.last.includes("MORE")) return spawn("extra", "EXTRAJOB");
+      if (call.first.includes("EXTRAJOB")) return { hang: true };
+      return call.all.includes("tool_result") ? { text: "WAITING" } : spawn("chat", "CHATJOB");
+    }, yaml);
+    mkdirSync(file(r, "../slots"), { recursive: true });
+    for (let n = 0; n < otherWolves; n++)
+      writeFileSync(file(r, `../slots/other~${n}.json`), JSON.stringify({ pid: process.pid, wolf: "other", child: `${n}` }));
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await parked(r, "go");
+    await finished(r, home);
+    await runLoop(r);
+    await parked(r, "lg");
+    await holdAll(r);
+    openGate(r, "go");
+    await heldCalls(r, 1);
+    openGate(r, "lg");
+    await until("the loop's sub-agent to start", () => r.calls.some((c) => c.first.includes("LOOPKID")), 8_000);
+    await drain(r, "DELETE");
+    await until("the chat sub-agent's command", () => lines(r, "ran").length);
+    await until("the chat sub-agent to finish", async () => (await childrenOf(r, home)).some((c) => c.title === "chat" && c.state === "done"));
+    await r.submit(home, "MORE", "followUp");
+    await until("the later sub-agent", async () => (await childrenOf(r, home)).find((c) => c.title === "extra"));
+    const states = Object.fromEntries((await childrenOf(r, home)).map((c) => [c.title, c.state]));
+    expect(states).toMatchObject({ extra: "queued" });
   });
 
   it("does not resume the sub-agent of a loop run that had ended when the restart came", async () => {

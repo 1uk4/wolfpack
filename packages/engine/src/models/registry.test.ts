@@ -12,7 +12,7 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { join } from "node:path";
 import { resolveModelTable, tierPiProvider } from "./tiers.js";
 import { resolveWolfModel } from "../config/wolfconfig/tiers.js";
-import { PROVIDER_FACTORIES } from "../providers/index.js";
+import { LOOKUP_MODELS, PROVIDER_FACTORIES } from "../providers/index.js";
 import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./registry.js";
 
 const fakeProvider = () => {
@@ -51,6 +51,29 @@ const withPlugin = (createProvider: (o: any) => any) => ({
 
 const DEN_ROOT = mkdtempSync(join(tmpdir(), "models-test-"));
 afterAll(() => rmSync(DEN_ROOT, { recursive: true, force: true }));
+
+describe("anthropic models with an API key", () => {
+  it("resolves Opus 5.6 and Sonnet 5.6, which pi-ai lacks, and leaves pi-ai's own models unchanged", () => {
+    const serving = createModels();
+    serving.setProvider(PROVIDER_FACTORIES.anthropic!({ cwd: "/w", env: {} }).provider);
+    expect(serving.getModel("anthropic", "claude-opus-5-6")).toMatchObject({
+      id: "claude-opus-5-6",
+      name: "Claude Opus 5.6",
+      contextWindow: 1_000_000,
+      cost: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+    });
+    expect(serving.getModel("anthropic", "claude-sonnet-5-6")).toMatchObject({
+      id: "claude-sonnet-5-6",
+      name: "Claude Sonnet 5.6",
+      contextWindow: 1_000_000,
+      cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+    });
+    const piAi = createModels();
+    piAi.setProvider(anthropicProvider());
+    expect(serving.getModel("anthropic", "claude-opus-5-5")).toEqual(piAi.getModel("anthropic", "claude-opus-5-5"));
+    expect(LOOKUP_MODELS.anthropic!({ cwd: "/w", env: {} }).map((m) => m.id)).toContain("claude-sonnet-5-6");
+  });
+});
 
 describe("buildWolfModels", () => {
   it("anthropic-only tiers: no custom registry (engine default), plug-in provider never created", () => {

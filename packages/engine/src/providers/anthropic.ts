@@ -1,5 +1,30 @@
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { DEFAULT_PRICES } from "@wolfpack/usage";
 import type { ProviderFactory } from "./types.js";
+
+const ADDED_MODELS = [
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6", like: "claude-opus-5-5" },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", like: "claude-sonnet-5-5" },
+];
+
+function withAddedModels<M extends { id: string; name: string; cost?: unknown }>(models: readonly M[]): M[] {
+  const added = ADDED_MODELS.flatMap(({ id, name, like }) => {
+    const base = models.find((m) => m.id === like);
+    const price = DEFAULT_PRICES.models[`anthropic/${id}`];
+    if (!base || !price || models.some((m) => m.id === id)) return [];
+    return [{ ...base, id, name, cost: { ...price } }];
+  });
+  return [...models, ...added];
+}
+
+export function anthropicWithAddedModels(): ReturnType<typeof anthropicProvider> {
+  const provider = anthropicProvider();
+  return {
+    ...provider,
+    getModels: () => withAddedModels(provider.getModels()),
+    getAllModels: () => withAddedModels(provider.getAllModels!()),
+  };
+}
 
 let announced = false;
 
@@ -35,7 +60,7 @@ export function anthropicBaseUrlOverride(env: NodeJS.ProcessEnv): string | undef
  * 127.0.0.1. pi-ai bakes https://api.anthropic.com into its models, so the override is applied where requests are made.
  */
 export const anthropicFactory: ProviderFactory = (ctx) => {
-  const provider = anthropicProvider();
+  const provider = anthropicWithAddedModels();
   const baseUrl = anthropicBaseUrlOverride(ctx.env);
   if (!baseUrl) return { provider };
   return {
@@ -48,4 +73,4 @@ export const anthropicFactory: ProviderFactory = (ctx) => {
 };
 
 /** Model list for a lookup-only anthropic provider (no key, no network). */
-export const anthropicLookupModels = () => anthropicProvider().getModels();
+export const anthropicLookupModels = () => anthropicWithAddedModels().getModels();

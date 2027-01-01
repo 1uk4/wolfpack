@@ -24,7 +24,7 @@ export const ThreadSummarySchema = z.object({
   turnStartedAt: z.iso.datetime({ offset: true }).optional(),
   /** Additive: since when the context has been compacting; present only while it does. */
   compactingSince: z.iso.datetime({ offset: true }).optional(),
-  /** Additive: when the running turn last had an event, sent once that is 10 minutes ago (time asleep not counted). */
+  /** Additive: when the running turn last had an event, sent once that is 10 minutes ago on the monotonic clock of wolfd. */
   quietSince: z.iso.datetime({ offset: true }).optional(),
   /** Additive: when the last turn ended in an error or was aborted as stalled (never by an owner stop); gone when a turn starts, and after a wolfd restart. */
   erroredAt: z.iso.datetime({ offset: true }).optional(),

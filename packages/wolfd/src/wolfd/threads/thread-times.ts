@@ -10,7 +10,7 @@ export class ThreadTimes {
   private erroredAt: string | undefined;
   private stalledAt: string | undefined;
 
-  // The monotonic clock stands still while the machine sleeps, so waking up does not claim a long silence.
+  // Monotonic, so a wall-clock jump does not claim a long silence; whether it counts sleep is unverified on macOS.
   private lastEvent = performance.now();
 
   compacting(on: boolean): void {

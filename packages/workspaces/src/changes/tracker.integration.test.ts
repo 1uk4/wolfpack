@@ -1,9 +1,20 @@
-import { existsSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setGitCommand } from "../git.js";
 import { makeTempRepo, type TempRepo } from "../temp-repo.js";
 import { createChangeTracker } from "./index.js";
+
+const unreadable = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  const readFile = (async (...args: Parameters<typeof fs.readFile>) => {
+    if (args[0] === unreadable.path) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    return fs.readFile(...args);
+  }) as typeof fs.readFile;
+  return { ...fs, readFile };
+});
 
 let root: string;
 let den: string;
@@ -267,5 +278,249 @@ describe("change tracker edge cases", () => {
     expect(listed.filter((p) => p.includes("connections") || p === "filelink")).toEqual([]);
     expect(await t.getDiff(set.id, "den/connections/a.json")).toBe("");
     repo.cleanup();
+  });
+});
+
+describe("change tracker rescans", () => {
+  let repo: TempRepo;
+  let prevGit: string | undefined;
+  afterEach(() => {
+    unreadable.path = "";
+    if (prevGit) setGitCommand(prevGit);
+    prevGit = undefined;
+    repo?.cleanup();
+  });
+  const countGit = () => {
+    const log = join(den, "git.log");
+    const wrapper = join(den, "git.sh");
+    writeFileSync(wrapper, `#!/bin/sh\necho "$1" >> '${log}'\nexec git "$@"\n`, { mode: 0o755 });
+    prevGit = setGitCommand(wrapper);
+    return () => {
+      const n = existsSync(log) ? readFileSync(log, "utf8").split("\n").length - 1 : 0;
+      rmSync(log, { force: true });
+      return n;
+    };
+  };
+  // A clock ahead of the file times, so no result counts as too fresh to keep.
+  const later = () => Date.now() + 60_000;
+  const changedRepo = (n: number) => {
+    repo = makeTempRepo();
+    for (let i = 0; i < n; i++) writeFileSync(join(repo.dir, `f${i}.txt`), "old\n");
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "base"]);
+    for (let i = 0; i < n; i++) writeFileSync(join(repo.dir, `f${i}.txt`), "new\n");
+  };
+
+  it("starts the same number of git processes after a no-op command whatever the size of the set", async () => {
+    const afterNoOp: number[] = [];
+    for (const n of [1, 8]) {
+      changedRepo(n);
+      const t = createChangeTracker({ denDir: den, now: later });
+      const set = t.openSet({ threadId: `t${n}`, root: repo.dir });
+      await t.noteBash(set.id);
+      const started = countGit();
+      await t.noteBash(set.id);
+      afterNoOp.push(started());
+      expect(t.getSet(set.id)!.files).toHaveLength(n);
+      setGitCommand(prevGit!);
+      repo.cleanup();
+    }
+    expect(afterNoOp).toEqual([2, 2]);
+  });
+
+  it("neither copies nor diffs files that are reported but hold the base's content", async () => {
+    changedRepo(8);
+    repo.git(["commit", "-qam", "all new"]);
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    const started = countGit();
+    const all = Array.from({ length: 8 }, (_, i) => `f${i}.txt`);
+    await t.refresh(set.id, all);
+    expect(started()).toBe(2);
+    expect(t.getSet(set.id)!.files).toEqual([]);
+    expect(existsSync(join(den, "changes"))).toBe(false);
+    await t.noteTouch(set.id, join(repo.dir, "f2.txt"));
+    await t.noteTouch(set.id, join(repo.dir, "f2.txt"));
+    expect(started()).toBe(1);
+    writeFileSync(join(repo.dir, "f2.txt"), "edited\n");
+    await t.refresh(set.id, ["f2.txt"]);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ path: "f2.txt", source: "git" }]);
+    writeFileSync(join(repo.dir, "f2.txt"), "new\n");
+    chmodSync(join(repo.dir, "f0.txt"), 0o755);
+    writeFileSync(join(repo.dir, "f1.txt"), "new\nmore\n");
+    await t.refresh(set.id, all);
+    expect(t.getSet(set.id)!.files).toMatchObject([
+      { path: "f0.txt", status: "M", added: 0, removed: 0 },
+      { path: "f1.txt", status: "M", added: 1, removed: 0 },
+    ]);
+  });
+
+  it("notices a same-size rewrite right after a scan, and one with its modification time put back", async () => {
+    changedRepo(1);
+    const p = join(repo.dir, "f0.txt");
+    const added = async (now: () => number) => {
+      const t = createChangeTracker({ denDir: den, now });
+      const set = t.openSet({ threadId: "t1", root: repo.dir });
+      writeFileSync(p, "old\nab\n");
+      utimesSync(p, 1000, 1000); // whole seconds, so it can be put back exactly
+      await t.noteBash(set.id);
+      writeFileSync(p, "a\nb\ncd\n");
+      utimesSync(p, 1000, 1000);
+      await t.noteBash(set.id);
+      return t.getSet(set.id)!.files[0]!.added;
+    };
+    expect(await added(Date.now)).toBe(3);
+    expect(await added(later)).toBe(3); // only ctime tells: the result was kept
+  });
+
+  it("follows a file that is deleted and then restored", async () => {
+    changedRepo(2);
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    await t.noteBash(set.id);
+    rmSync(join(repo.dir, "f0.txt"));
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files.map((f) => f.status)).toEqual(["D", "M"]);
+    writeFileSync(join(repo.dir, "f0.txt"), "old\n");
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files.map((f) => f.path)).toEqual(["f1.txt"]);
+  });
+
+  it("recounts against the new base after it moves, though the file itself did not change", async () => {
+    repo = makeTempRepo();
+    repo.commitFile("a.txt", "1\n");
+    repo.git(["branch", "base"]);
+    repo.commitFile("a.txt", "1\n2\n");
+    writeFileSync(join(repo.dir, "a.txt"), "1\n2\n3\n");
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir, baseRef: "base" });
+    await t.noteBash(set.id);
+    repo.git(["branch", "-f", "base", "HEAD"]);
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ path: "a.txt", added: 1, removed: 0 }]);
+  });
+
+  it("does not keep the counts of a git run that failed", async () => {
+    changedRepo(1);
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    const broken = join(den, "broken.sh");
+    writeFileSync(broken, '#!/bin/sh\n[ "$2" = --no-index ] && exit 128\nexec git "$@"\n', { mode: 0o755 });
+    prevGit = setGitCommand(broken);
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ added: 0, removed: 0 }]);
+    setGitCommand(prevGit);
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ added: 1, removed: 1 }]);
+  });
+
+  it("keeps a file's entry through a passing read error and counts it on the next scan", async () => {
+    changedRepo(1);
+    const p = join(repo.dir, "f0.txt");
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    unreadable.path = p;
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toEqual([]);
+    unreadable.path = "";
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ status: "M", added: 1 }]);
+    writeFileSync(p, "new\nmore\n");
+    unreadable.path = p;
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ status: "M", added: 1 }]);
+    unreadable.path = "";
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toMatchObject([{ status: "M", added: 2 }]);
+  });
+
+  it("applies the other files, in one change, when one file cannot be scanned", async () => {
+    changedRepo(1);
+    const versions: number[] = [];
+    const logged: string[] = [];
+    const t = createChangeTracker({ denDir: den, now: later, emit: (e) => versions.push(e.version), log: (line) => logged.push(line) });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    const a = join(repo.dir, "a");
+    writeFileSync(a, "was a file\n");
+    await t.refresh(set.id, [a]);
+    rmSync(a);
+    mkdirSync(a);
+    writeFileSync(join(a, "b"), "now inside a folder\n");
+    await t.refresh(set.id, ["a", "a/b", "f0.txt"]);
+    expect(t.getSet(set.id)!.files.map((f) => f.path)).toEqual(["f0.txt"]);
+    expect(versions).toEqual([1, 2]);
+    await t.refresh(set.id, ["a/b"]);
+    expect(logged).toHaveLength(1);
+  });
+
+  it("lists a base once when the listing fails, and still compares each file", async () => {
+    changedRepo(8);
+    repo.git(["commit", "-qam", "all new"]);
+    const log = join(den, "ls-tree.log");
+    const broken = join(den, "broken.sh");
+    writeFileSync(broken, `#!/bin/sh\n[ "$1" = ls-tree ] && echo x >> '${log}' && exit 128\nexec git "$@"\n`, { mode: 0o755 });
+    prevGit = setGitCommand(broken);
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    const all = Array.from({ length: 8 }, (_, i) => `f${i}.txt`);
+    await t.refresh(set.id, all);
+    expect(t.getSet(set.id)!.files).toEqual([]);
+    expect(readFileSync(log, "utf8")).toBe("x\n");
+  });
+
+  it("computes a just-written file again, and reuses it once its times have settled", async () => {
+    changedRepo(1);
+    const written = statSync(join(repo.dir, "f0.txt")).ctimeMs;
+    let clock = written + 1000;
+    const t = createChangeTracker({ denDir: den, now: () => clock });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    await t.noteBash(set.id);
+    const started = countGit();
+    await t.noteBash(set.id);
+    expect(started()).toBe(3);
+    clock = written + 60_000;
+    await t.noteBash(set.id);
+    started();
+    await t.noteBash(set.id);
+    expect(started()).toBe(2);
+  });
+
+  it("saves no copy through a symlink that replaced a file equal to the base", async () => {
+    changedRepo(2);
+    repo.git(["commit", "-qam", "all new"]);
+    const p = join(repo.dir, "f0.txt");
+    const t = createChangeTracker({ denDir: den, now: later });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    await t.refresh(set.id, ["f0.txt"]);
+    rmSync(p);
+    symlinkSync("f1.txt", p);
+    await t.noteTouch(set.id, p);
+    expect(existsSync(join(den, "changes"))).toBe(false);
+  });
+
+  it("leaves no copy of a touch still running when its thread closes", async () => {
+    changedRepo(1);
+    const t = createChangeTracker({ denDir: den });
+    for (const closeSetFirst of [false, true]) {
+      const set = t.openSet({ threadId: "t1", root: repo.dir });
+      const touch = t.noteTouch(set.id, join(repo.dir, "f0.txt"));
+      if (closeSetFirst) t.closeSet(set.id);
+      await t.closeThread("t1");
+      await touch;
+      expect(existsSync(join(den, "changes", "t1"))).toBe(false);
+    }
+  });
+
+  it("publishes nothing and leaves no copies for a thread closed during a scan", async () => {
+    changedRepo(20);
+    const events: string[] = [];
+    const t = createChangeTracker({ denDir: den, emit: (e) => events.push(e.setId) });
+    const set = t.openSet({ threadId: "t1", root: repo.dir });
+    const scan = t.noteBash(set.id).catch(() => undefined);
+    while (!existsSync(join(den, "changes", "t1"))) await new Promise((r) => setTimeout(r, 2));
+    await t.closeThread("t1");
+    await scan;
+    expect(events).toEqual([]);
+    expect(existsSync(join(den, "changes", "t1"))).toBe(false);
   });
 });

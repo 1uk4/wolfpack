@@ -94,6 +94,13 @@ function respond(context) {
   return fauxAssistantMessage(results.map((r, i) => `[step ${i + 1}] ${textOf(r)}`).join("\n"));
 }
 
+const debugLog = flag("--debug-log");
+if (debugLog) {
+  const { startRecording } = await import("../../../dist/debug/recorder/start.js");
+  const { wolfProbes } = await import("../../../dist/debug/recorder/probes/index.js");
+  startRecording({ src: "wolf", probes: wolfProbes, write: (batch) => appendFileSync(debugLog, batch.map((r) => `${JSON.stringify(r)}\n`).join("")) });
+}
+
 const wolf = await startTestWolf({
   root,
   name: basename(root),

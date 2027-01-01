@@ -39,6 +39,7 @@ import { engineVersion } from "./version.js";
 import { steerConversation, stopConversation } from "./interrupt.js";
 import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
+import { requestMarkExtension } from "./request-mark.js";
 import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -192,6 +193,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const registry = createRegistry();
   for (const ext of opts.extensions ?? []) registry.install(ext);
   registry.install(subagentOwnerExtension);
+  registry.install(requestMarkExtension);
   const cutLog = createCutLog();
   registry.install(cutLog.extension);
   /** Cut calls by call id -> the wording their tool-end shows (stream only; the model reads the note entry). */

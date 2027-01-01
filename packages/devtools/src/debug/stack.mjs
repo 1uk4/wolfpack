@@ -11,12 +11,15 @@ export async function startDebugStack({ build, tokensPerSecond, recording }) {
   const { parseRecord } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
   const { startRecording } = await import(pathToFileURL(path.join(ROOT, "packages/devtools/dist/debug/recorder/start.js")).href);
   let idLog;
+  let wolfLog;
   const stack = await startStack({
     keys: [],
     wolves: ["w1"],
     prepare: (dir) => {
       idLog = `${dir}/wolves/w1/submit-ids.log`;
-      return { wolfArgs: ["--id-log", idLog, ...(tokensPerSecond ? ["--tokens-per-second", String(tokensPerSecond)] : [])] };
+      wolfLog = `${dir}/wolves/w1/debug-records.jsonl`;
+      const debugLog = recording ? ["--debug-log", wolfLog] : [];
+      return { wolfArgs: ["--id-log", idLog, ...debugLog, ...(tokensPerSecond ? ["--tokens-per-second", String(tokensPerSecond)] : [])] };
     },
     serveConsole: async ({ hubUrl, dir }) => {
       const header = () => ({ commit: build.commit, dirty: build.dirty, build: build.build, conditions: ["throwaway-hub", "scripted-model"] });
@@ -25,7 +28,22 @@ export async function startDebugStack({ build, tokensPerSecond, recording }) {
       const port = await freePort();
       await new Promise((ok, fail) => server.once("error", fail).listen(port, "127.0.0.1", ok));
       const stopRecording = recording ? startRecording({ src: "hub", write: debug.add }) : () => {};
-      const close = () => (stopRecording(), new Promise((done) => (server.close(done), server.closeAllConnections())));
+      let read = 0;
+      const collect = () => {
+        const text = fs.existsSync(wolfLog) ? fs.readFileSync(wolfLog) : Buffer.alloc(0);
+        const end = text.lastIndexOf(10) + 1;
+        if (end <= read) return;
+        debug.add(
+          text
+            .toString("utf8", read, end)
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line)),
+        );
+        read = end;
+      };
+      const collecting = setInterval(collect, 250);
+      const close = () => (clearInterval(collecting), stopRecording(), new Promise((done) => (server.close(done), server.closeAllConnections())));
       return { url: `http://127.0.0.1:${port}`, close };
     },
   });

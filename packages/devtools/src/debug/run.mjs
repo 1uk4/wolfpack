@@ -13,6 +13,7 @@ const { values, positionals } = parseArgs({
     "tokens-per-second": { type: "string", default: "40" },
     messages: { type: "string", default: "1" },
     recording: { type: "string", default: "on" },
+    queued: { type: "string", default: "0" },
   },
 });
 const [action = "check"] = positionals;
@@ -38,7 +39,9 @@ if (action === "serve") console.log(`console: ${stack.console}\nsign in: ${stack
 else
   try {
     const { check } = await import("./check.mjs");
-    console.log(JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages), recording })));
+    console.log(
+      JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages), queued: Number(values.queued), recording })),
+    );
   } finally {
     await stop();
   }

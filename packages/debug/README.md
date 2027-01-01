@@ -25,8 +25,20 @@ One JSON line per fact. The first line is the run header, every later line a rec
 The hub puts the `trace` on its answer as `Server-Timing`, and the console's `request` span of the same call carries it too: join on `trace`.
 `serve` gives the run at `<console url>/__debug/run`; `check` prints one joined submit as `read`.
 
+## Wolf records (throwaway stack only)
+
+The scripted wolf writes its own records to a file the stack adds to the same run. `ids.msg` is the submit's Idempotency-Key.
+
+- `submit`: the wolf taking a message; `tags.stage` is the disposition (`started`, `steered`, `queued`).
+- `wait`: one named wait in `tags.stage` (`work-item-open`, `before-turn`, `task-notice`, `engine-submit`, `queued-behind-turn`, `hub-read`, `hub-write`, `tool.<name>`). A hub call carries the hub's `trace`, and `ids.msg` only while the message was being taken.
+- `input.placed`, `input.resent`, `reply`: a message entering the transcript, re-sent after a Stop, and the turn (`tags.stage`) that took it. Messages with the same turn share one reply.
+- `model.request`, `model.first-text`: one model request and its time to first text, by turn.
+- `sent.turn-start`, `sent.first-text`, `sent.turn-end.<reason>`: events put on the thread stream; `ids.seq` is the event id the console records too.
+
+`check` prints one timeline per message as `timelines`; `--queued n` sends a long message, queues n-1 more behind it and presses Stop.
+
 A hub or wolf measurement is a file in `packages/devtools/src/debug/recorder/probes/` plus one line in its `index.ts`.
-Product code only publishes on a `node:diagnostics_channel` channel (`wolfpack:hub.request`).
+Product code only publishes on a `node:diagnostics_channel` channel (`wolfpack:hub.request`, `wolfpack:wolf.*`).
 
 ## Reading a preview's run
 

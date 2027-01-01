@@ -10,8 +10,9 @@ function joinedRead(records) {
   }
 }
 
-export async function check(stack, { words, messages, recording }) {
+export async function check(stack, { words, messages, queued, recording }) {
   const { chromium } = await import("playwright-core");
+  const { timelines } = await import("../../dist/debug/timeline.js");
   const system = "/usr/bin/chromium";
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined) });
   try {
@@ -27,6 +28,9 @@ export async function check(stack, { words, messages, recording }) {
     await page.goto(`${stack.console}/#/threads?id=${encodeURIComponent("w1/home")}`);
     const box = page.getByRole("textbox", { name: "Message" });
     const replies = [];
+    await stack.idle("w1/home");
+    const item = await stack.api("POST", "/v1/work", { kind: "task", title: "debug run", domain: "wolfpack", assignee: "w1" });
+    await stack.wolfd("PUT", `/v1/threads/${encodeURIComponent("w1/home")}/focus`, { itemId: item.id });
     for (let i = 1; i <= messages; i++) {
       await stack.idle("w1/home");
       const tag = `reply${i}x`;
@@ -50,9 +54,22 @@ export async function check(stack, { words, messages, recording }) {
       );
       replies.push({ firstMs: seen[0].at - from, doneMs: seen.at(-1).at - from, steps: seen.length });
     }
+    if (queued) {
+      await stack.idle("w1/home");
+      await box.fill(`!say ${words * 4} queued1x`);
+      await box.press("Enter");
+      await page.getByText("queued1x-1").first().waitFor({ timeout: WAIT });
+      for (let i = 2; i <= queued; i++) {
+        await box.fill(`!say ${words} queued${i}x`);
+        await box.press("Enter");
+      }
+      await new Promise((r) => setTimeout(r, 500));
+      await page.getByRole("button", { name: "Stop" }).first().click();
+      await page.getByText(`queued2x-${words}`).first().waitFor({ timeout: WAIT });
+    }
     await stack.idle("w1/home");
     const received = stack.submittedIds();
-    const survived = sent.length === messages && sent.every((id) => id && received.includes(id));
+    const survived = sent.length === messages + queued && sent.every((id) => id && received.includes(id));
     if (!survived) throw new Error(`message id header lost: sent ${sent.join(",")}, the wolf received ${received.join(",") || "none"}`);
     if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
     await new Promise((r) => setTimeout(r, 1500));
@@ -61,9 +78,9 @@ export async function check(stack, { words, messages, recording }) {
     const read = joinedRead(records);
     if (recording && !read) throw new Error("no submit was recorded by both the console and the hub under one trace");
     const costOf = (src) => Math.round(records.filter((r) => r.src === src && r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0) * 10) / 10;
-    const recorderMs = { console: costOf("console"), hub: costOf("hub") };
+    const recorderMs = { console: costOf("console"), hub: costOf("hub"), wolf: costOf("wolf") };
     const loopMaxMs = Math.max(0, ...records.filter((r) => r.name === "loop.delay.max").map((r) => r.ms));
-    return { ok: true, replies, idSurvived: sent.length, records: records.length, recorderMs, loopMaxMs, read, header };
+    return { ok: true, replies, idSurvived: sent.length, records: records.length, recorderMs, loopMaxMs, read, timelines: timelines(records), header };
   } finally {
     await browser.close();
   }

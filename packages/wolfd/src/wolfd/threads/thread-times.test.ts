@@ -1,0 +1,89 @@
+// The sidebar's thread times on ThreadRuntime.threadSummary(): compactingSince and erroredAt.
+import { describe, expect, it, vi } from "vitest";
+import { createFocusStore } from "../adapters/focus-store.js";
+import { ThreadRuntime } from "./thread.js";
+
+const ISO = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
+
+function setup(stallTimeoutMs = 0) {
+  const queue: unknown[][] = [];
+  let wake: (() => void) | undefined;
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
+  let done: (() => void) | undefined;
+  let run = 0;
+  const end = (status: string, reason?: string) =>
+    push([
+      { type: "run_end", inputs: [run] },
+      { type: "submission", record: { type: "input", status, id: run, ...(reason ? { reason } : {}) } },
+    ]);
+  const conv = {
+    id: "1",
+    async abort() {
+      end("unanswered", "aborted");
+    },
+    async compact() {
+      return { done: new Promise<{ status: "ok" }>((r) => (done = () => r({ status: "ok" }))) };
+    },
+    async watch() {
+      return {
+        snapshot: { type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } },
+        batches: (async function* () {
+          while (true) {
+            const b = queue.shift();
+            if (b) yield b;
+            else await new Promise<void>((r) => (wake = r));
+          }
+        })(),
+        stop: async () => {},
+      };
+    },
+  };
+  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 500, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs };
+  const rt = new ThreadRuntime({ id: "w/home", wolf: "w", kind: "home", title: "Home" }, conv as never, host as never);
+  const start = () => {
+    run++;
+    push([{ type: "submission", record: { type: "input", status: "placed", id: run } }, { type: "run_start", inputs: [run] }, { type: "turn_start" }]);
+  };
+  return { rt, start, end, finishCompaction: () => done?.() };
+}
+const status = (rt: ThreadRuntime, s: string) => vi.waitFor(() => expect(rt.threadSummary().status).toBe(s));
+
+describe("thread summary times", () => {
+  it("carries compactingSince only while the context compacts", async () => {
+    const f = setup();
+    await f.rt.attach();
+    await f.rt.compact(undefined, () => {});
+    expect(f.rt.threadSummary().compactingSince).toMatch(ISO);
+    f.finishCompaction();
+    await vi.waitFor(() => expect(f.rt.threadSummary().compactingSince).toBeUndefined());
+  });
+
+  it("carries erroredAt after a turn that ends in error, and drops it when the next turn starts", async () => {
+    const f = setup();
+    await f.rt.attach();
+    f.start();
+    await status(f.rt, "busy");
+    f.end("unanswered", "error");
+    await status(f.rt, "idle");
+    expect(f.rt.threadSummary().erroredAt).toMatch(ISO);
+    f.start();
+    await status(f.rt, "busy");
+    expect(f.rt.threadSummary().erroredAt).toBeUndefined();
+  });
+
+  it("carries erroredAt after the stall watchdog aborts a turn, and not after an owner stop", async () => {
+    const stalled = setup(20);
+    await stalled.rt.attach();
+    stalled.start();
+    await vi.waitFor(() => expect(stalled.rt.threadSummary().erroredAt).toMatch(ISO));
+    const stopped = setup();
+    await stopped.rt.attach();
+    stopped.start();
+    await status(stopped.rt, "busy");
+    await stopped.rt.abort({ fromOwner: true });
+    expect(stopped.rt.threadSummary().erroredAt).toBeUndefined();
+  });
+});

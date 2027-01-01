@@ -12,8 +12,7 @@ import { connectionsHub, seal } from "../adapters/connections.js";
 import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
 import { fakeService, signInAt, signInState, type SignInState } from "./__fixtures__/service.js";
-import { createConnections, type Connections } from "./connections.js";
-import type { OAuthPort } from "./sign-ins.js";
+import { createConnections, type Connections, type OAuthPort } from "@wolfpack/connections";
 
 let den = "";
 let hub: Awaited<ReturnType<typeof fakeHub>>;

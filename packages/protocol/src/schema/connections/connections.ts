@@ -3,6 +3,7 @@
  * sealed to the wolf's own public key; no readable shape here has a field for one.
  */
 import { z } from "zod";
+import { ServiceSchema, UserSchema } from "./helper.js";
 
 export const CONNECTIONS_PER_WOLF_MAX = 50;
 /** One catalogue (and one rule list) is bounded so a publish stays under the hub's 2 MiB body limit for real services. */
@@ -106,6 +107,47 @@ export const ConnectionSignInSchema = z.strictObject({
 });
 export type ConnectionSignIn = z.infer<typeof ConnectionSignInSchema>;
 
+/** Compared by eye with the code on the helper's computer (`keyCodeOf`, helper.ts). The browser makes it from its own sealed key, never takes the hub's. */
+export const KeyCodeSchema = z.string().regex(/^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/);
+/** A word of Wolfpack's own, never free text: what the helper, its check or the hub found. */
+export const ReasonCodeSchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
+export const ProtectionLabelSchema = z.enum(["protected", "shared", "not-protected"]);
+export const ProtectionSchema = z.strictObject({ state: ProtectionLabelSchema, reasons: z.array(ReasonCodeSchema).max(64) });
+export type Protection = z.infer<typeof ProtectionSchema>;
+
+/** Why a change was not applied: what the helper answers, or the hub found. `superseded`: dropped by a newer change from the hub. `computer-changed`: dropped because the settings or state on the helper's computer changed. */
+export const HelperRefusalCodeSchema = z.enum([
+  "too-large",
+  "bad-signature",
+  "not-canonical",
+  "bad-statement",
+  "other-host",
+  "other-helper",
+  "user-not-listed",
+  "other-wolves",
+  "expired",
+  "issued-in-future",
+  "lifetime-too-long",
+  "change-used",
+  "wrong-version",
+  "key-does-not-fit",
+  "key-does-not-match",
+  "key-unopened",
+  "unusable-key",
+  "not-connected",
+  "too-many-waiting",
+  "unsupported",
+  "rejected",
+  "no-spare",
+  "unsaved",
+  "not-ready",
+  "internal",
+  "superseded",
+  "computer-changed",
+  "no-such-ask",
+]);
+export type HelperRefusalCode = z.infer<typeof HelperRefusalCodeSchema>;
+
 export const ConnectionSchema = z.strictObject({
   id: ConnectionIdSchema,
   wolf: z.string().min(1),
@@ -130,6 +172,22 @@ export const ConnectionSchema = z.strictObject({
   signOutPending: z.literal(true).optional(),
   /** Other wolves use the same Google account. */
   googleShared: z.literal(true).optional(),
+  /** Who holds the key and makes the calls. Absent: wolfd. */
+  runsOn: z.enum(["wolfd", "helper"]).optional(),
+  /** Why the helper did not apply a change: the last one, or one that took access away and is still in force here. */
+  helperRefusal: HelperRefusalCodeSchema.optional(),
+  /** What `helperRefusal` is about; a refused disconnect counts as `key`. */
+  helperRefused: z.enum(["key", "rules"]).optional(),
+  /** Why the helper could not read the tools. `not_reachable` also covers a refused key and an answer that is not a tool list. */
+  catalogueFailed: z.enum(["too_large", "not_reachable", "busy"]).optional(),
+  /** A change waits for an administrator on the helper's computer. */
+  waiting: z.literal(true).optional(),
+  keyCode: KeyCodeSchema.optional(),
+  protection: ProtectionSchema.optional(),
+  /** Its key once lay in the wolf's files and has not been declared replaced. */
+  readableByWolf: z.literal(true).optional(),
+  /** The wolf's connection this one replaces. Present until the wolf has deleted that key; the helper gets nothing until then. */
+  movedFrom: ConnectionIdSchema.optional(),
   updatedAt: z.string().datetime(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
@@ -158,16 +216,30 @@ const namesOwnOrigin = (b: { url: string; privateOrigin?: string | undefined }) 
 const OWN_ORIGIN = { message: "the approval must name the origin of the address", path: ["privateOrigin"] };
 const NewConnectionShape = { id: ConnectionIdSchema, service: ConnectionKindSchema, name: ConnectionSchema.shape.name, url: ServiceUrlSchema };
 
-/** `fingerprint` names the wolf key the browser sealed to; the hub refuses the write when that is no longer the registered one. */
+/**
+ * `fingerprint` names the key the browser sealed to (the helper's with `runsOn: "helper"`, else the wolf's); the hub refuses
+ * another. With `runsOn: "helper"` the `id` is also the helper's service name.
+ */
 export const CreateKeyConnectionBodySchema = z
   .strictObject({
     ...NewConnectionShape,
     auth: z.literal("key").optional(),
     keyHeader: KeyHeaderSchema.default("Authorization"),
     fingerprint: WolfKeyFingerprintSchema,
+    runsOn: z.literal("helper").optional(),
+    /** Moves this key connection of wolfd's to the helper, and disconnects it. The key is sealed with `movedFromWolf`. */
+    movedFrom: ConnectionIdSchema.optional(),
     ...SealedDeliveryShape,
   })
-  .refine(namesOwnOrigin, OWN_ORIGIN);
+  .refine(namesOwnOrigin, OWN_ORIGIN)
+  .refine((b) => b.runsOn !== "helper" || ServiceSchema.safeParse(b.id).success, {
+    message: "a connection of the helper needs a lowercase id of at most 64 characters",
+    path: ["id"],
+  })
+  .refine((b) => b.movedFrom === undefined || (b.runsOn === "helper" && b.movedFrom !== b.id), {
+    message: "a move makes a connection of the helper with a new id",
+    path: ["movedFrom"],
+  });
 /** Nothing is sealed yet. `changeId` is the first sign-in attempt. */
 export const CreateSignInConnectionBodySchema = z
   .strictObject({
@@ -195,7 +267,12 @@ export const FinishSignInBodySchema = z.strictObject({
 export type FinishSignInBody = z.infer<typeof FinishSignInBodySchema>;
 
 /** A new key for an existing connection (also how a private-network approval is added). The address and header never change. */
-export const ReplaceConnectionKeyBodySchema = z.strictObject({ fingerprint: WolfKeyFingerprintSchema, ...SealedDeliveryShape });
+export const ReplaceConnectionKeyBodySchema = z.strictObject({
+  fingerprint: WolfKeyFingerprintSchema,
+  /** Required exactly when the connection is `readableByWolf`; the key is then sealed with it. */
+  movedFromWolf: z.literal(true).optional(),
+  ...SealedDeliveryShape,
+});
 export type ReplaceConnectionKeyBody = z.infer<typeof ReplaceConnectionKeyBodySchema>;
 
 export const ConnectionChangeSchema = z.discriminatedUnion("kind", [
@@ -316,6 +393,8 @@ export const ConnectionToolSchema = z.strictObject({
   schemaBytes: CatalogueToolSchema.shape.schemaBytes.optional(),
   mode: z.enum(["off", "allow", "ask"]),
   status: ToolStatusSchema,
+  /** The helper has not yet said what became of a change to this tool. */
+  pending: z.literal(true).optional(),
 });
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>;
 
@@ -323,6 +402,33 @@ export const ListConnectionsResponseSchema = z.strictObject({
   connections: z.array(ConnectionSchema),
   /** Absent until the wolf has registered one. The browser remembers the fingerprint and stops on a change. */
   wolfKey: WolfConnectionKeySchema.optional(),
+  /** Present once a helper is enrolled for this wolf. The seal's context is `helperKeySealContext` (helper.ts). */
+  helper: z
+    .strictObject({
+      hostId: z.string().min(1).max(128),
+      user: UserSchema,
+      publicKey: WolfPublicKeySchema,
+      fingerprint: WolfKeyFingerprintSchema,
+      /** Every agent the helper was enrolled with, of all its Linux users. */
+      wolves: z.array(z.string().min(1).max(128)),
+      enrolledAt: z.string().datetime(),
+      /** Its key is not the one of the helper this computer had before. */
+      keyChanged: z.literal(true).optional(),
+      /** An enrolment of this computer that has not called yet: a later one than this helper, or this helper itself. */
+      pendingEnrolment: z.strictObject({ enrolledAt: z.string().datetime(), keyChanged: z.literal(true).optional() }).optional(),
+    })
+    .optional(),
+  /**
+   * Service blocks that are not yet in force on every helper as saved: `added` ones, and `removed` ones that still are. `failed`:
+   * a helper did not apply the list. Only where a helper is enrolled, and only while there is something to say.
+   */
+  pendingBlocks: z
+    .strictObject({
+      added: z.array(z.lazy(() => ServiceBlockSchema)),
+      removed: z.array(z.lazy(() => ServiceBlockSchema)),
+      failed: z.literal(true).optional(),
+    })
+    .optional(),
 });
 export type ListConnectionsResponse = z.infer<typeof ListConnectionsResponseSchema>;
 

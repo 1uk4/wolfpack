@@ -64,6 +64,12 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "POST /v1/wolves/:name/messages/inbound": { name: "wolfMessageInbound", hub: false },
   "POST /v1/wolves/:name/messages/decided": { name: "wolfMessageDecided", hub: false },
   "POST /v1/send": { name: "hubSend", hub: true, public: true }, // its own credential, checked by the handler
+  "POST /v1/helper/enrol": { name: "hubEnrolHelper", hub: true, public: true },
+  "GET /v1/helper/changes": { name: "hubHelperChanges", hub: true, public: true },
+  "POST /v1/helper/ack": { name: "hubHelperAck", hub: true, public: true },
+  "PUT /v1/helper/status": { name: "hubHelperStatus", hub: true, public: true },
+  "PUT /v1/helper/catalogue": { name: "hubHelperCatalogue", hub: true, public: true },
+  "PUT /v1/helper/ask": { name: "hubHelperAsk", hub: true, public: true },
   "GET /v1/send-keys": { name: "hubListSendKeys", hub: true },
   "POST /v1/send-keys": { name: "hubCreateSendKey", hub: true },
   "DELETE /v1/send-keys/:id": { name: "hubDeleteSendKey", hub: true },

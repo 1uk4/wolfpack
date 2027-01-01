@@ -7,7 +7,8 @@ How a wolf uses an online MCP service with a key the owner gives it (work-wolfpa
 | Wire shapes | `packages/protocol/src/schema/connections/connections.ts` |
 | Network client and call rules; imports no other `@wolfpack/*` package | [`packages/gateway`](../../packages/gateway/README.md) |
 | Hub state and routes | `packages/hubd/src/services/connections/`, `packages/hubd/src/server/routes/connections.ts` |
-| Key store, sync, the wolf's two tools and Ask first | `packages/wolfd/src/wolfd/connections/` |
+| Key and sign-in stores, sync, calls to a service and the record of asks; imports no daemon | [`packages/connections`](../../packages/connections/README.md) |
+| The wolf's two tools, Ask first cards and wiring into wolfd | `packages/wolfd/src/wolfd/connections/` |
 | Screens and PostHog rows | `apps/console/src/systems/pack/` (`views/connections/`, `model/posthog-rows.ts`) |
 | The card for a waiting call | `apps/console/src/shared/tool-ask/` |
 
@@ -62,7 +63,7 @@ The answer is cut to size, stripped of the key and marked as outside text. Strip
 
 **Hub state.** `<dataDir>/connections/asks.json`, one file for all wolves, holds the asks with their arguments. A claim after a disconnect is requested gets 409. A claim while the service is not connected, or a new key is waiting, also gets 409, and the ask stays approved until it expires.
 
-**Compatibility.** wolfd asks for the rules with `include=ask`: without it the ask rules are left out, because an older strict reader would refuse the whole answer (to an older wolf those tools are off). `GET /v1/work/requests` and needs-you list tool calls only with `include=tool_call`, because an older client cannot parse a request with no work item. If `asks.json` is unreadable, that requests list fails with 502; needs-you leaves tool calls out and logs it. After a hub rollback to a version without these routes, open entries stay on the wolf until a hub that has them returns.
+**Compatibility.** wolfd asks for the rules with `include=ask`: without it the ask rules are left out, because an older strict reader would refuse the whole answer (to an older wolf those tools are off). `GET /v1/work/requests` and needs-you list tool calls only with `include=tool_call`, because an older client cannot parse a request with no work item. If `asks.json` is unreadable, that requests list fails with 502; needs-you leaves tool calls out and logs it. After a hub rollback to a version without these routes, open entries stay on the wolf until a hub that has them returns. A hub from before the locked helper refuses the whole `state.json` of a wolf that has a connection in the helper, so none of that wolf's connections work there. The steps to take before going back are in the [helper's guide](../../packages/helper/install.md#before-you-take-wolfpack-back-to-021).
 
 **Stopping.** wolfd stops polling, stops running calls, then waits for what they still have to report. Hub requests are not cut short (20 seconds each), so with a hung hub this can take 30 seconds or more, while the workerd supervisor kills after 5 seconds by default. A killed call is still not sent twice.
 
@@ -77,7 +78,7 @@ A renewed token can still be lost to power loss, SIGKILL or a crash, and to a se
 | Owner's browser | The readable key, or the pasted sign-in address, while it is entered | |
 | Hub | Settings, rules, sealed keys and sealed sign-in addresses; never tokens | It relays the wolf's public key, so a hostile hub could swap it; the remembered fingerprint flags a change. It also serves the rules and approvals, so a hostile hub could widen the rules or approve a filed call |
 | wolfd | The readable key or the tokens | |
-| The wolf's shell, root, other wolves under the same OS user | Can read the key file and the token files | Neither is isolated from them |
+| The wolf's shell, root, other wolves under the same OS user | Can read the key file and the token files | Neither is isolated from them. This is about keys and sign-ins the wolf keeps: a key in the [locked helper](../../packages/helper/README.md) is not in these files ([0131](decisions/0131-a-locked-helper-for-service-keys.md)) |
 | The service | The key and the call arguments | Its tool hints are its own claims. It also chooses its sign-in server, so the console shows who that is |
 | The sign-in server | The code and the tokens | |
 | Model provider | Tool descriptions, schemas, arguments and answers | |

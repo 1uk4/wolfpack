@@ -11,7 +11,8 @@ import { removeThread, saveThread } from "../threads/threads.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { createAskFirst } from "./ask-first.js";
-import { createDenStore } from "./den-store.js";
+import { createDenStore } from "@wolfpack/connections";
+import { denFolder } from "./den-folder.js";
 
 const read = { name: "read", inputSchema: { type: "object" } };
 const WAIT = { timeout: 4_000 };
@@ -38,7 +39,7 @@ beforeEach(async () => {
   hub.rules = rulesWith("ask");
   const den = join(root, "den");
   mkdirSync(den, { recursive: true });
-  const store = createDenStore(den);
+  const store = createDenStore(denFolder(den));
   store.open(() => {});
   store.writeMarks({});
   await store.keyPair(seal);

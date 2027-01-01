@@ -7,7 +7,8 @@ import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
-import { createConnections, type Connections } from "./connections.js";
+import { denFolder } from "./den-folder.js";
+import { createConnections, createDenStore, createSignInStore, type Connections } from "@wolfpack/connections";
 
 const disk = vi.hoisted(() => ({ failSyncAfter: "", armed: false }));
 vi.mock("node:fs", async (original) => {
@@ -423,6 +424,16 @@ describe("service keys on the wolf", () => {
     expect(readFileSync(join(den, "shared-ignore"), "utf8")).toBe("*.log\n");
     expect(logs.join("\n")).toContain(".stignore is a link");
     expect(hub.publicKeys).toHaveLength(0);
+  });
+
+  it("saves no sign-in once the den's sync would take the folder", async () => {
+    createDenStore(denFolder(den)).open(expect.unreachable);
+    rmSync(join(den, ".stignore"));
+    const session = { issuer: "https://id.example", tokenEndpoint: "https://id.example/token", client: { id: "c", authMethod: "none" as const } };
+    const signIn = { session, tokens: { accessToken: "example-access", refreshToken: "example-refresh", expiresAtMs: 1 }, savedAtMs: 1 };
+    const write = createSignInStore(denFolder(den)).locked("cn-a", (entry) => entry.write(signIn));
+    await expect(write).rejects.toThrow("sign-ins are not kept out of the den's sync, so none is saved");
+    expect(existsSync(file(join("tokens", "cn-a.json")))).toBe(false);
   });
 
   it("offers approval for a private address over plain http", async () => {

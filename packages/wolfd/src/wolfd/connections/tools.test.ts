@@ -16,9 +16,9 @@ import { startTestWolf } from "../testing/test-wolf.js";
 import { saveThread } from "../threads/threads.js";
 import { fakeGoogleApi, googleUrl, storedSignIn, TOKEN } from "./__fixtures__/google.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections, type Connections } from "./connections.js";
-import { createDenStore } from "./den-store.js";
+import { createConnections, createDenStore, type Connections } from "@wolfpack/connections";
 import { createServiceToolsExtension } from "./tools.js";
+import { denFolder } from "./den-folder.js";
 
 const read = {
   name: "read",
@@ -150,7 +150,7 @@ beforeEach(async () => {
   google = fakeGoogleApi();
   duringGoogle = undefined;
   storedSignIn(den, "cn-g", { url: googleUrl(), origin, accessToken: TOKEN });
-  const store = createDenStore(den);
+  const store = createDenStore(denFolder(den));
   store.open(() => {});
   store.writeMarks({});
   store.save(

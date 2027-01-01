@@ -11,8 +11,9 @@ import { connectionsHub, seal, toolAsksHub } from "../adapters/connections.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService, signInAt, signInState, type SignInState } from "./__fixtures__/service.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections, type Connections } from "./connections.js";
-import { createToolAsks } from "./tool-asks.js";
+import { createConnections, createToolAskLedger, createToolAsks, type Connections } from "@wolfpack/connections";
+import { createAskFirst } from "./ask-first.js";
+import { denFolder } from "./den-folder.js";
 
 const request: ApprovalRequest = { connectionId: "cn-a", tool: "read", args: {}, summary: "Call read", emailGuests: false };
 
@@ -74,9 +75,10 @@ async function signIn() {
 
 function engineOver(overrides: Partial<Parameters<typeof createToolAsks>[0]> = {}) {
   return createToolAsks({
-    den,
+    ledger: createToolAskLedger(denFolder(den)),
     wolf: "w1",
     hub: toolAsksHub({ url: hub.url, token: "t" }, "w1"),
+    authorize: async (id, claim) => (await toolAsksHub({ url: hub.url, token: "t" }, "w1").claim(id, claim)).ask,
     withConnection: connections.withConnection,
     toolHash: connections.toolHash,
     runFor: connections.runFor,
@@ -191,7 +193,6 @@ describe("an approved call on a signed-in service", () => {
   });
 
   it("is not filed with a token in its arguments", async () => {
-    const { createAskFirst } = await import("./ask-first.js");
     const askFirst = createAskFirst({ den, asks: engineOver(), connections, log: () => {} });
     const [tool] = await connections.tools("cn-a");
     const context = { conversationId: 1 } as Parameters<typeof askFirst>[3];

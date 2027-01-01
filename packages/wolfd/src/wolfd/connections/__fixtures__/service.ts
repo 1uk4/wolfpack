@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import http from "node:http";
 import { connectServiceOn } from "@wolfpack/gateway/client";
-import type { ConnectionsOptions } from "../connections.js";
+import type { ConnectionsOptions } from "@wolfpack/connections";
 
 export interface SignInState {
   valid: Set<string>;

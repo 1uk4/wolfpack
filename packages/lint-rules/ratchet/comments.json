@@ -1,17 +1,19 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7876,
+    "apps/console": 7897,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
     "packages/browser-extension": 231,
     "packages/cli": 612,
     "packages/client": 556,
+    "packages/connections": 62,
     "packages/devtools": 1543,
     "packages/engine": 2050,
     "packages/gateway": 33,
-    "packages/hubd": 3994,
+    "packages/helper": 9,
+    "packages/hubd": 3986,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
     "packages/kb-read": 200,
@@ -22,13 +24,23 @@
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3518,
+    "packages/wolfd": 3456,
     "packages/work": 238,
     "packages/workerd": 1486,
     "packages/workspaces": 380,
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "packages/hubd",
+      "lines": 53,
+      "reason": "work-wolfpack-klepf4F: the hub signing for a locked helper is security code; the notes say the order of saves, why a change is not sent or a mark is kept, what a lying helper or a shared address could do, and which part of the helper the test shell still stands in for"
+    },
+    {
+      "package": "packages/connections",
+      "lines": 62,
+      "reason": "work-wolfpack-klepf4F: new package; the comment lines moved unchanged from packages/wolfd with their code, and wolfd's number is lowered by as many"
+    },
     {
       "package": "apps/console",
       "lines": 29,
@@ -130,6 +142,26 @@
       "reason": "work-wolfpack-hQ8Ss2o: the crash guard moved here from wolfd with its comments, shared by the three daemons"
     },
     {
+      "package": "packages/helper",
+      "lines": 7,
+      "reason": "work-wolfpack-24ctzHN: new security package; fail-closed constraints the code cannot show and the signed statement form"
+    },
+    {
+      "package": "packages/helper",
+      "lines": 8,
+      "reason": "work-wolfpack-goIW4rH: full-disk spare file and call start line, which the code cannot show"
+    },
+    {
+      "package": "packages/helper",
+      "lines": 12,
+      "reason": "work-wolfpack-1HzVEtu: what widens access, what drops a waiting change, what may be hidden in shown text and how much one change can grow the state, which the code cannot show"
+    },
+    {
+      "package": "packages/helper",
+      "lines": 17,
+      "reason": "work-wolfpack-1HzVEtu: who may use the root-only channel, why the screen wraps its own lines, what a missing line or reply means and when a change needs room to save, which the code cannot show"
+    },
+    {
       "package": "apps/desktop",
       "lines": 10,
       "reason": "work-wolfpack-XALWEca: why a token promotion may be skipped, why the window code is minted early, and why a quit or shutdown does not signal a running command line call"
@@ -140,6 +172,16 @@
       "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal. work-wolfpack-mWfqXUc: what the permission check gets, and when ending a refused sign-in is safe."
     },
     {
+      "package": "packages/helper",
+      "lines": 40,
+      "reason": "work-wolfpack-klepf4F: the limits on lists, slots and revocation, what an unsent call means and why an origin is never cut, the limits on calls, unread replies and kept list turns, which the code cannot show"
+    },
+    {
+      "package": "packages/gateway",
+      "lines": 8,
+      "reason": "work-wolfpack-klepf4F: bounded close, the shared key rule, one dropped entry per tool and the exported fake service, and the value bounds before parsing"
+    },
+    {
       "package": "apps/console",
       "lines": 23,
       "reason": "work-wolfpack-ub0zg6U: why an unused window holds endless motion still (badges jitter, so movement not velocity ends it), why wheel is not use, why a read tells subscribers later, and which slow springs and new topic dots keep drawing"
@@ -148,6 +190,11 @@
       "package": "packages/devtools",
       "lines": 24,
       "reason": "work-wolfpack-L3RcFnQ: the memory watcher of the test runner: what it samples, how a file's process says which file it runs, its fallbacks, why the preload outlives the run, and listeners attached before the queue await"
+    },
+    {
+      "package": "apps/console",
+      "lines": 21,
+      "reason": "work-wolfpack-iNV2FY3: connections of the locked helper: why the hub's fingerprint, key code and protection label are not trusted, the owner's fixed sentences, and which rules mirror the hub and the helper"
     },
     { "package": "packages/usage", "lines": 7, "reason": "work-wolfpack-8ethPR0: when the cached ledger index must be rebuilt, that it is only safe under the ingest lock, and how a half-written line counts" },
     { "package": "packages/hubd", "lines": 14, "reason": "work-wolfpack-ldOyncM: Web Push: what may not be logged or followed, when a sent mark is kept despite a failed save, why a new key drops subscriptions, why files are kept or push turned off, and why an item is or is not pushed" }

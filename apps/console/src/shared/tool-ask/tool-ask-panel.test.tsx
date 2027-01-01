@@ -31,10 +31,10 @@ const ask = (over: Record<string, unknown> = {}, rest: Record<string, unknown> =
   ...rest,
 });
 
-function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>, connection?: { name: string; sameName?: boolean }) {
+function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>, connection?: { name: string; sameName?: boolean }, helperUser?: string) {
   const state = { record, approvals: 0, approved: [] as string[], declined: [] as string[], reads: 0 };
   const work = {
-    getRequest: async () => (state.reads++, { request: { kind: "tool_call", ask: state.record, connection } }),
+    getRequest: async () => (state.reads++, { request: { kind: "tool_call", ask: state.record, connection, helperUser } }),
     approveRequest: async (a: { path: { rid: string } }) => {
       state.approved.push(a.path.rid);
       state.approvals++;
@@ -146,6 +146,34 @@ describe("a waiting tool call", () => {
     assert.equal(await shown({ name: "Acme work" }), "Acme work");
     assert.equal(await shown({ name: "Acme\u202E", sameName: true }), "Acme\\u{202E} cn-1");
     assert.equal(await shown(), "cn-1");
+  });
+
+  it("for a call from the locked helper, names the Linux user instead of the wolf and speaks of the computer", async () => {
+    const shown = async (state: string) => {
+      unmountView();
+      const { host } = await panel(hub(ask({}, { state }), undefined, undefined, "builder"));
+      return text(host);
+    };
+    const approved = await shown("approved");
+    assert.match(approved, /From Linux user builder\. Wolves on that user share this connection\./);
+    assert.doesNotMatch(approved, /Wolfalpha/);
+    assert.doesNotMatch(document.querySelector('[data-testid="tool-ask"] dl')!.textContent!, /Linux user/);
+    assert.match(approved, /Allowed\. Waiting for the computer to run it\./);
+    assert.match(await shown("void"), /Cancelled\. Nothing was sent\./);
+  });
+
+  it("words the computer's reason codes and leaves out those that add nothing", async () => {
+    const shown = async (state: string, reason: string) => {
+      unmountView();
+      const { host } = await panel(hub(ask({}, { state, reason }), undefined, undefined, "builder"));
+      return host.querySelector('[role="status"]')!.textContent;
+    };
+    assert.equal(await shown("void", "changed"), "Cancelled. Nothing was sent. Reason: the connection or its rules changed");
+    assert.equal(await shown("not_sent", "definition-changed"), "Not sent. Reason: the tool's definition changed");
+    assert.equal(await shown("not_sent", "not-sent"), "Not sent.");
+    assert.equal(await shown("unknown", "unsure"), "It may or may not have gone out. Check the service first.");
+    assert.equal(await shown("void", "no such ask"), "Cancelled. Nothing was sent.");
+    assert.equal(await shown("unknown", "wrong-version"), "It may or may not have gone out. Check the service first.");
   });
 
   it("spells out invisible and reordering characters in keys, values and the summary, and says to look closely", async () => {

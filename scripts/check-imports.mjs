@@ -11,7 +11,7 @@ export const PACKAGE_LAYERS = [
   ["work", "usage", "agents", "gateway"],
   ["protocol"],
   ["kb-core", "client", "workspaces"],
-  ["engine"],
+  ["engine", "connections"],
   // The kb split (lane 3): store, then read, then curate; the old kb barrel is gone.
   ["kb-store"],
   ["kb-read"],
@@ -19,7 +19,7 @@ export const PACKAGE_LAYERS = [
   ["memory"],
   ["prompts"],
   // The daemons are peers: none may import another.
-  ["hubd", "wolfd", "workerd"],
+  ["hubd", "wolfd", "workerd", "helper"],
   ["cli"],
   ["devtools"],
 ];

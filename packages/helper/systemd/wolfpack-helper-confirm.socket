@@ -1,0 +1,10 @@
+[Unit]
+Description=Wolfpack locked helper: confirmation channel, for root only
+
+# In root's /run, not in the helper's folder: the helper user can neither replace nor open it.
+[Socket]
+ListenStream=/run/wolfpack-helper-confirm.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+Service=wolfpack-helper.service

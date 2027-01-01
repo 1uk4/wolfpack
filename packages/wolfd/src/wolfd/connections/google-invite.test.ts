@@ -2,7 +2,7 @@ import type { ApprovalRequest } from "@wolfpack/gateway";
 import type { ConnectionRulesResponse } from "@wolfpack/protocol";
 import { describe, expect, it } from "vitest";
 import { fakeGoogleApi, TOKEN } from "./__fixtures__/google.js";
-import { googleService } from "./google.js";
+import { googleService } from "@wolfpack/connections";
 
 const ID = "cn-g";
 const times = { start: "2027-01-06T10:00:00Z", end: "2027-01-06T11:00:00Z" };

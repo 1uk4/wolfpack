@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { fakeNetwork } from "./__fixtures__/connect.js";
+import { fakeNetwork } from "./testing/index.js";
 import { guardedFetch, guardedRequesterOn, type GuardedRequest } from "./guarded-fetch.js";
 import type { Network } from "./network.js";
 import { current, Operation } from "./operation.js";

@@ -176,6 +176,7 @@ afterEach(() => tmps.splice(0).forEach((d) => rmSync(d, { recursive: true, force
 
 type Sup = { calls: string[]; stop: () => Promise<void>; killAllSync: () => void; [k: string]: any };
 type MainOpts = {
+  mint?: () => string | Promise<string>;
   env?: Record<string, string>;
   packaged?: boolean;
   lock?: boolean;
@@ -299,7 +300,7 @@ function runMain(o: MainOpts = {}) {
     const sup: Sup = {
       calls,
       urls: { hubd: "http://127.0.0.1:4100", workerd: "http://127.0.0.1:4101" },
-      mintWindowCode: () => "c",
+      mintWindowCode: o.mint ?? (() => "c"),
       status: () => ({ running: true }),
       onChange() {},
       curate: async () => ({ skipped: "x" }),
@@ -539,6 +540,11 @@ describe("main shell", () => {
       };
       beforeQuit(second);
       expect(second.prevented).toBe(false);
+    });
+
+    it("opens no window when a shutdown stops the window code call", async () => {
+      const m = await boot({ mint: () => Promise.reject(Object.assign(new Error("supervisor stopped"), { stopped: true })) });
+      expect(m.windows).toEqual([]);
     });
 
     it("never holds the quit after a system shutdown", async () => {

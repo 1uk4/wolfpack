@@ -18,9 +18,10 @@ const { values, positionals } = parseArgs({
 const [action = "check"] = positionals;
 if (!["check", "serve"].includes(action)) throw new Error(`unknown action "${action}"`);
 
-const needed = ["client", "debug", "engine", "gateway", "hubd", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
+const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
 execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
-const build = await ensureExport({ root: ROOT, recording: values.recording !== "off" });
+const recording = values.recording !== "off";
+const build = await ensureExport({ root: ROOT, recording });
 console.log(`console export: commit ${build.commit}${build.dirty ? " (dirty)" : ""}, ${build.reused ? "reused" : "built now"}`);
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "debug-home-"));
@@ -28,7 +29,7 @@ for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CH
 process.env.HOME = home;
 
 const { startDebugStack } = await import("./stack.mjs");
-const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]) });
+const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]), recording });
 let stopping;
 const stop = () => (stopping ??= stack.stop().finally(() => fs.rmSync(home, { recursive: true, force: true })));
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => void stop().then(() => process.exit(0)));
@@ -37,7 +38,7 @@ if (action === "serve") console.log(`console: ${stack.console}\nsign in: ${stack
 else
   try {
     const { check } = await import("./check.mjs");
-    console.log(JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages) })));
+    console.log(JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages), recording })));
   } finally {
     await stop();
   }

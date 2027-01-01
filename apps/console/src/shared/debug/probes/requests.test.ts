@@ -5,12 +5,12 @@ import { parseRecord } from "@wolfpack/debug";
 import type { Fact } from "../probe";
 import { requests } from "./requests";
 
-const record = (urls: string[]): Fact[] => {
+const record = (urls: string[], extra: object = {}): Fact[] => {
   const real = globalThis.PerformanceObserver;
   globalThis.PerformanceObserver = class {
     constructor(private readonly on: (list: { getEntries(): object[] }) => void) {}
     observe() {
-      this.on({ getEntries: () => urls.map((name) => ({ name, startTime: 1, duration: 20, encodedBodySize: 300 })) });
+      this.on({ getEntries: () => urls.map((name) => ({ name, startTime: 1, duration: 20, encodedBodySize: 300, ...extra })) });
     }
   } as unknown as typeof PerformanceObserver;
   const facts: Fact[] = [];
@@ -34,6 +34,12 @@ describe("requests probe", () => {
       { ...fact, t: 0 },
       { t: 0, kind: "span", name: "request", ms: 20, bytes: 300, ids: { thread: "wolf-a/thr_9f2c41" }, tags: { route: "/v1/threads/:id" } },
     );
+  });
+
+  it("keeps the trace the hub put on its answer, and nothing else from that header", () => {
+    const traced = (description: string) => record(["http://h/v1/work"], { serverTiming: [{ name: "trace", description }] })[0]!.trace;
+    assert.equal(traced("0123456789abcdef"), "0123456789abcdef");
+    assert.equal(traced("some text of a reply"), undefined);
   });
 
   it("names every hub route with a pattern the record shape accepts, and an unknown path without one", () => {

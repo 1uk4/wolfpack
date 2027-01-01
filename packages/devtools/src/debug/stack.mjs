@@ -7,8 +7,9 @@ import { freePort, startStack } from "../stack/service-e2e/stack.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
 
-export async function startDebugStack({ build, tokensPerSecond }) {
+export async function startDebugStack({ build, tokensPerSecond, recording }) {
   const { parseRecord } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
+  const { startRecording } = await import(pathToFileURL(path.join(ROOT, "packages/devtools/dist/debug/recorder/start.js")).href);
   let idLog;
   const stack = await startStack({
     keys: [],
@@ -23,7 +24,8 @@ export async function startDebugStack({ build, tokensPerSecond }) {
       const server = createSlotProxy({ staticDir: build.dir, hub: { url: hubUrl }, debug });
       const port = await freePort();
       await new Promise((ok, fail) => server.once("error", fail).listen(port, "127.0.0.1", ok));
-      const close = () => new Promise((done) => (server.close(done), server.closeAllConnections()));
+      const stopRecording = recording ? startRecording({ src: "hub", write: debug.add }) : () => {};
+      const close = () => (stopRecording(), new Promise((done) => (server.close(done), server.closeAllConnections())));
       return { url: `http://127.0.0.1:${port}`, close };
     },
   });

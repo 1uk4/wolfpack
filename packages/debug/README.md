@@ -15,6 +15,19 @@ One JSON line per fact. The first line is the run header, every later line a rec
 `parseRecord` refuses any other field, and any value that could carry text: names, ids and stages are short tokens, and
 `route` is a pattern (`/v1/threads/:id`), never a URL. Message text, prompts, keys, environment and file contents are never recorded.
 
+## Hub records (throwaway stack only)
+
+`node packages/devtools/src/debug/run.mjs [check|serve]` also records the hub into the same run:
+
+- `request`: `ms` from dispatch to the response closing, `bytes` of the response body, `trace`, `ids.msg` (the request's Idempotency-Key), `ids.thread`, `tags.route`.
+- `loop.delay.p99` and `loop.delay.max`: once a second, how late timers ran in the process that hosts the hub (the stack's proxy and `check`'s browser driver share it).
+
+The hub puts the `trace` on its answer as `Server-Timing`, and the console's `request` span of the same call carries it too: join on `trace`.
+`serve` gives the run at `<console url>/__debug/run`; `check` prints one joined submit as `read`.
+
+A hub or wolf measurement is a file in `packages/devtools/src/debug/recorder/probes/` plus one line in its `index.ts`.
+Product code only publishes on a `node:diagnostics_channel` channel (`wolfpack:hub.request`).
+
 ## Reading a preview's run
 
 An agent slot (`wolfpack run preview -- slot get <worktree>`) records its console:

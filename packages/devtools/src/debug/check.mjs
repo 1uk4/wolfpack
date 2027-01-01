@@ -2,7 +2,15 @@ import fs from "node:fs";
 
 const WAIT = 120_000;
 
-export async function check(stack, { words, messages }) {
+function joinedRead(records) {
+  const route = "/v1/threads/:id/submit";
+  for (const hub of records.filter((r) => r.src === "hub" && r.name === "request" && r.tags?.route === route).reverse()) {
+    const seen = records.find((r) => r.src === "console" && r.trace === hub.trace);
+    if (seen) return { route, trace: hub.trace, msg: hub.ids?.msg, console: { ms: seen.ms, bytes: seen.bytes }, hub: { ms: hub.ms, bytes: hub.bytes } };
+  }
+}
+
+export async function check(stack, { words, messages, recording }) {
   const { chromium } = await import("playwright-core");
   const system = "/usr/bin/chromium";
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined) });
@@ -50,8 +58,12 @@ export async function check(stack, { words, messages }) {
     await new Promise((r) => setTimeout(r, 1500));
     const run = await fetch(`${stack.console}/__debug/run`);
     const [header, ...records] = run.ok ? (await run.text()).trim().split("\n").map(JSON.parse) : [];
-    const cost = records.filter((r) => r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0);
-    return { ok: true, replies, idSurvived: sent.length, records: records.length, recorderMs: Math.round(cost * 10) / 10, header };
+    const read = joinedRead(records);
+    if (recording && !read) throw new Error("no submit was recorded by both the console and the hub under one trace");
+    const costOf = (src) => Math.round(records.filter((r) => r.src === src && r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0) * 10) / 10;
+    const recorderMs = { console: costOf("console"), hub: costOf("hub") };
+    const loopMaxMs = Math.max(0, ...records.filter((r) => r.name === "loop.delay.max").map((r) => r.ms));
+    return { ok: true, replies, idSurvived: sent.length, records: records.length, recorderMs, loopMaxMs, read, header };
   } finally {
     await browser.close();
   }

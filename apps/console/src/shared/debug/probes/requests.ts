@@ -21,12 +21,14 @@ export const requests: Probe = (emit) =>
     if (!api) return;
     const { route, thread } = routeOf(api[0]);
     const bytes = (e as PerformanceResourceTiming).encodedBodySize;
+    const trace = (e as PerformanceResourceTiming).serverTiming?.find((s) => s.name === "trace")?.description;
     emit({
       t: at(e),
       kind: "span",
       name: "request",
       ms: e.duration,
       bytes,
+      ...(trace && /^[0-9a-f]{16}$/.test(trace) ? { trace } : {}),
       ...(thread && /^[A-Za-z0-9_.:~/-]{1,80}$/.test(thread) ? { ids: { thread } } : {}),
       ...(route ? { tags: { route } } : {}),
     });

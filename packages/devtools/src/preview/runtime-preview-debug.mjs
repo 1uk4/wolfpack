@@ -18,9 +18,9 @@ function prune(dir, now) {
   });
 }
 
-const parseLine = (parse, line) => {
+const jsonOf = (line) => {
   try {
-    return parse(JSON.parse(line));
+    return JSON.parse(line);
   } catch {
     return undefined;
   }
@@ -43,6 +43,11 @@ export function createDebugCollector({ parse, dir, header, now = Date.now }) {
     fs.appendFileSync(file, text);
     return true;
   };
+  const take = (values) => {
+    const good = values.map((value) => parse(value)).filter(Boolean);
+    const full = good.length > 0 && !append(good.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    return { accepted: good.length, full };
+  };
   const answer = (res, status, body) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(JSON.stringify(body));
@@ -64,14 +69,19 @@ export function createDebugCollector({ parse, dir, header, now = Date.now }) {
     req.on("end", () => {
       if (length > MAX_POST) return answer(res, 413, { error: "too large" });
       const sent = Buffer.concat(chunks).toString("utf8").split("\n").filter(Boolean);
-      const good = sent.map((line) => parseLine(parse, line)).filter(Boolean);
       try {
-        if (good.length && !append(good.map((r) => `${JSON.stringify(r)}\n`).join(""))) return answer(res, 507, { error: "run is full" });
+        const { accepted, full } = take(sent.map(jsonOf));
+        if (full) return answer(res, 507, { error: "run is full" });
+        answer(res, 200, { accepted, rejected: sent.length - accepted });
       } catch {
-        return answer(res, 500, { error: "the run file cannot be written" });
+        answer(res, 500, { error: "the run file cannot be written" });
       }
-      answer(res, 200, { accepted: good.length, rejected: sent.length - good.length });
     });
   };
-  return { handle };
+  const add = (values) => {
+    try {
+      take(values);
+    } catch {}
+  };
+  return { handle, add };
 }

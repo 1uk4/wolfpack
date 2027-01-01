@@ -53,6 +53,19 @@ describe("preview debug collector", () => {
     expect(reached).toEqual([]);
   });
 
+  it("puts records written from this process into the same run, under the same rules", async () => {
+    const debug = createDebugCollector({ parse: parseRecord, dir: tmp(), header: () => ({ commit: "abc123", dirty: false }), now: () => NOW });
+    const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: "http://127.0.0.1:1" }, debug }));
+    const base = `http://127.0.0.1:${port}/__debug`;
+    await send(base, [record]);
+    debug.add([
+      { ...record, src: "hub" },
+      { ...record, src: "hub", text: "a message" },
+    ]);
+    const [, ...records] = await lines(base);
+    expect(records).toEqual([record, { ...record, src: "hub" }]);
+  });
+
   it("names the build the header source gives instead of the slot's dev server", async () => {
     const base = await front(tmp(), [], { commit: "0ld", dirty: false, build: "static-export", conditions: ["scripted-model"] });
     await send(base, [record]);

@@ -138,6 +138,7 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     await until("the loop's command", () => r.marks().length);
     await drain(r, "PUT", { id: "d1", hold: "loops", leaseSeconds: 60 });
     expect(await runLoop(r, 2)).toEqual({ status: "busy" });
+    expect(await runLoop(r)).toEqual({ status: "already_running" });
     await r.submit(home, "HELLO");
     expect(await finished(r, home)).toEqual(["HELLO", "CHAT"]);
     const title = (await r.thread(threadId)).title;
@@ -153,6 +154,8 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     r.finishCommand();
     await drained(r);
     expect(r.workPosts[0]!.body).toMatchObject({ status: "ok", summary: "done" });
+    await drain(r, "PUT", { id: "d1", hold: "loops", leaseSeconds: 60 });
+    expect(await runLoop(r)).toEqual({ status: "already_running" });
   });
 
   it("keeps a queued and a steered message sent during the drain and runs both after the restart", async () => {

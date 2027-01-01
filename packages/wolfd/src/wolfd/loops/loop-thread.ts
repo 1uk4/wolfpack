@@ -207,10 +207,10 @@ export class LoopThreads {
     if (!den || !conversations) return { status: "unavailable", reason: "this wolf cannot host loop threads" };
     if (!memory().isWorkId(workId)) return { status: "unavailable", reason: "malformed work item id" };
     if (this.active.has(workId)) return { status: "already_running" };
-    if (this.d.draining?.()) return { status: "busy" };
-    if (a.whenBusy === "wait" && this.d.threads.get(this.d.homeId)?.isRunning) return { status: "busy" };
     const id = loopThreadId(this.d.name, workId, runId);
     if (this.d.threads.has(id)) return { status: "already_running" };
+    if (this.d.draining?.()) return { status: "busy" };
+    if (a.whenBusy === "wait" && this.d.threads.get(this.d.homeId)?.isRunning) return { status: "busy" };
     // Reserve before the first await: a second dispatch for this loop must see it.
     const slot: ActiveRun = { runId, threadId: id, finish: () => {} };
     this.active.set(workId, slot);

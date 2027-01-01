@@ -54,6 +54,18 @@ export function ledgerIds(dir: string): Set<string> {
   return ids;
 }
 
+function endsMidLine(file: string): boolean {
+  if (!fs.existsSync(file)) return false;
+  const fd = fs.openSync(file, "r");
+  try {
+    const { size } = fs.fstatSync(fd);
+    const last = Buffer.alloc(1);
+    return size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** Append events to their month files (by ts, UTC — the engine log's convention). */
 export function appendLedger(dir: string, events: UsageEvent[]): void {
   const byMonth = new Map<string, string[]>();
@@ -66,6 +78,7 @@ export function appendLedger(dir: string, events: UsageEvent[]): void {
   if (byMonth.size === 0) return;
   fs.mkdirSync(dir, { recursive: true });
   for (const [month, lines] of byMonth) {
-    fs.appendFileSync(path.join(dir, `${month}.jsonl`), lines.join("\n") + "\n");
+    const file = path.join(dir, `${month}.jsonl`);
+    fs.appendFileSync(file, (endsMidLine(file) ? "\n" : "") + lines.join("\n") + "\n");
   }
 }

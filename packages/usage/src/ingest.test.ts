@@ -346,6 +346,17 @@ describe("ingestUsage against a ledger that changed since its last run", () => {
     expect(outputs()).toEqual([1, 2, 3, 4]);
   });
 
+  it("starts a new line when the ledger's last one was cut off, so the next row is readable", async () => {
+    const { opts, call, ledger, outputs } = setup();
+    call();
+    await ingestUsage(opts);
+    fs.appendFileSync(ledger, '{"id":"cut');
+    call();
+    await ingestUsage(opts);
+    expect(outputs()).toEqual([1, 2]);
+    expect((await ingestUsage(opts)).added.engine).toBe(0);
+  });
+
   it.each([
     ["rewritten in place and grown", (file: string, rows: string[]) => fs.writeFileSync(file, `${rows[1]}\n` + "\n".repeat(2000)), 2],
     ["truncated", (file: string, rows: string[]) => fs.truncateSync(file, Buffer.byteLength(`${rows[0]}\n`)), 2],

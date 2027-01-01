@@ -45,11 +45,23 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     const r = await boot(hangsUntilRestart);
     const home = await r.home();
     await r.submit(home, "GO");
-    await until("the model call", () => r.calls.length);
+    await r.streamed(home, "partial");
     await restart(r);
     expect(await settled(r, home)).toEqual(["GO", "DONE"]);
     expect(r.calls.map((c) => c.restarted)).toEqual([false, true]);
     expect(r.calls[1]!.all).toBe(r.calls[0]!.all);
+  });
+
+  it("reply the owner stopped after a restart: keeps what the owner saw", async () => {
+    const r = await boot((call) => (call.all.includes("AGAIN") ? { text: "DONE" } : { hang: true }));
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await r.streamed(home, "partial");
+    await r.api("POST", `/v1/threads/${encodeURIComponent(home)}/abort`);
+    await idle(r, home);
+    await r.submit(home, "AGAIN");
+    await restart(r);
+    expect(await settled(r, home, 0)).toEqual(["GO", "partial ", "AGAIN", "DONE"]);
   });
 
   const atResume: boolean[] = [];
@@ -95,9 +107,11 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     await r.submit(home, "GO");
     await until("the sub-agent's call and the parent's reply", () => r.calls.some((c) => c.first.includes("CHILDWORK")) && r.calls.length === 3);
     await idle(r, home);
+    await r.streamed(await r.child(home), "partial");
     await restart(r);
     const texts = await settled(r, home, 2);
     expect(texts.at(-2)).toContain("CHILD-RESULT");
+    expect(texts.at(-2)).not.toContain("partial");
     expect(texts.at(-1)).toBe("GOT-IT");
     expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toHaveLength(1);
   });

@@ -166,6 +166,17 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
     marks: () => read(marker).split("\n").filter(Boolean),
     commandPid: () => Number(read(pidFile).split("\n")[0]),
     pids: () => read(pidFile).split("\n").filter(Boolean).map(Number),
+    child: async (id: string) => (await api("GET", `/v1/threads/${encodeURIComponent(id)}/children`)).items[0].id as string,
+    async streamed(id: string, text: string) {
+      const res = await fetch(`${url}/v1/threads/${encodeURIComponent(id)}/stream`, { signal: AbortSignal.timeout(20_000) });
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      for (let seen = ""; !seen.includes(text);) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`the stream of ${id} ended without ${text}`);
+        seen += value;
+      }
+      await reader.cancel();
+    },
     finishCommand: () => writeFileSync(release, ""),
     home: async () => (await api("POST", "/v1/threads", { kind: "home" })).id as string,
     thread: (id: string) => api("GET", `/v1/threads/${encodeURIComponent(id)}`),

@@ -166,8 +166,20 @@ const callRound = new WeakMap<object, number>();
 /** The uncapped arguments of each folded call (the capped `args` on the message cannot rebuild an object). */
 const callFullArgs = new WeakMap<object, unknown>();
 
+const unansweredCut = new WeakMap<ThreadMessage[], () => void>();
+
+function settleCut(list: ThreadMessage[], entry: Entry): void {
+  const msg = entry.model?.[0] as { provider?: string } | undefined;
+  const reply = entry.kind === "pi.assistant";
+  const drop = unansweredCut.get(list);
+  if (!drop || (reply && blocksOf(entry).length === 0)) return;
+  unansweredCut.delete(list);
+  if (reply && msg?.provider !== "wolfpack") drop();
+}
+
 /** Fold one engine entry into the list: user/assistant messages (rounds merged), tool results onto their call. */
 export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date = () => new Date()): void {
+  settleCut(list, entry);
   if (entry.kind === COMPACTION_KIND) {
     // A compaction marker: its own row (assistant role, empty text) so paging and ordering need no new machinery.
     const msg = entry.model?.[0] as { timestamp?: number } | undefined;
@@ -182,7 +194,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     return;
   }
   if (entry.kind === "pi.assistant") {
-    const msg = entry.model?.[0] as { timestamp?: number } | undefined;
+    const msg = entry.model?.[0] as { timestamp?: number; stopReason?: string } | undefined;
     if (!msg) return;
     const blocks = blocksOf(entry);
     const roundText = blocks
@@ -203,6 +215,15 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
         ? last
         : { id: `entry-${entry.id}`, role: "assistant", text: "", at: (typeof msg.timestamp === "number" ? new Date(msg.timestamp) : now()).toISOString() };
     if (target !== last) list.push(target);
+    if (msg.stopReason === "aborted") {
+      const text = target.text;
+      const tools = target.tools?.length ?? 0;
+      unansweredCut.set(list, () => {
+        if (target !== last) return void list.pop();
+        target.text = text;
+        target.tools?.splice(tools);
+      });
+    }
     const base = roundText === "" ? target.text.length : target.text === "" ? 0 : target.text.length + 2;
     let before = 0;
     for (const b of blocks) {

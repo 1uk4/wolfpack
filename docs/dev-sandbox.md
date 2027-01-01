@@ -133,8 +133,7 @@ bundles the checkout it lives in.
 
 **Desktop notifications.** The dev Electron app (`pnpm --filter @wolfpack/desktop dev`, by hand) is "Electron" in macOS: allow it under System Settings → Notifications →
 "Electron" (it only appears there after the first notification attempt). Every notification decision (received, rejected
-with the reason, shown, clicked) is written to the desktop main log; the renderer logs why it skipped one via
-`console.debug` ("needs-you: no notification ...").
+with the reason, shown, clicked) is written to the desktop main log.
 
 ### Debugging the live chat stream
 

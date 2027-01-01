@@ -396,7 +396,7 @@ export function RemoveThreadDialog({
   );
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; the needs-you notifier raises the notification once it is granted, so there is one notifier. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
+/** The footer's notification opt-in. It asks the browser for permission; once granted, the needs-you notifier raises one notification per thing waiting for the owner. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
 export function NotifyToggle(): ReactNode {
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);

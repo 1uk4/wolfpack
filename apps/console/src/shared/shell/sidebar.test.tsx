@@ -37,7 +37,6 @@ const { Sidebar, groupOfPath } = await import("./sidebar.tsx");
 const { defineSystem } = await import("../manifest.ts");
 const { redirectRoute } = await import("./hash-redirects.ts");
 const { PaneProvider, useLayout } = await import("../panes/pane-context.tsx");
-const { ReplyNotifier } = await import("./reply-notifier.tsx");
 const { OpenerContext } = await import("../app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("./frame-data.ts");
 const { useSidebarShare } = await import("./sidebar-state.ts");
@@ -103,14 +102,6 @@ const deleted: string[] = [];
 const api = {
   threads: {
     list: async () => ({ items: rows }),
-    // The thread read the reply notifier uses: a prompt, then the wolf's answer (first line is the notification body).
-    get: async (a: { path: { id: string } }) => ({
-      ...(rows.find((r) => r.id === a.path.id) ?? {}),
-      messages: [
-        { id: "m1", role: "user", text: "do it" },
-        { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" },
-      ],
-    }),
     delete: async (a: { path: { id: string } }) => {
       deleted.push(a.path.id);
       rows = rows.filter((r) => r.id !== a.path.id);
@@ -648,105 +639,6 @@ describe("sidebar: one icon on the home wolf row", () => {
     const idle = await mountView(view, { hash: "#/work", api, prefs });
     assert.equal(homeRow(idle).querySelectorAll("[data-working]").length, 0);
     assert.ok(homeRow(idle).querySelector("[data-testid=orchestrator-icon]"));
-  });
-});
-
-describe("reply notifier", () => {
-  it("notifies when a working thread goes idle, and stays quiet when it stops to ask the owner", async () => {
-    const sent: string[] = [];
-    (globalThis as Record<string, unknown>).Notification = Object.assign(
-      function (title: string, o: { body: string }) {
-        sent.push(`${title} | ${o.body}`);
-      },
-      { permission: "granted" },
-    );
-    rows = [
-      { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" },
-      { id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "busy" },
-    ];
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    rows = [
-      { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
-      { id: "t4", wolf: "rex", kind: "home", title: "Rex home", status: "needs-you" },
-    ];
-    await act(async () => {
-      m.hub.emit("thread.events", "thread.changed");
-      await tick(400);
-    });
-    delete (globalThis as Record<string, unknown>).Notification;
-    assert.deepEqual(sent, ["luna · Luna home | Done: shipped it"]);
-  });
-});
-
-describe("reply notifier delivery", () => {
-  const busy = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "busy" }];
-  const idle = [{ id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" }];
-  const finish = async (m: { hub: { emit: (a: string, b: string) => void } }) => {
-    rows = idle as typeof rows;
-    await act(async () => {
-      m.hub.emit("thread.events", "thread.changed");
-      await tick(400);
-    });
-  };
-  const g = globalThis as Record<string, unknown>;
-  const w = window as unknown as Record<string, unknown>;
-  const restore = () => {
-    delete g.Notification;
-    delete w.wolfpack;
-    Object.defineProperty(navigator, "locks", { value: undefined, configurable: true });
-  };
-
-  it("hands the reply to the desktop bridge, always, and shows no web notification", async () => {
-    const web: string[] = [];
-    const desk: unknown[] = [];
-    g.Notification = Object.assign(
-      function (t: string) {
-        web.push(t);
-      },
-      { permission: "granted" },
-    );
-    w.wolfpack = { notify: (n: unknown) => desk.push(n) };
-    rows = busy as typeof rows;
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    await finish(m);
-    restore();
-    assert.deepEqual(web, []);
-    assert.equal(desk.length, 1);
-    assert.match(JSON.stringify(desk[0]), /"title":"luna · Luna home","body":"Done: shipped it".*"always":true/);
-  });
-
-  it("a browser tab that loses the tab claim stays quiet", async () => {
-    const web: string[] = [];
-    g.Notification = Object.assign(
-      function (t: string) {
-        web.push(t);
-      },
-      { permission: "granted" },
-    );
-    Object.defineProperty(navigator, "locks", {
-      value: { request: async (_n: string, _o: unknown, cb: (l: object | null) => Promise<void>) => cb(null) },
-      configurable: true,
-    });
-    rows = busy as typeof rows;
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ReplyNotifier />
-      </PaneProvider>,
-      { hash: "#/work", api, prefs },
-    );
-    await finish(m);
-    restore();
-    assert.deepEqual(web, []);
   });
 });
 

@@ -16,16 +16,19 @@ export const keys = {
   list: (): QueryKey => ["needs-you", "list"],
 };
 
+// One page is read, oldest first: a smaller one would never reach a new item behind the ones already waiting. 200 is the schema's maximum.
+const LIMIT = 200;
+
 /** Tool calls and message requests are sent only to a client that asks. An older hub refuses a value it does not know, and has none to send. */
 async function list(api: Api, signal: AbortSignal): Promise<NeedsYouList> {
   for (const include of ["tool_call", "message"] as const) {
     try {
-      return await api.needsYou.list({ query: { include } }, { signal });
+      return await api.needsYou.list({ query: { limit: LIMIT, include } }, { signal });
     } catch (e) {
       if ((e as { code?: string } | null)?.code !== "invalid_request") throw e;
     }
   }
-  return api.needsYou.list({}, { signal });
+  return api.needsYou.list({ query: { limit: LIMIT } }, { signal });
 }
 
 export const queries = {

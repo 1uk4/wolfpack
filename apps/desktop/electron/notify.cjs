@@ -9,7 +9,7 @@
  */
 
 const NOTIFIED_MAX = 200;
-// `always` notifications (replies) skip the focus gate, so they are rate limited per window: at most this many per window of time.
+// `always` notifications (the runaway-process warning) skip the focus gate, so they are rate limited per window: at most this many per window of time.
 const ALWAYS_MAX = 6;
 const ALWAYS_WINDOW_MS = 60000;
 
@@ -43,7 +43,7 @@ function createNeedsYouNotifier({ Notification, appOrigin, log = () => {}, now =
       return false;
     };
     if (!isMainFrameSender(event, win)) return reject("not main frame");
-    // `always`: a reply notification; the renderer already decided the owner is not looking at that thread.
+    // `always`: a warning the owner must see even with the window focused (agent processes were killed).
     if (win.isFocused() && !(n && n.always === true)) return reject("window focused");
     if (!n || typeof n.key !== "string" || typeof n.title !== "string" || typeof n.body !== "string") return reject("malformed payload");
     const href = safeNotifyHref(n.href, appOrigin);
@@ -53,7 +53,7 @@ function createNeedsYouNotifier({ Notification, appOrigin, log = () => {}, now =
     if (n.always === true) {
       const t = now();
       alwaysTimes = alwaysTimes.filter((x) => t - x < ALWAYS_WINDOW_MS);
-      // A throttled reply is lost for good, by design: it is not queued or retried (a burst of replies must not flood the OS).
+      // A throttled one is lost for good, by design: it is not queued or retried (a burst must not flood the OS).
       if (alwaysTimes.length >= ALWAYS_MAX) return reject("rate limited");
       alwaysTimes.push(t);
     }

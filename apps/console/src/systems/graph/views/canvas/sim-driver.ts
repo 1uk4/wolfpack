@@ -70,8 +70,9 @@ export function createSimState(opts: { onCommit: (positions: Record<string, Posi
   return s;
 }
 
-/** (Re)build the sim on `input.nodes`: pins ride on the nodes, so they carry over. Starts parked: inactive at the settle alpha. */
+/** (Re)build the sim on `input.nodes`: pins ride on the nodes, so they carry over. Starts parked, unless a settle was running: that one goes on from its heat. */
 export function buildSim(s: SimState, input: SimInput): void {
+  const heat = s.active && !s.dragging && s.sim ? s.sim.alpha() : 0;
   s.sim?.stop();
   const { linkDistance, linkStrength, velocityDecay, gravity, clusterPull, depthMode, depthSpacing, depthBaseRadius } = s.tuning;
   const { chargeStrength, depthStrength } = s.tuning;
@@ -96,10 +97,10 @@ export function buildSim(s: SimState, input: SimInput): void {
       ? { mode: depthMode, strength: depthStrength, spacing: depthSpacing, baseRadius: depthBaseRadius, depths, center: { x: 0, y: 0 } }
       : undefined,
   });
-  sim.alpha(SETTLE_ALPHA);
+  sim.alpha(heat || SETTLE_ALPHA);
   if (s.dragging) sim.alphaTarget(DRAG_ALPHA_TARGET);
   s.sim = sim;
-  s.active = s.dragging; // a rebuild in the middle of a drag keeps ticking
+  s.active = s.dragging || heat > 0; // a rebuild in the middle of a drag keeps ticking
 }
 
 /** Warm the sim up to at least `alpha` and start ticking; a waiting commit is dropped (the layout is about to move again). */

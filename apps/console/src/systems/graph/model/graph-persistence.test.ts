@@ -2,6 +2,7 @@
  * Graph persistence: the pure rules (model/graph-persistence.ts).
  */
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { describe, it } from "node:test";
 import { incrementalLayout } from "./layout.ts";
 import { MAX_COORD, mergePositions, parseCamera, resolvePositions, sanitizePositions } from "./graph-persistence.ts";
@@ -210,6 +211,104 @@ describe("resolvePositions: a subtree arriving after the rest", () => {
     const staged = reach(resolvePositions(nodes, edges, known).positions);
     const together = reach(resolvePositions(nodes, edges, new Map()).positions);
     assert.ok(staged < together * 1.2, `staged ${Math.round(staged)} vs fresh ${Math.round(together)}`);
+  });
+});
+
+describe("resolvePositions: a few new nodes in a large saved graph", () => {
+  type P = { x: number; y: number };
+  const saved = (n: number) => {
+    const known = new Map<string, P>();
+    const edges: { from: string; to: string }[] = [];
+    for (let i = 0; i < n; i++) {
+      const at = { x: (i % 20) * 500 - 4750, y: Math.floor(i / 20) * 500 - 4750 };
+      known.set(`sec:${i}`, at);
+      known.set(`ent:${i}`, { x: at.x + 40, y: at.y });
+      edges.push({ from: `sec:${i}`, to: `ent:${i}` });
+    }
+    return { known, edges, nodes: [...known.keys()].map((id) => ({ id })) };
+  };
+  const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it("places a new node beside its neighbour, from its neighbourhood alone, and leaves the saved ones", () => {
+    const place = (hubs: number) => {
+      const g = saved(hubs);
+      const out = resolvePositions([...g.nodes, { id: "ent:new" }], [...g.edges, { from: "sec:3", to: "ent:new" }], g.known);
+      assert.deepEqual(out.added, ["ent:new"]);
+      assert.equal(out.capped, true, "the live sim still settles it and saves the rest state");
+      for (const [id, p] of g.known) assert.deepEqual(out.positions.get(id), p);
+      assert.ok(dist(out.positions.get("ent:new")!, g.known.get("sec:3")!) < 100);
+      return out.positions.get("ent:new");
+    };
+    assert.deepEqual(place(300), place(400));
+  });
+
+  it("counts a duplicate or two-way link once, and takes a link's length whichever end is new", () => {
+    const g = saved(300);
+    const at = (edges: { from: string; to: string }[], linkLengths?: Map<string, number>) =>
+      resolvePositions([...g.nodes, { id: "ent:new" }], [...g.edges, ...edges], g.known, { linkLengths }).positions.get("ent:new")!;
+    const down = { from: "sec:3", to: "ent:new" };
+    const up = { from: "ent:new", to: "sec:3" };
+    assert.deepEqual(at([down, down, up]), at([down]));
+    assert.equal(Math.round(dist(at([up], new Map([["ent:new|sec:3", 90]])), g.known.get("sec:3")!)), 90);
+  });
+
+  it("seeds only above 500 nodes and up to one new per 10 placed, overlay placeholders not counted", () => {
+    const run = (hubs: number, fresh: number, overlays = 0) => {
+      const g = saved(hubs);
+      const edges = [...g.edges, ...Array.from({ length: fresh }, (_, i) => ({ from: "sec:3", to: `ent:s${i}` }))];
+      const nodes = [...g.nodes, ...edges.slice(hubs).map((e) => ({ id: e.to })), ...Array.from({ length: overlays }, (_, i) => ({ id: `br:${i}` }))];
+      const at = resolvePositions(nodes, edges, g.known).positions.get("ent:s0");
+      const laidOut = [60, undefined].some((ticks) => isDeepStrictEqual(incrementalLayout(nodes, edges, g.known, { ticks }).get("ent:s0"), at));
+      return laidOut ? "laid out" : "seeded";
+    };
+    assert.equal(run(249, 2), "laid out", "500 nodes");
+    assert.equal(run(249, 3), "seeded", "501 nodes");
+    assert.equal(run(300, 60), "seeded", "1 per 10");
+    assert.equal(run(300, 61), "laid out");
+    assert.equal(run(300, 61, 20), "laid out", "placeholders");
+  });
+
+  it("spreads new siblings, new chains and unlinked new nodes: no shared spot, none far outside", () => {
+    const g = saved(400);
+    const siblings = Array.from({ length: 30 }, (_, i) => `ent:s${i}`);
+    const hung = ["sec:h0", "ent:h1", "ent:h2"];
+    const fresh = [...siblings, ...hung, "ent:lone1", "ent:lone2"];
+    const edges = [
+      ...g.edges,
+      ...siblings.map((to) => ({ from: "sec:3", to })),
+      { from: "ent:h1", to: "ent:h2" },
+      { from: "sec:h0", to: "ent:h1" },
+      { from: "sec:7", to: "sec:h0" },
+    ];
+    const nodes = [...[...fresh].reverse().map((id) => ({ id })), ...g.nodes];
+    const { positions } = resolvePositions(nodes, edges, g.known);
+    const all = [...positions.values()];
+    const limit = 1.5 * Math.max(...[...g.known.values()].map((p) => Math.hypot(p.x, p.y)));
+    for (const id of fresh) {
+      const p = positions.get(id)!;
+      assert.equal(all.filter((q) => dist(p, q) < 4).length, 1, `${id} shares its spot`);
+      assert.ok(Math.hypot(p.x, p.y) < limit, `${id} far outside`);
+    }
+    for (const id of siblings) assert.ok(dist(positions.get(id)!, g.known.get("sec:3")!) < 200, id);
+    for (const id of hung) assert.ok(dist(positions.get(id)!, g.known.get("sec:7")!) < 250, id);
+    assert.deepEqual([...resolvePositions(nodes, edges, g.known).positions], [...positions], "same input, same places");
+  });
+
+  it("lays the whole graph out as before for many new nodes, or a new linked group tied to nothing saved", () => {
+    const g = saved(300);
+    const many = Array.from({ length: 100 }, (_, i) => ({ from: "sec:3", to: `ent:s${i}` }));
+    const apart = [
+      { from: "ent:c0", to: "ent:c1" },
+      { from: "ent:c1", to: "ent:c2" },
+    ];
+    for (const fresh of [many, apart]) {
+      const ids = [...new Set(fresh.flatMap((e) => [e.from, e.to]))].filter((id) => !g.known.has(id));
+      const nodes = [...g.nodes, ...ids.map((id) => ({ id }))];
+      const edges = [...g.edges, ...fresh];
+      const old = incrementalLayout(nodes, edges, g.known, { ticks: 60 });
+      const { positions } = resolvePositions(nodes, edges, g.known);
+      for (const id of ids) assert.deepEqual(positions.get(id), old.get(id));
+    }
   });
 });
 

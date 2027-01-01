@@ -453,9 +453,9 @@ export class Supervisor implements WolfRegistry {
   }
 
   /**
-   * Restart one wolf's wolfd now (no backoff). Unit-wrapped wolves (and wolfds adopted from such a unit) are restarted with
-   * `systemctl restart wolfd@<name>` and count as restarted only if the unit's InvocationID changed; the wrapper is re-run afterwards to
-   * keep supervising. Plain children are stopped and spawned again. An adopted wolfd outside a unit cannot be restarted from here.
+   * Restart one wolf's wolfd now (no backoff). Unit-wrapped wolves (and wolfds adopted from such a unit) go through `systemctl restart
+   * wolfd@<name>` and count as restarted only if the unit's InvocationID changed; the wrapper is re-run afterwards. Plain children are stopped
+   * and spawned once: the crash restart their exit schedules is dropped. An adopted wolfd outside a unit cannot be restarted from here.
    */
   async restartWolf(name: string): Promise<{ invocation?: string; unconfirmed?: true }> {
     const c = this.children.get(name);
@@ -465,6 +465,9 @@ export class Supervisor implements WolfRegistry {
       throw new Error("this wolfd was adopted from a previous workerd and has no process handle; restart it from its own unit");
     await this.stopChild(c);
     if (this.stopping) throw new Error("workerd is shutting down");
+    if (c.timer) clearTimeout(c.timer);
+    c.timer = null;
+    c.nextRestartAt = null;
     c.failures = 0;
     if (!this.wolfdUnits) {
       this.spawnChild(c);

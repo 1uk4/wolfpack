@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ let engine: WolfEngine;
 let ran: string[];
 let finish: () => void;
 let finishing: Promise<void>;
+let releases: Array<() => void>;
 
 const tool = (name: string, execute: () => Promise<string>) =>
   defineTool({
@@ -32,11 +34,13 @@ const tool = (name: string, execute: () => Promise<string>) =>
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "wolf-drain-"));
   ran = [];
+  releases = [];
   finishing = new Promise((r) => (finish = r));
 });
 afterEach(async () => {
   vi.useRealTimers();
   finish();
+  releases.forEach((release) => release());
   await engine.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -136,6 +140,77 @@ describe("drain gate", () => {
     await go();
     await eventually(() => expect(status().waiting).toEqual([{ kind: "tool", what: "slow", callId: expect.any(String), conversationId: conversation.id }]));
     expect(faux.state.callCount).toBe(1);
+  });
+
+  const holdStore = async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>((r) => (release = r));
+    let taken!: () => void;
+    const holding = new Promise<void>((r) => (taken = r));
+    const committed = engine.harness.commit(async () => {
+      taken();
+      await blocked;
+    }, BACKGROUND_CONTEXT);
+    await holding;
+    releases.push(release);
+    return () => (release(), committed);
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 200));
+
+  it("keeps a finished tool call waiting until its result is committed", async () => {
+    const { go } = await open(calls("slow"));
+    drain({ hold: "loops" });
+    await go();
+    await eventually(() => expect(ran).toEqual(["slow"]));
+    drain();
+    const release = await holdStore();
+    finish();
+    await settle();
+    expect(status()).toMatchObject({ state: "waiting", waiting: [{ what: "slow" }] });
+    await release();
+    await eventually(() => expect(status().state).toBe("drained"));
+  });
+
+  it("keeps an answered model call waiting until its answer is committed", async () => {
+    let release: (() => Promise<void>) | undefined;
+    const { faux, go } = await open([
+      async () => {
+        release = await holdStore();
+        return fauxAssistantMessage("DONE");
+      },
+    ]);
+    drain({ hold: "loops" });
+    await go();
+    await eventually(() => expect(release).toBeDefined());
+    drain();
+    await settle();
+    expect(faux.state.callCount).toBe(1);
+    expect(status()).toMatchObject({ state: "waiting", waiting: [{ kind: "model" }] });
+    await release!();
+    await eventually(() => expect(status().state).toBe("drained"));
+  });
+
+  it("counts a compaction already summarizing as a waiting model call", async () => {
+    let answer!: () => void;
+    const answering = new Promise<void>((r) => releases.push((answer = r)));
+    const { conversation, faux, go } = await open([
+      fauxAssistantMessage("ONE"),
+      fauxAssistantMessage("TWO"),
+      () => answering.then(() => fauxAssistantMessage("SUMMARY")),
+    ]);
+    drain({ hold: "loops" });
+    for (const count of [1, 2]) {
+      await go();
+      await eventually(() => expect(faux.state.callCount).toBe(count));
+      await eventually(() => expect(status().waiting).toEqual([]));
+    }
+    const { done } = await conversation.compact();
+    await eventually(() => expect(faux.state.callCount).toBe(3));
+    drain();
+    expect(status()).toMatchObject({ state: "waiting", waiting: [{ kind: "model" }] });
+    answer();
+    await done;
+    await eventually(() => expect(status().state).toBe("drained"));
   });
 
   it("drops a call that threw", async () => {

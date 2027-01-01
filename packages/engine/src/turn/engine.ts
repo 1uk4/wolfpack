@@ -18,6 +18,7 @@ import {
   type Conversation,
   type Extension,
   type Submission,
+  type TaskId,
   type UserInput,
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -195,7 +196,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const registry = createRegistry();
   for (const ext of opts.extensions ?? []) registry.install(ext);
   registry.install(subagentOwnerExtension);
-  const drain = createDrainGate({ settled: (task) => harness.waitForTask(task, ctx) });
+  let written: (tasks: readonly TaskId[]) => void = () => {};
+  const drain = createDrainGate({
+    settled: (task) => harness.waitForTask(task, ctx),
+    onCommit: (listener) => (written = listener),
+  });
   registry.install(drain.extension);
   const cutLog = createCutLog();
   registry.install(cutLog.extension);
@@ -255,6 +260,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
     },
     ctx,
   );
+
+  harness.subscribeCommits((commit) => written(commit.changes.flatMap((c) => (c.type === "task" ? [c.value.id] : []))));
 
   const detachReader = attachConversationReader(harness, dirname(storagePath));
 

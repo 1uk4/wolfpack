@@ -38,16 +38,21 @@ export interface DrainGate {
 
 export interface DrainGateOptions {
   settled: (task: TaskId) => Promise<unknown>;
+  onCommit: (listener: (written: readonly TaskId[]) => void) => unknown;
   now?: () => number;
 }
 
 const DEFAULT_LIMIT_SECONDS = 1800;
 
-export function createDrainGate({ settled, now = Date.now }: DrainGateOptions): DrainGate {
+export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGateOptions): DrainGate {
   let drain: { id: string; hold: DrainHold; leaseUntil: number; deadline: number; lease: NodeJS.Timeout } | undefined;
   let exempt: (conversationId: string) => boolean = () => false;
   let held = 0;
   const running = new Map<TaskId, DrainWait>();
+  const answered = new Set<TaskId>();
+  onCommit((written) => {
+    for (const task of written) if (answered.delete(task)) running.delete(task);
+  });
   const waiters = new Set<() => void>();
   const wake = () => {
     for (const w of waiters) w();
@@ -104,26 +109,25 @@ export function createDrainGate({ settled, now = Date.now }: DrainGateOptions): 
           track(api.taskId, { kind, conversationId, what: call.name, callId: call.id });
           return undefined;
         },
-        afterTool: (_call, _result, api) => {
-          running.delete(api.taskId);
-          return undefined;
-        },
       }),
       hook(GenerationTask, {
         beforeRequest: async (_request, api, context) => {
           const conversationId = String(api.conversationId);
+          answered.delete(api.taskId);
           running.delete(api.taskId);
           await hold(conversationId, context.abortSignal);
           track(api.taskId, { kind: "model", conversationId });
           return undefined;
         },
         afterResponse: (_message, api) => {
-          running.delete(api.taskId);
+          if (running.has(api.taskId)) answered.add(api.taskId);
         },
       }),
       hook(CompactionTask, {
         beforeCompact: async (_compaction, api, context) => {
-          await hold(String(api.conversationId), context.abortSignal);
+          const conversationId = String(api.conversationId);
+          await hold(conversationId, context.abortSignal);
+          track(api.taskId, { kind: "model", conversationId });
           return undefined;
         },
       }),

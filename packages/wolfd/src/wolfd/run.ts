@@ -91,6 +91,8 @@ import { prepareSocketPath } from "./socket.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
+import { recordCommandsIn } from "@wolfpack/engine/tools/command-record.js";
+import { endDeadCommands } from "@wolfpack/engine/tools/dead-commands.js";
 import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
@@ -754,6 +756,9 @@ async function startConfigured(
     });
     await server.attach();
     opened.threads = server.threads;
+    const commandRecords = join(config.den, "running-commands");
+    await endDeadCommands(commandRecords, log);
+    recordCommandsIn(commandRecords);
     engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.

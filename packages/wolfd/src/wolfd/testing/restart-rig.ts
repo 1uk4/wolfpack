@@ -89,7 +89,8 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       return json(200, { ok: true });
     }
     const item = /^\/v1\/work\/(work-demo-loop1)$/.exec(path)?.[1];
-    if (item) return json(200, { item: { id: item, title: "Loop", kind: "task", stage: "ready", domain: "demo", durationMinutes: 5 }, body: "## Prompt\n\nLOOPJOB\n" });
+    if (item)
+      return json(200, { item: { id: item, title: "Loop", kind: "task", stage: "ready", domain: "demo", durationMinutes: 5 }, body: "## Prompt\n\nLOOPJOB\n" });
     json(404, { error: { code: "not_found", message: "no" } });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -98,7 +99,14 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
   writeFileSync(
     join(root, "models.json"),
-    JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
+    JSON.stringify({
+      location: "local",
+      transport: "api",
+      transportSource: "default",
+      tiers: { main: tier, smart: tier, fast: tier },
+      steps: {},
+      warnings: [],
+    }),
   );
   writeFileSync(join(root, "wolf.yaml"), `name: w1\ncwd: ${work}\n${yaml}`);
 
@@ -157,6 +165,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
     command: "echo $$ >> pid; echo start >> marker; i=0; while [ ! -f release ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; echo end >> marker",
     marks: () => read(marker).split("\n").filter(Boolean),
     commandPid: () => Number(read(pidFile).split("\n")[0]),
+    pids: () => read(pidFile).split("\n").filter(Boolean).map(Number),
     finishCommand: () => writeFileSync(release, ""),
     home: async () => (await api("POST", "/v1/threads", { kind: "home" })).id as string,
     thread: (id: string) => api("GET", `/v1/threads/${encodeURIComponent(id)}`),
@@ -179,8 +188,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
         for (const target of [-pid, pid]) {
           try {
             process.kill(target, "SIGKILL");
-          } catch {
-          }
+          } catch {}
         }
       }
       server.closeAllConnections();

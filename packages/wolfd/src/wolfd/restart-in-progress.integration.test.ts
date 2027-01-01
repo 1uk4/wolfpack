@@ -15,8 +15,7 @@ async function boot(script: (call: ModelCall, restarted: boolean) => Reply, yaml
 
 const INTERRUPTED = "Tool bash was interrupted and may have partially run";
 const hangsUntilRestart = (_: ModelCall, restarted: boolean): Reply => (restarted ? { text: "DONE" } : { hang: true });
-const runsCommand = (call: ModelCall): Reply =>
-  call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command: rig!.command } };
+const runsCommand = (call: ModelCall): Reply => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command: rig!.command } });
 
 const idle = async (r: RestartRig, id: string) =>
   until("the thread to be idle", async () => {
@@ -53,8 +52,14 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     expect(r.calls[1]!.all).toBe(r.calls[0]!.all);
   });
 
+  const atResume: boolean[] = [];
+  const watched = (call: ModelCall, restarted: boolean): Reply => {
+    if (restarted) atResume.push(alive(rig!.commandPid()));
+    return runsCommand(call);
+  };
   const command = async () => {
-    const r = await boot(runsCommand);
+    atResume.length = 0;
+    const r = await boot(watched);
     const home = await r.home();
     await r.submit(home, "GO");
     await until("the command to start", () => r.marks().length);
@@ -71,15 +76,13 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
       expect(r.calls[1]!.last).toContain(INTERRUPTED);
     });
   else
-    it("LOSS mid command: leaves the command running while telling the model it was interrupted", async () => {
+    it("mid command: ends the command before the turn resumes and tells the model it was interrupted", async () => {
       const { r, home, stop } = await command();
-      expect(await settled(r, home)).toEqual(["GO", "DONE"]);
-      expect(r.calls[1]!.last).toContain(INTERRUPTED);
       expect(stop.commandLeft).toBe(true);
-      expect(alive(r.commandPid())).toBe(true);
-      r.finishCommand();
-      await until("the left-over command to finish", () => r.marks().includes("end"));
-      expect(r.marks()).toEqual(["start", "end"]);
+      expect(await settled(r, home)).toEqual(["GO", "DONE"]);
+      expect(atResume).toEqual([false]);
+      expect(r.calls[1]!.last).toContain(INTERRUPTED);
+      expect(r.marks()).toEqual(["start"]);
     });
 
   it("running sub-agent: sends the sub-agent's call again and delivers its result to the parent", async () => {
@@ -123,8 +126,12 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
   });
 
   const childCommand = async () => {
-    const r = await boot((call) => {
-      if (call.first.includes("CHILDWORK")) return call.all.includes("tool_result") ? { text: "CHILD-RESULT" } : runsCommand(call);
+    atResume.length = 0;
+    const r = await boot((call, restarted) => {
+      if (call.first.includes("CHILDWORK")) {
+        if (restarted) atResume.push(alive(rig!.commandPid()));
+        return call.all.includes("tool_result") ? { text: "CHILD-RESULT" } : runsCommand(call);
+      }
       if (call.all.includes("CHILD-RESULT")) return { text: "GOT-IT" };
       return call.all.includes("tool_result") ? { text: "WAITING" } : spawn();
     });
@@ -147,13 +154,11 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
       expect(r.marks()).toEqual(["start"]);
     });
   else
-    it("LOSS sub-agent mid command: leaves the command running while the sub-agent is told it was interrupted", async () => {
+    it("sub-agent mid command: ends the command before the sub-agent resumes", async () => {
       const { r, stop } = await childCommand();
       expect(stop.commandLeft).toBe(true);
-      expect(alive(r.commandPid())).toBe(true);
-      r.finishCommand();
-      await until("the left-over command to finish", () => r.marks().includes("end"));
-      expect(r.marks()).toEqual(["start", "end"]);
+      expect(atResume).toEqual([false]);
+      expect(r.marks()).toEqual(["start"]);
     });
 
   it("open question card: keeps the card, and answering it continues the thread", async () => {
@@ -241,16 +246,25 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
   });
 });
 
-describe("the command a killed wolfd left running (real process)", { timeout: 60_000 }, () => {
-  it("is ended by the new wolfd's runaway watchdog when it is not a system binary", async () => {
-    const node = `echo $$ >> pid; echo start >> marker; exec ${JSON.stringify(process.execPath)} -e 'setTimeout(()=>{},50000)'`;
-    const r = await boot(
-      (call) => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command: node } }),
-      "watchdog:\n  intervalS: 1\n  orphanGraceS: 1\n",
-    );
-    await r.submit(await r.home(), "GO");
+describe("what a killed wolfd's command leaves behind (real process)", { timeout: 60_000 }, () => {
+  async function killDuring(lines: string[]) {
+    const command = ["echo $$ >> pid", ...lines, "echo start >> marker", "wait"].join("\n");
+    const r = await boot((call) => (call.all.includes("tool_result") ? { text: "DONE" } : { tool: "bash", input: { command } }));
+    const home = await r.home();
+    await r.submit(home, "GO");
     await until("the command to start", () => r.marks().length);
-    expect((await r.restart("kill")).commandLeft).toBe(true);
-    await until("the watchdog to end the command", () => !alive(r.commandPid()), 30_000);
+    const pids = r.pids();
+    await r.restart("kill");
+    await settled(r, home);
+    return pids.map(alive);
+  }
+  const node = `${JSON.stringify(process.execPath)} -e "setTimeout(()=>{},50000)"`;
+
+  it("ends its child processes too", async () => {
+    expect(await killDuring(["/bin/sleep 50 & echo $! >> pid", `${node} & echo $! >> pid`])).toEqual([false, false, false]);
+  });
+
+  it("keeps a process marked WOLFPACK_KEEP while ending the command", async () => {
+    expect(await killDuring([`sh -c 'WOLFPACK_KEEP=$$ exec ${node.replaceAll("'", "")}' & echo $! >> pid`])).toEqual([false, true]);
   });
 });

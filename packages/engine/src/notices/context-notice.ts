@@ -27,8 +27,9 @@ interface Digest {
   hash: string;
   /** Normalized list lines ("- ..."), for "+N: ..." in the notice. */
   items: string[];
-  /** active_task only: `work-<d>-<ID> "Title"` or `unbound`. */
+  /** active_task only: `work-<d>-<ID> "Title"` or `unbound`. `ended` stays outside the hash and, while unbound, survives the request that used up its line. */
   state?: string;
+  ended?: string;
 }
 
 interface Seen {
@@ -78,11 +79,23 @@ function activeState(text: string): string | undefined {
 
 function digest(name: string, text: string): Digest {
   const lines = keys(text);
+  const state = name === "active_task" ? activeState(text) : undefined;
+  const compared = state === "unbound" ? state : lines.join("\n");
+  const ended = state === "unbound" ? /Your previous work item (.+) is complete and you are unbound\./.exec(text)?.[1] : undefined;
   return {
-    hash: createHash("sha1").update(lines.join("\n")).digest("hex").slice(0, 16),
+    hash: createHash("sha1").update(compared).digest("hex").slice(0, 16),
     items: lines.filter((l) => l.startsWith("- ")),
-    ...(name === "active_task" ? { state: activeState(text) } : {}),
+    ...(name === "active_task" ? { state } : {}),
+    ...(ended ? { ended } : {}),
   };
+}
+
+function follow(s: Pick<Seen, "announced" | "fresh">, next: Digest): Digest {
+  if (next.state !== "unbound") {
+    if (next.state) s.announced = { ...s.announced, ended: undefined };
+    return next;
+  }
+  return !next.ended && s.fresh.state === "unbound" && s.fresh.ended ? { ...next, ended: s.fresh.ended } : next;
 }
 
 /**
@@ -127,14 +140,17 @@ export function freezeSection(
   }
   // After a restart there is no memory of what was announced: the frozen text is what the model has.
   const announced = prev?.announced ?? digest(name, frozen);
-  sections.set(name, { announced, fresh: freshDigest ?? prev?.fresh ?? announced, ...r });
+  const now: Seen = { announced, fresh: prev?.fresh ?? announced, ...r };
+  if (freshDigest) now.fresh = follow(now, freshDigest);
+  sections.set(name, now);
   return frozen;
 }
 
 const head = (line: string) => line.replace(/^- /, "").replace(/\s+/g, " ").slice(0, 60);
 
 function describe(name: string, a: Digest, f: Digest): string {
-  if (name === "active_task") return `${name} changed${f.state ? ` (now ${f.state})` : ""}; ${HINTS[name]}`;
+  const why = f.ended ? `, "${f.ended}" is complete` : "";
+  if (name === "active_task") return `${name} changed${f.state ? ` (now ${f.state}${why})` : ""}; ${HINTS[name]}`;
   const before = new Set(a.items);
   const after = new Set(f.items);
   const added = f.items.filter((l) => !before.has(l));
@@ -163,12 +179,12 @@ export async function pendingContextNotice(den: string, conversationId: string |
     if (!s.refresh) continue;
     try {
       const text = await s.refresh();
-      if (text !== undefined && !isTransient(name, text)) s.fresh = digest(name, text);
+      if (text !== undefined && !isTransient(name, text)) s.fresh = follow(s, digest(name, text));
     } catch {
       /* keep the last render */
     }
   }
-  const due = [...sections].filter(([, s]) => s.announced.hash !== s.fresh.hash);
+  const due = [...sections].filter(([, s]) => s.announced.hash !== s.fresh.hash || (s.fresh.ended !== undefined && s.fresh.ended !== s.announced.ended));
   if (due.length === 0) return { text: "", commit() {} };
   const lines = due.map(([name, s]) => describe(name, s.announced, s.fresh));
   const fresh = due.map(([name, s]) => [name, s.fresh] as const);

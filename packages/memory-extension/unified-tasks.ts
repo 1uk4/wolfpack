@@ -64,6 +64,8 @@ import {
   type WorkRecordStore,
   readThreadAutoShipSetting,
   createFocusStore,
+  forgetWorkRead,
+  recentWorkItem,
 } from "@wolfpack/memory";
 import { type BindingScope, readFocusOfConversation, readConversationBinding, resolveBindingRoot } from "./conversation-binding.js";
 import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
@@ -156,7 +158,8 @@ async function readBinding(scope: BindingScope): Promise<ActiveBinding | null> {
  * tasks extension that owns the den's Work client; a completion that happened elsewhere (the console, the Work API)
  * is only visible by asking.
  */
-const completionChecks = new Map<string, { check: (id: string) => Promise<string | null>; forget: (id: string) => void }>();
+const completionChecks = new Map<string, { check: Check; forget: (id: string) => void }>();
+type Check = (id: string, onLate: (title: string) => void) => Promise<string | null>;
 
 /** Drop the cached completion lookup of these items on this den (a graduation happened outside the wolf). */
 export function forgetCompletions(wolfDen: string, ids: string[]): void {
@@ -170,13 +173,16 @@ export function forgetCompletions(wolfDen: string, ids: string[]): void {
 async function readStoredFull(scope: BindingScope): Promise<{ binding: ActiveBinding | null; root: number; readOnly: boolean }> {
   const { binding, root, readOnly } = await readConversationBinding(scope);
   if (!binding) return { binding: null, root, readOnly };
-  const title = await completionChecks.get(scope.wolfDen)?.check(binding.itemId);
+  // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
+  const end = (title: string) => {
+    const focus = readOnly ? undefined : readFocusOfConversation(scope.wolfDen, root);
+    if (focus?.itemId !== binding.itemId || focus.since !== binding.since) return;
+    createFocusStore(scope.wolfDen).setForConversation(root, null);
+    writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
+  };
+  const title = await completionChecks.get(scope.wolfDen)?.check(binding.itemId, end);
   if (title !== null && title !== undefined) {
-    // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
-    if (!readOnly && readFocusOfConversation(scope.wolfDen, root)?.itemId === binding.itemId) {
-      createFocusStore(scope.wolfDen).setForConversation(root, null);
-      writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
-    }
+    end(title);
     return { binding: null, root, readOnly };
   }
   return {
@@ -1115,6 +1121,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
   const ship = async (id: string) => {
     await flushLog(id);
     const item = await shipAndRollup(client, id, rollupToParent);
+    forgetCompletion(id);
     await distillTask(id, item.kind);
     if (isDeliverable(item.kind)) await finalPass(id);
     return item;
@@ -1127,7 +1134,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
       await distillTask(id, item.kind);
       return item;
     }
-    return client.stage(id, to);
+    return client.stage(id, to).finally(() => forgetCompletion(id));
   };
 
   const ID_NOTE = " Optional id: act on that item instead of the bound one (the reply then warns that it is not the bound item).";
@@ -1135,18 +1142,35 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
   // Completion lookups are cached ~10 s per id; an error or timeout is never cached and never reads as complete.
   const COMPLETION_TTL_MS = 10_000;
   const completionCache = new Map<string, { at: number; title: string | null }>();
+  const writes = new Map<string, number>();
+  // Archived/graduated, or a task/issue/spike that shipped: complete (a finished feature waits bound for graduation).
+  const completedTitle = (item: WorkItem): string | null =>
+    (item as { archived?: boolean }).archived === true || item.graduated || (isUnit(item.kind) && isComplete(item)) ? item.title : null;
   completionChecks.set(wolfDen, {
     forget: (id) => {
+      writes.set(id, (writes.get(id) ?? 0) + 1);
       completionCache.delete(id);
+      forgetWorkRead(id);
     },
-    check: async (id) => {
+    check: async (id, onLate) => {
       const hit = completionCache.get(id);
       if (hit && Date.now() - hit.at < COMPLETION_TTL_MS) return hit.title;
       try {
-        const item = await client.get(id);
-        // Archived/graduated, or a task/issue/spike that shipped: complete (a finished feature waits bound for graduation).
-        const title = (item as { archived?: boolean }).archived === true || item.graduated || (isUnit(item.kind) && isComplete(item)) ? item.title : null;
-        completionCache.set(id, { at: Date.now(), title });
+        const before = writes.get(id);
+        const read = await recentWorkItem<WorkItem>(wolfWorkIdentity(env as Record<string, string | undefined>, wolfName), id);
+        if (read && "late" in read) {
+          void (read.late as Promise<WorkItem | undefined>)
+            .then((item) => {
+              const title = item && writes.get(id) === before ? completedTitle(item) : null;
+              if (title !== null) onLate(title);
+            })
+            .catch((err) => console.warn("[tasks] late completion check failed:", err instanceof Error ? err.message : String(err)));
+          return null;
+        }
+        const item = (read as WorkItem | undefined) ?? (await client.get(id));
+        if (writes.get(id) !== before) return null;
+        const title = completedTitle(item);
+        if (!read) completionCache.set(id, { at: Date.now(), title });
         return title;
       } catch {
         return null; // unreachable, timed out or deleted: not known to be complete
@@ -1465,6 +1489,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           if ("error" in h) return text(h.error, true);
           try {
             const item = await h.client.start(args.id);
+            forgetCompletion(args.id);
             return text(`Claimed ${args.id}${item?.stage ? ` (stage: ${item.stage})` : ""}.`);
           } catch (err) {
             // A non-assignee changes nothing: the hub files an assign request for the owner, and this says so.

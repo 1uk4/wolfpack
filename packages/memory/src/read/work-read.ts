@@ -5,6 +5,7 @@
 import { isV1Error } from "@wolfpack/client";
 import { workHub } from "@wolfpack/client/glue";
 import type { BoundWork, WorkChild, WorkListItem, WorkRecordResponse } from "@wolfpack/protocol";
+import { sharedRead } from "./work-share.js";
 import { readFocusOfConversation } from "../den/focus-file.js";
 import { shapeWorkList, shapeWorkRecord, toWorkChild, type ShapeWorkItem } from "../work-log/work-shape.js";
 
@@ -31,12 +32,20 @@ export interface WorkSource {
 /** The Work API item as far as the page data needs it (fields the server may omit are optional). */
 export type ApiWorkItem = ShapeWorkItem;
 
-type WorkFetch = { kind: "ok"; item: ApiWorkItem; body: string } | { kind: "not_found" } | { kind: "unconfigured" } | { kind: "error"; message: string };
+type WorkFetch =
+  | { kind: "ok"; item: ApiWorkItem; body: string }
+  | { kind: "not_found" }
+  | { kind: "unconfigured" }
+  | { kind: "error"; message: string; timedOut?: boolean };
 
 const WORK_TIMEOUT_MS = 3000;
 
 /** `work.get` on the hub (`GET /v1/work/:id`): the item and its plan body. */
-export async function fetchWorkItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {
+export function fetchWorkItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {
+  return sharedRead(work, id, () => readItem(id, work));
+}
+
+async function readItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {
   const hub = workHub(work, WORK_TIMEOUT_MS);
   if (!hub) return { kind: "unconfigured" };
   try {
@@ -45,6 +54,7 @@ export async function fetchWorkItem(id: string, work: { endpoint?: string; token
     return { kind: "ok", item: data.item, body: data.body ?? "" };
   } catch (e) {
     if (isV1Error(e, "not_found")) return { kind: "not_found" };
+    if (isV1Error(e, "timeout")) return { kind: "error", message: `GET ${id}: timed out`, timedOut: true };
     if (isV1Error(e) && e.status !== undefined) return { kind: "error", message: `GET ${id}: HTTP ${e.status}` };
     return { kind: "error", message: (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200) };
   }

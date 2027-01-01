@@ -57,6 +57,7 @@ export interface MemoryPort
       | "dueKeys"
       | "sweepPending"
       | "runInTurnContext"
+      | "shareWorkReads"
       | "InvalidCursorError"
       | "recordOwnerMessage"
       | "readFeatureClosed"

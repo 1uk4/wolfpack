@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
-import { LoadGraph } from "../../../shared/pack/load-graph";
-import { newerPoint } from "../../../shared/pack/load-history";
+import { graphSegments, LoadGraph } from "../../../shared/pack/load-graph";
+import { hubNow, newerPoint } from "../../../shared/pack/load-history";
 import type { SidebarMachine } from "../../../shared/pack/machine-groups";
 import { LoadRing } from "../../../shared/pack/load-ring";
 import { formatTokens } from "../../../shared/ui/format-tokens";
@@ -13,9 +13,7 @@ import { machineFailed, usePackUpdate } from "./pack-update";
 function sidebarMachines(machines: LoadMachine[]): SidebarMachine[] {
   // TODO(work-wolfpack-3hv4rLc): take `updating` from the machine's wolfLink once it is on this branch.
   const updating = false;
-  return [...machines]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((m) => ({ id: m.id, name: m.name, online: m.online, updating, wolves: m.wolves.map((w) => w.name) }));
+  return machines.map((m) => ({ id: m.id, name: m.name, online: m.online, updating, wolves: m.wolves.map((w) => w.name) }));
 }
 
 function Watch(): null {
@@ -41,6 +39,9 @@ function OnlineMeters({ m }: { m: LoadMachine }): ReactNode {
   const points = useMachineHistory(m.id);
   if (m.loadPct === undefined) return null;
   const fresh = m.at === undefined ? undefined : newerPoint(points, m.at);
+  const mem = graphSegments(points ?? [], "mem", hubNow())
+    .at(-1)
+    ?.at(-1)?.y; // the reading the memory graph ends on
   const ring = (key: "cpu" | "mem", name: string, value: number) => (
     <LoadRing
       label={`${m.name} ${name} ${Math.round(value)}%`}
@@ -54,7 +55,7 @@ function OnlineMeters({ m }: { m: LoadMachine }): ReactNode {
     <>
       <span className="flex shrink-0 items-center gap-1.5">
         {ring("cpu", "CPU", fresh?.cpuPct ?? m.cpuPct ?? 0)}
-        {ring("mem", "Memory", fresh?.memPct ?? m.memPct ?? 0)}
+        {ring("mem", "Memory", mem ?? m.memPct ?? 0)}
         {m.diskHeat !== "ok" ? (
           <LoadRing label={`${m.name} Disk ${Math.round(m.diskPct ?? 0)}%`} title={`Disk: ${Math.round(m.diskPct ?? 0)}% full`} pct={m.diskPct} />
         ) : null}
@@ -67,11 +68,11 @@ function OnlineMeters({ m }: { m: LoadMachine }): ReactNode {
 export function MachineMeters({ id }: SlotProps["sidebar.machine"]): ReactNode {
   const m = usePackLoadRead().data?.find((x) => x.id === id);
   const u = usePackUpdate();
-  if (!m?.online) return null;
+  if (!m) return null;
   return (
     <>
       {machineFailed(u, m).length > 0 ? <span className="shrink-0 text-xs text-destructive">update failed</span> : null}
-      <OnlineMeters m={m} />
+      {m.online ? <OnlineMeters m={m} /> : null}
     </>
   );
 }

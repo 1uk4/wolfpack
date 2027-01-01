@@ -9,16 +9,25 @@ const GAP_MS = 2500;
 const HEIGHT = 34;
 const TONE = { ok: "text-status-online", warm: "text-status-attention", hot: "text-status-error" } as const;
 
-export function graphSegments(points: readonly LoadPoint[], metric: "cpu" | "mem", now: number): { x: number; y: number }[][] {
-  const segments: { x: number; y: number }[][] = [];
+type Dot = { at: number; x: number; y: number };
+/** A lone reading is drawn this wide (about 1 s), so it shows. */
+const STUB_X = 0.6;
+
+/** A gap is a stretch with no live reading at all; a metric read less often (memory) joins across the readings without it. */
+export function graphSegments(points: readonly LoadPoint[], metric: "cpu" | "mem", now: number): Dot[][] {
+  const segments: Dot[][] = [];
   let last = -Infinity;
+  let broken = true;
   for (const p of points) {
     const y = metric === "cpu" ? p.cpuPct : p.memPct;
-    if (!p.live || y === undefined || p.at < now - WINDOW_MS) continue;
-    if (p.at - last > GAP_MS) segments.push([]);
+    if (!p.live || p.at < now - WINDOW_MS) continue;
+    if (p.at - last > GAP_MS) broken = true;
     last = p.at;
+    if (y === undefined) continue;
+    if (broken) segments.push([]);
+    broken = false;
     const x = Math.min(100, 100 - ((now - p.at) / WINDOW_MS) * 100);
-    segments[segments.length - 1]!.push({ x, y: Math.min(100, Math.max(0, y)) });
+    segments[segments.length - 1]!.push({ at: p.at, x, y: Math.min(100, Math.max(0, y)) });
   }
   return segments;
 }
@@ -46,12 +55,15 @@ export function LoadGraph({ points, metric, name }: { points: readonly LoadPoint
         preserveAspectRatio="none"
         className={cn("block h-[34px] w-full rounded-[5px] bg-muted", TONE[heatOf(latest)])}
       >
-        {segments.map((s) => (
-          <g key={s[0]!.x}>
-            <path d={`${line(s)}L${s.at(-1)!.x.toFixed(2)} ${HEIGHT}L${s[0]!.x.toFixed(2)} ${HEIGHT}Z`} fill="currentColor" fillOpacity={0.38} />
-            <path d={line(s)} fill="none" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          </g>
-        ))}
+        {segments.map((seg) => {
+          const s = seg.length > 1 ? seg : [{ ...seg[0]!, x: Math.max(0, seg[0]!.x - STUB_X) }, seg[0]!];
+          return (
+            <g key={seg[0]!.at}>
+              <path d={`${line(s)}L${s.at(-1)!.x.toFixed(2)} ${HEIGHT}L${s[0]!.x.toFixed(2)} ${HEIGHT}Z`} fill="currentColor" fillOpacity={0.38} />
+              <path d={line(s)} fill="none" stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

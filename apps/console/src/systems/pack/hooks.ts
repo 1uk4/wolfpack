@@ -72,7 +72,6 @@ export function useWolves(): QueryShape<WolvesData> {
 }
 /** workerd reports load every 30 s; reading faster shows nothing new. */
 const PACK_LOAD_POLL_MS = 30_000;
-/** The sidebar Pack panel's rows, re-read through the health poll's helper at the workerd report cadence. Mounted with the panel, so it also polls while folded (the live count). */
 function packSampleOn(): boolean {
   try {
     return window.localStorage.getItem(PACK_SAMPLE_KEY) === "1";
@@ -96,10 +95,10 @@ export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): 
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
   const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
   usePackFeed(machines);
-  return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
+  return useMemo(() => (packSampleOn() ? sampleHistory(hubNow()) : history), [history]);
 }
 export function useMachineHistory(id: string): LoadPoint[] | undefined {
-  const sample = useMemo(() => (packSampleOn() ? sampleHistory() : null), []);
+  const sample = useMemo(() => (packSampleOn() ? sampleHistory(hubNow()) : null), []);
   const mine = () => (sample ?? getHistory())[id];
   return useSyncExternalStore(subscribeHistory, mine, mine);
 }
@@ -125,7 +124,7 @@ export function usePackFeed(machines: LoadMachine[] | undefined): void {
     recordLive(row.id, point);
   });
 }
-/** Asks the hub for 1 s machine load while this tab shows the Pack panel: a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
+/** Asks the hub for 1 s machine load while the caller is mounted and the tab is visible (the Pack panel, the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
 export function usePackWatch(): void {
   const api = useApi();
   useEffect(() => {

@@ -30,6 +30,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
           {retryable.length > 0 ? (
             <button
               type="button"
+              aria-label={`Retry update on ${m.name}`}
               disabled={retryable.every((r) => u.locked.has(r.machine!))}
               onClick={() => retryable.forEach(u.retry)}
               className="min-h-11 px-2 underline"
@@ -41,7 +42,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
       ) : null}
       {errors.map((e) => (
         <span key={e} className="px-3 text-destructive">
-          {e}
+          {m.name}: {e}
         </span>
       ))}
       {held ? (
@@ -57,7 +58,7 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
   const q = usePackLoadRead();
   const u = usePackUpdate();
   const retry = (
-    <button type="button" onClick={() => void q.refresh()} className="min-h-11 px-2 underline">
+    <button type="button" aria-label="Retry loading the pack" onClick={() => void q.refresh()} className="min-h-11 px-2 underline">
       Retry
     </button>
   );

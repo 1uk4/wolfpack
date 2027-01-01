@@ -70,12 +70,26 @@ describe("sidebar footer", () => {
     const sent: unknown[] = [];
     const host = await mount(api(async () => presence(), "failed", sent));
     assert.match(text(host), /mac: update failed/);
+    assert.ok(host.querySelector('button[aria-label="Retry update on mac"]'), "the row Retry names its machine");
     await act(async () => {
       button(host, /^Retry$/)!.click();
       await tick();
     });
     assert.equal(sent.length, 1);
     assert.match(JSON.stringify(sent[0]), /"clearFailed":true/);
+  });
+
+  it("names the machine on a rejected retry", async () => {
+    const a = api(async () => presence(), "failed");
+    a.machines.command = async () => {
+      throw new Error("nope");
+    };
+    const host = await mount(a);
+    await act(async () => {
+      button(host, /^Retry$/)!.click();
+      await tick();
+    });
+    assert.match(text(host), /mac: Update failed: nope/);
   });
 
   it("shows a load error with Retry, and Retry loads the machines", async () => {

@@ -102,7 +102,7 @@ describe("sidebar machine list", () => {
     assert.equal(seen.length, 2);
     second = "offline";
     await reread();
-    assert.deepEqual(seen.at(-1), [row("m1", "alpha", "otter", false), row("m2", "zulu", "scout")]);
+    assert.deepEqual(seen.at(-1), [row("m2", "zulu", "scout"), row("m1", "alpha", "otter", false)]);
     assert.equal(seen.length, 3);
   });
 
@@ -138,6 +138,43 @@ describe("sidebar machine meters", () => {
     const at = Date.now();
     await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at, load: load(50, 60, 10) } }));
     assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 50%", "zulu Memory 60%"]);
+  });
+
+  it("keeps the memory ring on the newest reading that has a memory value", async () => {
+    const hub = fakeHub();
+    const { host } = await mountView(view(), { hash: "#/", hub, api: api() });
+    await tick();
+    const at = Date.now();
+    const { memPct: _, ...noMem } = load(52, 0, 10);
+    await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at: at - 1000, load: load(50, 60, 10) } }));
+    await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at, load: noMem } }));
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 52%", "zulu Memory 60%"]);
+  });
+
+  it("says update failed on an offline machine's row", async () => {
+    const failed = {
+      name: "workerd",
+      machine: "m1",
+      channel: "stable",
+      current: "0.1.0",
+      available: "0.2.0",
+      notesUrl: null,
+      state: "failed",
+      online: false,
+      commands: [],
+    };
+    const updates = { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [failed] }) };
+    const { host } = await mountView(view(["m1"]), { hash: "#/", api: { ...api({}, () => presence("offline")), updates } });
+    await tick();
+    assert.equal(text(host), "update failed");
+  });
+
+  it("draws a graph from the sample data", async () => {
+    window.localStorage.setItem("wolfpack:pack-sample", "1");
+    const { host } = await mountView(view(["a"], false), { hash: "#/", api: api() });
+    await tick();
+    assert.deepEqual(graphs(host), ["laptop CPU, last 3 minutes"]);
+    window.localStorage.removeItem("wolfpack:pack-sample");
   });
 
   it("shows a disk ring only for a filling disk", async () => {

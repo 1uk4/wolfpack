@@ -34,6 +34,7 @@
       "lines": 3,
       "reason": "work-wolfpack-ojSjYN3: send keys: no error or log may carry the message text, and only the router's 404 means an old wolfd"
     },
+    { "package": "packages/wolfd", "lines": 25, "reason": "work-wolfpack-AsBP9ea: which child may stay without a thread, the fence that must hold before it has one, and what a failed attach leaves behind, none of which the types can show" },
     {
       "package": "packages/wolfd",
       "lines": 8,

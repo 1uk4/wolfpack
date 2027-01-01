@@ -1,14 +1,16 @@
 /** Views: the children of a parent, the live worktrees, a child's ledger, and the close announcement. */
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { type ChildCtx } from "./child-ctx.js";
-import { closedOf, summaryOf, type SummaryEnv } from "./child-summary.js";
+import { closedOf, dormantSummary, summaryOf, type SummaryEnv } from "./child-summary.js";
 import type { ChildSet } from "./child-state.js";
 import type { ChildRecord } from "./store/subagent-store.js";
 import type { ThreadRuntime } from "../threads/thread.js";
 
 /** The parent's children, a child whose thread never attached included (its summary comes from the stored record). */
 export function children(ctx: ChildCtx, parentThreadId: string): AnyThreadSummary[] {
-  return ctx.set.byParent(parentThreadId).map((r) => ctx.port.thread(r.id)?.threadSummary() ?? summaryOf(ctx.env, r));
+  return ctx.set
+    .byParent(parentThreadId)
+    .map((r) => (ctx.set.dormant.has(r.id) ? dormantSummary(ctx.env, r) : (ctx.port.thread(r.id)?.threadSummary() ?? summaryOf(ctx.env, r))));
 }
 
 /** The children of a thread that are still live (queued, running or waiting), with the worktree each works in. */
@@ -38,12 +40,16 @@ export function closeChildrenOf(c: CloseEnv, parentThreadId: string, seen: Set<s
   const out: string[] = [];
   for (const r of c.set.byParent(parentThreadId)) {
     if (seen.has(r.id)) continue;
-    const thread = c.thread(r.id);
-    if (thread && !thread.summary.closed && closedOf(c.env, r).closed) {
+    const dormant = c.set.dormant.get(r.id);
+    const thread = dormant ? undefined : c.thread(r.id);
+    if (dormant && !dormant.closed && closedOf(c.env, r).closed) {
+      dormant.closed = true;
+      c.announce(r);
+    } else if (thread && !thread.summary.closed && closedOf(c.env, r).closed) {
       c.announce(r);
       thread.closeAsChild(); // Only close/discard supersedes a child's cards. A child that stops, fails or finishes keeps them: answering one starts a turn on it and resumes it.
     }
-    if (c.thread(r.id)?.summary.closed) out.push(r.id, ...closeChildrenOf(c, r.id, seen));
+    if (dormant ? dormant.closed : c.thread(r.id)?.summary.closed) out.push(r.id, ...closeChildrenOf(c, r.id, seen));
   }
   return out;
 }

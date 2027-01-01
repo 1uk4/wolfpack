@@ -69,16 +69,17 @@ interface WolfdRouteOptions {
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
 interface ThreadOps {
-  all(): ThreadRuntime[];
+  /** Every thread's summary, dormant sub-agents included. */
+  summaries(): AnyThreadSummary[];
   home(): ThreadRuntime;
   subagents(): Children | undefined;
   gitInfo(): GitInfo;
   withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
-  workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
+  workspaceOf(t: Pick<ThreadRuntime, "summary">): Promise<ThreadWorkspace | undefined>;
   openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
   /** Start one loop run in its own thread (work-wolfpack-uQZeXFE). */
-  /** Open a saved loop run thread that is not loaded (after a restart) before a route looks it up. */
-  restoreLoop(id: string): Promise<void> | undefined;
+  /** Load a thread that is not loaded yet (a saved loop run, a settled sub-agent) before a route looks it up. */
+  open(id: string): Promise<void>;
   startLoop(a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<WolfLoopRunResponse>;
   /** Draft a loop from a description; nothing is saved (work-wolfpack-z13FpiK). */
   draftLoop(a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }): Promise<LoopDraftResponse>;

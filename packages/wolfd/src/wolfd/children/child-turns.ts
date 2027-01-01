@@ -85,7 +85,9 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
     const message = "an unrequested abort hit a run that continued after the result was delivered";
     ctx.log.append(rec.id, "system", "parent", "error", message);
     ctx.port.onError(new Error(`subagent ${rec.id}: ${message}`));
-    settle(ctx, rec, "done");
+    const asked = thread.askedQuestion();
+    if (asked === undefined) settle(ctx, rec, "done");
+    else waitFor(ctx, rec, asked, elapsed);
     return;
   }
   // The bridge killed a silent round (its 90 s idle timeout), or the thread's stall watchdog (120 s of silence, thread.ts
@@ -159,13 +161,7 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   }
   const question = thread.askedQuestion();
   if (question !== undefined) {
-    ctx.log.append(rec.id, "child", "parent", "question", question);
-    settle(
-      ctx,
-      rec,
-      "waiting",
-      `${subAgentHead(name, "asks")}${elapsed}):\n\n${question}\n\nReply with subagent_message({ name: "${name}", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.`,
-    );
+    waitFor(ctx, rec, question, elapsed);
     return;
   }
   const summary = thread.lastAssistantText() || "(no output)";
@@ -175,6 +171,16 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   const resolved = rec.resolves ? ctx.records.find((r) => r.id === rec.resolves) : undefined;
   if (resolved) void mergeRec(ctx, resolved).catch((e) => ctx.port.onError(e));
   else void mergeIfShipped(ctx, rec).catch((e) => ctx.port.onError(e));
+}
+
+function waitFor(ctx: ChildCtx, rec: ChildRecord, question: string, elapsed: string): void {
+  ctx.log.append(rec.id, "child", "parent", "question", question);
+  settle(
+    ctx,
+    rec,
+    "waiting",
+    `${subAgentHead(rec.name, "asks")}${elapsed}):\n\n${question}\n\nReply with subagent_message({ name: "${rec.name}", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.`,
+  );
 }
 
 export function finishStopped(ctx: ChildCtx, rec: ChildRecord, by: "parent" | "owner"): void {

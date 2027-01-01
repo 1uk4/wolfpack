@@ -30,6 +30,11 @@ export function summaryOf(env: SummaryEnv, r: ChildRecord): AnyThreadSummary {
   };
 }
 
+/** What `threadSummary()` answers for a settled child that has no thread: never busy, no cards, no settings. */
+export function dormantSummary(env: SummaryEnv, r: ChildRecord): AnyThreadSummary {
+  return { ...summaryOf(env, r), status: "idle" };
+}
+
 /**
  * A child is closed (a display/archive flag only: sends are not refused) once its parent thread is closed AND it has settled. Derived, never stored:
  * a running child is left alone and closes when it settles. Nothing is deleted.

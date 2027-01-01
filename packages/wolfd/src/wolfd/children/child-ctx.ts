@@ -67,6 +67,8 @@ export interface ChildCtx {
 
   // child-start owns:
   readonly unobserve: Map<string, () => void>;
+  /** Dormant children being attached, by child id: concurrent uses share one attach. */
+  readonly opening: Map<string, Promise<void>>;
   /** Dependency installs in flight for children that have not been given their brief yet, by child id. */
   readonly installs: Installs;
   /**

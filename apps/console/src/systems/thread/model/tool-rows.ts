@@ -212,7 +212,7 @@ function groupRuns(items: RenderItem[], standalone?: ReadonlySet<string>): Rende
 
 /**
  * Layout contract for assistant prose between tool rows. MessageContent is a
- * `w-fit` flex column with `overflow-hidden`: without `min-w-0` + wrapping on
+ * flex column with `overflow-hidden`: without `min-w-0` + wrapping on
  * each block, a long unbroken run sizes the column past the window and the
  * paragraph is clipped at the edge instead of wrapping.
  */

@@ -1,11 +1,13 @@
 /**
- * Hub KB match (moved from hubd's crawl-endpoints, work-wolfpack-NUfPSkG): load the KB docs and match candidates against them.
+ * Hub KB match (moved from hubd's crawl-endpoints, work-wolfpack-NUfPSkG): match candidates against the KB docs (loaded by kb-docs.ts).
  * Pure apart from fs reads and the Ollama embedder, which `OllamaConfig.fetch` injects (default: global fetch).
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { contentHash, isSafeSegment, type KbRoots } from "@wolfpack/kb-store/shared";
-import { EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, jaccard, matchLabel, shingles, tokens, type MatchLabel } from "./match.js";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { createDocCache, loadKbSnapshot, readDocText, type DocCache, type KbDoc } from "./kb-docs.js";
+import { bodyScorer, titleScorer } from "./kb-score.js";
+import { EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, matchLabel, type MatchLabel } from "./match.js";
 // ── kb match ────────────────────────────────────────────────────────────────
 
 export const MAX_MATCHES = 5;
@@ -15,54 +17,6 @@ export const OLLAMA_DEADLINE_MS = 20_000;
 /** Most KB docs embedded (cache misses) in one request; the rest wait for the next request (the cache fills up over calls). */
 export const MAX_DOCS_EMBEDDED_PER_CALL = 200;
 export const EMBED_BATCH = 32;
-
-export interface KbDoc {
-  domain: string;
-  id: string;
-  title: string;
-  body: string;
-}
-
-/** Entries under `<kbBase>/domains/<d>/entries/*.md` for the given domains (default: every domain on disk). Title from the frontmatter (else the first heading, else the id). */
-export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<string>, includeRetired = false): KbDoc[] {
-  const folders = includeRetired ? ["entries", "retired"] : ["entries"]; // retired/ (F8-9): kept entries, searched only when asked
-  const base = join(roots.kbBase, "domains");
-  let list: string[];
-  try {
-    list = domains ? [...new Set(domains)] : readdirSync(base);
-  } catch {
-    return [];
-  }
-  const docs: KbDoc[] = [];
-  for (const d of list) {
-    if (!isSafeSegment(d)) continue; // caller-supplied names: no "..", no separators
-    for (const folder of folders) {
-      const dir = join(base, d, folder);
-      let names: string[];
-      try {
-        names = readdirSync(dir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
-      } catch {
-        continue;
-      }
-      for (const n of names) {
-        try {
-          if (folder === "retired" && existsSync(join(base, d, "entries", n))) continue; // the live entry wins over a retired copy with the same id
-          const p = join(dir, n);
-          if (!statSync(p).isFile()) continue;
-          const raw = readFileSync(p, "utf8");
-          const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
-          const body = fm ? raw.slice(fm[0].length) : raw;
-          const t = fm && /^title:\s*(.+)$/m.exec(fm[1]!);
-          const title = (t ? t[1]!.trim().replace(/^["']|["']$/g, "") : /^#\s+(.+)$/m.exec(body)?.[1]) || n.replace(/\.md$/, "");
-          docs.push({ domain: d, id: n.replace(/\.md$/, ""), title, body });
-        } catch {
-          /* unreadable entry: skipped */
-        }
-      }
-    }
-  }
-  return docs;
-}
 
 export interface MatchCandidate {
   title: string;
@@ -113,10 +67,12 @@ export interface EmbeddingCache {
   set(key: string, sig: string, vec: number[]): void;
   clear(): void;
   readonly size: number;
+  readonly docs: DocCache;
 }
-export function createEmbeddingCache(max = 5000): EmbeddingCache {
+export function createEmbeddingCache(max = 5000, docBytes?: number): EmbeddingCache {
   const m = new Map<string, { sig: string; vec: number[] }>();
   return {
+    docs: createDocCache(docBytes),
     get: (k, sig) => (m.get(k)?.sig === sig ? m.get(k)!.vec : undefined),
     set(k, sig, vec) {
       m.delete(k);
@@ -201,13 +157,10 @@ function textScore(titleSim: number, bodySim: number): number {
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-interface PreparedDoc extends KbDoc {
-  key: string;
-  sig: string;
-  text: string;
-  sh: Set<string>;
-  tt: Set<string>;
-}
+export type KbHit = KbMatch & { doc: KbDoc };
+export type ScoredResponse = Omit<MatchResponse, "results"> & { results: (Omit<MatchResult, "matches"> & { matches: KbHit[] })[] };
+
+const keyOf = (d: KbDoc) => `${d.domain}/${d.id}`;
 
 /**
  * Match candidates against the KB. Only the domains in scope are read: a candidate's own `domain`, else every domain in `readable`
@@ -223,6 +176,20 @@ export async function matchKb(
   maxMatches = MAX_MATCHES,
   includeRetired = false,
 ): Promise<MatchResponse> {
+  const r = await scoreKb(roots, candidates, ollama, readable, cache, maxMatches, includeRetired);
+  return { ...r, results: r.results.map((x) => ({ ...x, matches: x.matches.map(({ doc: _doc, ...m }) => m) })) };
+}
+
+export async function scoreKb(
+  roots: Pick<KbRoots, "kbBase">,
+  candidates: MatchCandidate[],
+  ollama: OllamaConfig,
+  readable: Set<string> | undefined,
+  cache: EmbeddingCache,
+  maxMatches: number,
+  includeRetired: boolean,
+  keep: (doc: KbDoc) => boolean = () => true,
+): Promise<ScoredResponse> {
   const wanted = new Set<string>();
   let allOfScope = false;
   for (const c of candidates) {
@@ -231,20 +198,18 @@ export async function matchKb(
     } else allOfScope = true;
   }
   if (allOfScope) for (const d of readable ?? listDomainDirs(roots)) wanted.add(d);
-  const docs: PreparedDoc[] = loadKbDocs(roots, wanted, includeRetired).map((d) => {
-    const text = `${d.title}\n\n${d.body}`;
-    return { ...d, key: `${d.domain}/${d.id}`, text, sig: contentHash(text), sh: shingles(d.body), tt: new Set(tokens(d.title)) };
-  });
-  const byDomain = new Map<string, PreparedDoc[]>();
+  const { docs, words } = await loadKbSnapshot(roots, wanted, includeRetired, cache.docs);
+  const byDomain = new Map<string, KbDoc[]>();
   for (const d of docs) (byDomain.get(d.domain) ?? byDomain.set(d.domain, []).get(d.domain)!).push(d);
-  const scopeOf = (c: MatchCandidate): PreparedDoc[] => (c.domain ? (byDomain.get(c.domain) ?? []) : docs);
+  const scopeOf = (c: MatchCandidate): KbDoc[] => (c.domain ? (byDomain.get(c.domain) ?? []) : docs);
 
+  const model = ollama.model ?? DEFAULT_OLLAMA_MODEL;
+  const maxDocs = ollama.maxDocs ?? MAX_DOCS_EMBEDDED_PER_CALL;
   let fallback: string | undefined;
   let vec: { cands: number[][]; docs: Map<string, number[]> } | undefined;
   if (docs.length === 0) fallback = "no KB entries in scope to match against";
   else if (!ollama.url) fallback = "no embedding service configured";
   else {
-    const model = ollama.model ?? DEFAULT_OLLAMA_MODEL;
     const deadlineAt = Date.now() + (ollama.deadlineMs ?? OLLAMA_DEADLINE_MS);
     try {
       const cands = await embed(
@@ -254,26 +219,33 @@ export async function matchKb(
         "candidate",
       );
       const have = new Map<string, number[]>();
-      const missing: PreparedDoc[] = [];
+      const missing: KbDoc[] = [];
       for (const d of docs) {
-        const v = cache.get(`${model}|${d.key}`, d.sig);
-        if (v) have.set(d.key, v);
+        const v = cache.get(`${model}|${keyOf(d)}`, d.sig);
+        if (v) have.set(keyOf(d), v);
         else missing.push(d);
       }
-      const maxDocs = ollama.maxDocs ?? MAX_DOCS_EMBEDDED_PER_CALL;
-      const now = missing.slice(0, maxDocs);
-      // Embed batch by batch and cache as we go, so a failure or the deadline keeps the work done and the next request converges.
-      for (let i = 0; i < now.length; i += EMBED_BATCH) {
-        const part = now.slice(i, i + EMBED_BATCH);
+      const pending = missing.slice(0, maxDocs);
+      let embedded = 0;
+      // Read, embed and cache batch by batch: nothing is read while the service does not answer, and a failure or the deadline keeps the work done.
+      for (let i = 0; i < pending.length;) {
+        const part: { d: KbDoc; text: string }[] = [];
+        while (i < pending.length && part.length < EMBED_BATCH) {
+          const d = pending[i++]!;
+          const text = readDocText(roots, d, cache.docs); // undefined if edited or gone since the snapshot
+          if (text !== undefined) part.push({ d, text: clip(text) });
+        }
+        if (part.length === 0) break;
         const vs = await embed(
           ollama,
-          part.map((d) => clip(d.text)),
+          part.map((p) => p.text),
           deadlineAt,
           "KB entry",
         );
-        part.forEach((d, j) => (cache.set(`${model}|${d.key}`, d.sig, vs[j]!), have.set(d.key, vs[j]!)));
+        part.forEach(({ d }, j) => (cache.set(`${model}|${keyOf(d)}`, d.sig, vs[j]!), have.set(keyOf(d), vs[j]!)));
+        embedded += part.length;
       }
-      if (missing.length > now.length)
+      if (missing.length > embedded)
         throw new EmbedFailure(`warming the embedding cache (${have.size} of ${docs.length} KB entries embedded; the rest follow on later requests)`, "cap");
       const dim = cands[0]!.length;
       if (cands.some((v) => v.length !== dim) || [...have.values()].some((v) => v.length !== dim)) {
@@ -290,16 +262,18 @@ export async function matchKb(
   }
 
   const thresholds = vec ? EMBEDDING_THRESHOLDS : TEXT_THRESHOLDS;
-  const results = candidates.map((c, ci): MatchResult => {
-    const csh = shingles(c.body);
-    const ctt = new Set(tokens(c.title));
-    const scored = scopeOf(c).map((d): KbMatch => {
-      const bs = jaccard(csh, d.sh);
-      const score = vec ? cosine(vec.cands[ci]!, vec.docs.get(d.key)!) : textScore(jaccard(ctt, d.tt), bs);
-      return { domain: d.domain, id: d.id, title: d.title, score: round(score), bodySimilarity: round(bs) };
-    });
+  const results = candidates.map((c, ci): ScoredResponse["results"][number] => {
+    const bodySim = bodyScorer(words, c.body);
+    const titleSim = titleScorer(words, c.title);
+    const scored: KbHit[] = [];
+    for (const d of scopeOf(c)) {
+      const bs = vec ? 0 : bodySim(d);
+      const score = round(vec ? cosine(vec.cands[ci]!, vec.docs.get(keyOf(d))!) : textScore(titleSim(d), bs));
+      if (score > 0 && keep(d)) scored.push({ domain: d.domain, id: d.id, title: d.title, score, bodySimilarity: round(bs), doc: d });
+    }
     scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-    const matches = scored.filter((m) => m.score > 0).slice(0, maxMatches);
+    const matches = scored.slice(0, maxMatches);
+    if (vec) for (const m of matches) m.bodySimilarity = round(bodySim(m.doc));
     return { title: c.title, label: matchLabel(matches[0], thresholds), matches };
   });
   return vec ? { method: "embeddings", results } : { method: "text", fallback, results };

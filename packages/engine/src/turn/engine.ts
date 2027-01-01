@@ -496,8 +496,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async halt(id) {
         const conversationId = Number(id) as never;
         const { tasks, submissions } = await harness.inspect(ctx);
-        for (const s of submissions)
-          if (s.conversationId === conversationId && s.status === "queued") await harness.abortSubmission(s.id, ctx, conversationId);
+        for (const s of submissions) if (s.conversationId === conversationId && s.status === "queued") await harness.abortSubmission(s.id, ctx, conversationId);
         for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
       },
       async providerSessionId(id) {

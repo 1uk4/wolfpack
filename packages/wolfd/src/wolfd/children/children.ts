@@ -114,7 +114,7 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
     },
     recover: () => recover(ctx),
     cutOff: (parent) => cutOff(ctx, parent),
-    merging: () => [...ctx.worktreeOps.keys()].map((id) => ctx.records.find((r) => r.id === id)?.name ?? id),
+    merging: () => [...new Set([...ctx.worktreeOps.keys(), ...ctx.merging])].map((id) => ctx.records.find((r) => r.id === id)?.name ?? id),
     watchShips: (thread) => watchShips(ctx, thread),
     releaseParent: (id) => releaseParent(ctx, id),
     abandonInfo: (caller, name) => abandonInfo(ctx, caller, name),

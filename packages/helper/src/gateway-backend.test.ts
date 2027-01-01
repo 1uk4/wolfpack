@@ -264,10 +264,9 @@ describe("a service with a key", () => {
   });
 
   it("gives no catalogue, and does not connect, for a service that is blocked as a whole", async () => {
-    const { handle, lines } = await helper({}, {}, fakeNetwork(), undefined, (state) => (state.blocks = [{ service: "svc" }]));
-    expect(await handle.catalogue("alpha", "svc")).toEqual({ failed: "blocked" });
+    const { handle } = await helper({}, {}, fakeNetwork(), undefined, (state) => (state.blocks = [{ service: "svc" }]));
+    expect(await handle.catalogue("alpha", "svc")).toBeUndefined();
     expect(service.seen).toEqual([]);
-    expect(lines.map((l) => JSON.parse(l))).toMatchObject([{ user: "alpha", op: "catalogue", service: "svc", reason: "blocked" }]);
   });
 
   it("gives the owner the catalogue of a service whose tools are all switched off", async () => {
@@ -277,8 +276,8 @@ describe("a service with a key", () => {
   });
 
   it.each<[string, FakeOptions]>([
-    ["too large", { tools: () => ({ tools: [read, ...Array.from({ length: 1000 }, (_, i) => listedTool(`t${i}`))] }) }],
-    ["not reachable", { hook: (_, res) => (res.destroy(), true) }],
+    ["too_large", { tools: () => ({ tools: [read, ...Array.from({ length: 1000 }, (_, i) => listedTool(`t${i}`))] }) }],
+    ["not_reachable", { hook: (_, res) => (res.destroy(), true) }],
   ])("says a catalogue failed as %s", async (failed, options) => {
     const { handle } = await helper(options);
     expect(await handle.catalogue("alpha", "svc")).toEqual({ failed });

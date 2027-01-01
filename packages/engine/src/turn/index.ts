@@ -26,6 +26,7 @@ export {
   type ThreadEventDraft,
 } from "./events.js";
 export { backupSessionStore, findBackup, type BackupOptions, type BackupResult } from "./backup.js";
+export type { DrainGate, DrainHold, DrainRequest, DrainStatus, DrainWait } from "./drain-gate.js";
 export { engineVersion } from "./version.js";
 export { createConversationReader, conversationReaderFor, type ConversationReader } from "./conversation-reader.js";
 /** @internal the background Context the engine calls pi-durable with; for tests driving `WolfEngine.harness`. */

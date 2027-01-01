@@ -38,6 +38,7 @@ import type { EngineEvent, EngineSnapshot } from "./events.js";
 import { engineVersion } from "./version.js";
 import { steerConversation, stopConversation } from "./interrupt.js";
 import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
+import { createDrainGate, type DrainGate } from "./drain-gate.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
 import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
@@ -180,6 +181,7 @@ export interface WolfEngine {
   /** Names of every tool the installed extensions register (what a conversation with no `tools` selection is offered). */
   toolNames(): string[];
   setCompactionStartAt(startAt: number | undefined): void;
+  readonly drain: DrainGate;
   /** Continue interrupted work. Call on every start. */
   resume(): void;
   close(): Promise<void>;
@@ -193,6 +195,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const registry = createRegistry();
   for (const ext of opts.extensions ?? []) registry.install(ext);
   registry.install(subagentOwnerExtension);
+  const drain = createDrainGate({ settled: (task) => harness.waitForTask(task, ctx) });
+  registry.install(drain.extension);
   const cutLog = createCutLog();
   registry.install(cutLog.extension);
   /** Cut calls by call id -> the wording their tool-end shows (stream only; the model reads the note entry). */
@@ -504,6 +508,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       },
     },
     harness,
+    drain,
     toolNames: () =>
       registry
         .snapshot()

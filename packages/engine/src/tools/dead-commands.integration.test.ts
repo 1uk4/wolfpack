@@ -126,6 +126,14 @@ describe("ending what a dead wolfd's commands left", () => {
     expect(existsSync(join(dir, "aa"))).toBe(true);
   });
 
+  it("drops another machine's record after a week without signalling its process", async () => {
+    const command = orphan();
+    const dir = records({ aa: { text: record(command, DEAD_WOLFD, "aa", "another-host"), ageS: 8 * 86_400 } });
+    await sweep(dir);
+    expect(existsSync(join(dir, "aa"))).toBe(false);
+    expect(running(command)).toBe(true);
+  });
+
   it("leaves a group alone once the recorded process has left it", async () => {
     const leave = `use POSIX; my $outer = getpgrp(); setpgid(0, 0); my $member = fork(); if (!$member) { close STDOUT; exec "/bin/sleep", "50" } setpgid(0, $outer); $| = 1; print "$$ $member\\n"; sleep 50`;
     const [, shell, member] = await printed("/bin/sh", ["-c", `echo $$ | tr '\\n' ' '; /usr/bin/perl -e '${leave}'; true`]);

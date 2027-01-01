@@ -26,6 +26,7 @@ const PS_TIMEOUT_MS = 10_000;
 const GONE_WAIT_MS = 2_000;
 const RETRY_MS = 5_000;
 const RETRIES = 12;
+const FOREIGN_RECORD_MS = 7 * 86_400_000;
 
 async function processTable(): Promise<Map<number, Row>> {
   const { stdout } = await promisify(execFile)("ps", ["-axww", "-o", "pid=,ppid=,pgid=,lstart="], {
@@ -49,7 +50,10 @@ function readRecords(dir: string, names: string[], log: (line: string) => void):
     try {
       const m = /^(\d+) (\S+) ([0-9a-f]+) (keep|-) (\S+)\n$/.exec(readFileSync(file, "utf8"));
       const wolfd = m && parseWolfd(m[2]!);
-      if (m && m[5] !== recordHost()) return [];
+      if (m && m[5] !== recordHost()) {
+        if (Date.now() - statSync(file).mtimeMs > FOREIGN_RECORD_MS) rmSync(file, { force: true });
+        return [];
+      }
       if (m && wolfd && +m[1]! > 1) return [{ pid: +m[1]!, wolfd, cmdId: m[3]!, keep: m[4] === "keep", writtenAt: statSync(file).mtimeMs }];
       log(`ignoring a damaged command record: ${name}`);
       rmSync(file, { force: true });

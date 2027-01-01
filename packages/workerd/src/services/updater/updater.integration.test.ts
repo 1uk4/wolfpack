@@ -637,7 +637,7 @@ describe("updater draining wolves", () => {
       [30_000, 60],
       [40_000, 60],
       [50_000, 60],
-      [50_000, 600],
+      [50_000, 900],
     ]);
     expect(new Set(f.puts.map((p) => p.id)).size).toBe(1);
     expect(f.puts[0]!.limit).toBe(1800);
@@ -651,7 +651,7 @@ describe("updater draining wolves", () => {
     expect(f.puts.map((p) => [p.hold, p.lease])).toEqual([
       ["loops", 60],
       ["all", 60],
-      ["all", 600],
+      ["all", 900],
     ]);
     expect(launched).toHaveLength(1);
   });
@@ -691,7 +691,7 @@ describe("updater draining wolves", () => {
     ]);
     expect(f.clock.t).toBe(30 * MIN);
     expect(launched).toHaveLength(1);
-    expect(f.puts.at(-1)).toMatchObject({ hold: "all", lease: 600 });
+    expect(f.puts.at(-1)).toMatchObject({ hold: "all", lease: 900 });
     expect(f.undrained).toEqual([]);
   });
 
@@ -727,13 +727,13 @@ describe("updater draining wolves", () => {
     let late = true;
     f.deps.wolves.drain = async (n, r) => {
       const s = await drain(n, r);
-      if (r.leaseSeconds !== 600 || !late || s === "unsupported" || !s.draining) return s;
+      if (r.leaseSeconds !== 900 || !late || s === "unsupported" || !s.draining) return s;
       late = false;
       return { ...s, state: "waiting", waiting: [command] };
     };
     await update(f.deps);
     expect(f.clock.t).toBe(10_000);
-    expect(f.puts.filter((p) => p.lease === 600)).toHaveLength(2);
+    expect(f.puts.filter((p) => p.lease === 900)).toHaveLength(2);
     expect(launched).toHaveLength(1);
   });
 
@@ -799,7 +799,7 @@ describe("updater draining wolves", () => {
     expect(cur(root)).toBe("1.2.0");
     expect(f.undrained).toEqual([]);
     expect(new Set(f.puts.map((p) => p.id)).size).toBe(1);
-    expect(f.puts.filter((p) => p.lease === 600)).toHaveLength(2);
+    expect(f.puts.filter((p) => p.lease === 900)).toHaveLength(2);
   });
 
   it("says what each wolf is finishing and when it will be interrupted, without a command's text", async () => {

@@ -78,7 +78,7 @@ interface RunArgs {
 }
 type RunResult = { ok: true; started: boolean; message?: string } | { ok: false; code: "update_busy" | "update_failed" | "unsupported"; message: string };
 
-const SWITCH_LEASE_SECONDS = 600;
+const SWITCH_LEASE_SECONDS = 900;
 const SOURCE_MESSAGE = "This machine runs from source. Update it with `wolfpack runtime update`.";
 /** Failure codes that say nothing about the bundle (the network or the manifest): auto-update retries after them. */
 const TRANSIENT = new Set(["manifest", "network", "downgrade-refused"]);

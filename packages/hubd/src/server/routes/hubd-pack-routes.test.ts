@@ -14,6 +14,7 @@ import { hubRoots, tokensFile } from "../../ports/layout.js";
 import { writePack } from "../../ports/pack-file.js";
 import { loadOrCreateSigningKey } from "../../adapters/signing-key.js";
 import { exportHub, importHub } from "../../services/export/export.js";
+import { installScript } from "../pages/install-script.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -73,6 +74,23 @@ async function start(seed: PackFile | null = basePack(), existingDir?: string) {
   return { hub, dir, call, etag };
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>;
+
+describe("install script route", () => {
+  it("serves the installer with the hub's own release channel as the default", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-channel-"));
+    tmp.push(dir);
+    writeFileSync(join(dir, "channel.json"), '{"channel":"main"}');
+    const saved = process.env.WOLFPACK_SUBSCRIPTION_FILE;
+    process.env.WOLFPACK_SUBSCRIPTION_FILE = join(dir, "channel.json");
+    try {
+      const { call } = await start();
+      expect(await (await call("GET", "/v1/install")).text()).toBe(installScript("main"));
+    } finally {
+      if (saved === undefined) delete process.env.WOLFPACK_SUBSCRIPTION_FILE;
+      else process.env.WOLFPACK_SUBSCRIPTION_FILE = saved;
+    }
+  });
+});
 
 describe("pack key uses", () => {
   it("stores one provider's ticks pack-wide, merges later changes, reads them back and refuses a use the provider lacks", async () => {

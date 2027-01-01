@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { INSTALL_SCRIPT } from "./install-script.js";
+import { INSTALL_SCRIPT, installScript } from "./install-script.js";
 
 /** A stand-in bundle: the real layout, with a bin/wolfpack that prints its arguments instead of joining. Returns the file and its sha256. */
 function fakeBundle(dir: string, version = "9.9.9\n"): { file: string; sha: string } {
@@ -20,7 +20,7 @@ function fakeBundle(dir: string, version = "9.9.9\n"): { file: string; sha: stri
 }
 
 /** A PATH made of symlinks to the tools the installer uses; `node` only when asked, so the Node download branch can be exercised offline. */
-function toolPath(dir: string, withNode: boolean, linux = false): string {
+function toolPath(dir: string, withNode: boolean, linux = false, darwin = false, offline = false): string {
   const bin = path.join(dir, "tools");
   fs.mkdirSync(bin);
   const tools = [
@@ -45,6 +45,7 @@ function toolPath(dir: string, withNode: boolean, linux = false): string {
     "sha256sum",
     "shasum",
     "gzip",
+    "tr",
   ];
   for (const t of tools) {
     const p = spawnSync("sh", ["-c", `command -v ${t}`], { encoding: "utf8" }).stdout.trim();
@@ -56,10 +57,21 @@ function toolPath(dir: string, withNode: boolean, linux = false): string {
     fs.rmSync(path.join(bin, "uname"), { force: true });
     fs.writeFileSync(path.join(bin, "uname"), '#!/bin/sh\ncase "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac\n', { mode: 0o755 });
   }
+  if (darwin) {
+    fs.rmSync(path.join(bin, "uname"), { force: true });
+    fs.writeFileSync(path.join(bin, "uname"), '#!/bin/sh\ncase "$1" in -m) echo arm64 ;; *) echo Darwin ;; esac\n', { mode: 0o755 });
+  }
+  if (offline) {
+    fs.rmSync(path.join(bin, "curl"), { force: true });
+    fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\nexit 22\n", { mode: 0o755 });
+  }
   return bin;
 }
 
-function run(args: string[], opts: { script?: string; node?: boolean; linux?: boolean; env?: Record<string, string>; home?: string } = {}) {
+function run(
+  args: string[],
+  opts: { script?: string; node?: boolean; linux?: boolean; darwin?: boolean; offline?: boolean; env?: Record<string, string>; home?: string } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-"));
   const home = opts.home ?? path.join(dir, "home");
   fs.mkdirSync(home, { recursive: true });
@@ -67,7 +79,7 @@ function run(args: string[], opts: { script?: string; node?: boolean; linux?: bo
   fs.writeFileSync(script, opts.script ?? INSTALL_SCRIPT);
   const r = spawnSync("sh", [script, ...args], {
     encoding: "utf8",
-    env: { PATH: toolPath(dir, opts.node ?? true, opts.linux), HOME: home, WOLFPACK_HOME: path.join(home, "share"), ...opts.env },
+    env: { PATH: toolPath(dir, opts.node ?? true, opts.linux, opts.darwin, opts.offline), HOME: home, WOLFPACK_HOME: path.join(home, "share"), ...opts.env },
   });
   return { dir, home, out: r.stdout, err: r.stderr, status: r.status, installed: fs.existsSync(path.join(home, "share", "wolfpack")) };
 }
@@ -99,6 +111,75 @@ describe("GET /v1/install script", () => {
     fs.writeFileSync(file, '{"schema":1,"channel":"main","mode":"auto"}\n');
     run(["--no-join", "--channel", "stable", "--bundle-file", b.file], { linux: true, home: first.home });
     expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ schema: 1, channel: "stable", mode: "auto" });
+  });
+
+  it("downloads the channel chosen by --channel, else the saved one, else a main hub's, else stable then main", () => {
+    const saved = (channel: string, ...dir: string[]) => {
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), "install-h-"));
+      fs.mkdirSync(path.join(home, ...dir), { recursive: true });
+      fs.writeFileSync(path.join(home, ...dir, "release-channel.json"), `{"schema":1,"channel":"${channel}"}`);
+      return home;
+    };
+    const tried = (hub: "stable" | "main" | undefined, opts: { home?: string; darwin?: boolean; args?: string[] } = {}) =>
+      [
+        ...run(["--no-join", ...(opts.args ?? [])], {
+          ...opts,
+          script: installScript(hub),
+          offline: true,
+          linux: !opts.darwin,
+          env: { WOLFPACK_HOME: "" },
+        }).out.matchAll(/install-bundle-(stable|main)\//g),
+      ].map((m) => m[1]);
+    for (const darwin of [false, true]) {
+      const dir = darwin ? [".wolfpack"] : [".local", "share", "wolfpack"];
+      expect(tried("main", { darwin, args: ["--channel", "stable"], home: saved("main", ...dir) })).toEqual(["stable"]);
+      expect(tried("main", { darwin, home: saved("stable", ...dir) })).toEqual(["stable"]);
+      expect(tried("stable", { darwin, home: saved("main", ...dir) })).toEqual(["main"]);
+      expect(tried("main", { darwin })).toEqual(["main"]);
+      expect(tried("stable", { darwin })).toEqual(["stable", "main"]);
+      expect(tried(undefined, { darwin })).toEqual(["stable", "main"]);
+    }
+    expect(tried(undefined, { home: saved("main", ".wolfpack") })).toEqual(["main"]);
+  });
+
+  it("records a main hub's channel for a new Linux machine and leaves a saved choice alone", () => {
+    const b = fakeBundle(fs.mkdtempSync(path.join(os.tmpdir(), "install-b-")));
+    const args = ["--no-join", "--bundle-file", b.file];
+    const channelOf = (home: string) => JSON.parse(fs.readFileSync(path.join(home, "share", "release-channel.json"), "utf8")).channel;
+    const first = run(args, { script: installScript("main"), linux: true });
+    expect(channelOf(first.home)).toBe("main");
+    run(args, { script: installScript("stable"), linux: true, home: first.home });
+    expect(channelOf(first.home)).toBe("main");
+  });
+
+  it("records the channel on a Mac where its updater reads it, keeping the other saved settings", () => {
+    const b = fakeBundle(fs.mkdtempSync(path.join(os.tmpdir(), "install-b-")));
+    const mac = (hub: "main" | undefined, args: string[] = [], home?: string) => {
+      const r = run(["--no-join", "--bundle-file", b.file, ...args], { script: installScript(hub), darwin: true, env: { WOLFPACK_HOME: "" }, home });
+      return { home: r.home, file: path.join(r.home, ".wolfpack", "release-channel.json") };
+    };
+    const first = mac("main");
+    expect(JSON.parse(fs.readFileSync(first.file, "utf8"))).toEqual({ schema: 1, channel: "main", mode: "button" });
+
+    const kept = '{"schema":1,"channel":"stable","mode":"off","runtime":"source","components":{"hubd":"auto"}}\n';
+    fs.writeFileSync(first.file, kept);
+    mac("main", [], first.home);
+    expect(fs.readFileSync(first.file, "utf8")).toBe(kept);
+
+    mac("main", ["--channel", "main"], first.home);
+    expect(JSON.parse(fs.readFileSync(first.file, "utf8"))).toEqual({
+      schema: 1,
+      channel: "main",
+      mode: "off",
+      runtime: "source",
+      components: { hubd: "auto" },
+    });
+  });
+
+  it("prints the PATH line on its own, ready to copy", () => {
+    const b = fakeBundle(fs.mkdtempSync(path.join(os.tmpdir(), "install-b-")));
+    const r = run(["--no-join", "--bundle-file", b.file]);
+    expect(r.out.split("\n")).toContain(`export PATH="${r.home}/.local/bin:$PATH"`);
   });
 
   it("says a local bundle file without a sha256 is not verified", () => {

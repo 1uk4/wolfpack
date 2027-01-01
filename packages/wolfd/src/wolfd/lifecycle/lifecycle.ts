@@ -45,6 +45,7 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
+  cutOffChildren(parentThreadId: string): string[];
   /** Raise the wolf message rows again, once the home thread is attached. */
   restoreRows(): void;
   /** Raise the hand-off rows again, once the feature threads are attached: an interrupted one is settled from its thread. */
@@ -77,15 +78,16 @@ export class Lifecycle {
 
   /** Attach every thread's watcher (home, then the persisted feature threads) and start pumping. Call before listen(). */
   async attach(): Promise<void> {
+    const { den, conversations } = this.d.opts;
+    // One registry load, errors reported once: the sweep reuses it and never reads (or moves aside) the file itself.
+    const rows = den ? loadThreads(den, (e) => this.d.opts.onError?.(e)) : [];
+    if (conversations) await this.d.loops.halt(rows, (id) => this.d.cutOffChildren(id));
     await this.d.registry.home.attach();
     this.d.restoreRows();
     this.d.settings.mirrorAutoShip(this.d.registry.home);
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.d.registry.setHomeCreated(this.d.registry.home.hadHistory);
-    const { den, conversations } = this.d.opts;
     if (!den) return;
-    // One registry load, errors reported once: the sweep reuses it and never reads (or moves aside) the file itself.
-    const rows = loadThreads(den, (e) => this.d.opts.onError?.(e));
     // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
     void workspace()
       .sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)])

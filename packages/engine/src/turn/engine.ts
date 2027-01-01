@@ -168,6 +168,7 @@ export interface WolfEngine {
     createOwned(ownerId: string, init?: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
     /** Terminate a subagent's owner task (it is abort-marked and ends `aborted`); the owned conversation's work is aborted with it. */
     releaseOwner(taskId: string): Promise<void>;
+    halt(id: string): Promise<void>;
     /** The id the model provider sees as the conversation's stream `sessionId` (undefined until its first request). */
     providerSessionId(id: string): Promise<string | undefined>;
   };
@@ -491,6 +492,13 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       },
       async releaseOwner(taskId) {
         await harness.abortTask(Number(taskId) as never, ctx);
+      },
+      async halt(id) {
+        const conversationId = Number(id) as never;
+        const { tasks, submissions } = await harness.inspect(ctx);
+        for (const s of submissions)
+          if (s.conversationId === conversationId && s.status === "queued") await harness.abortSubmission(s.id, ctx, conversationId);
+        for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
       },
       async providerSessionId(id) {
         return (await harness.snapshot(ProviderDoc, Number(id) as never, ctx))?.sessionId;

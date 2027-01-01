@@ -139,6 +139,7 @@ export interface WolfServerOptions {
 export interface ThreadConversations {
   create(kind?: "loop"): Promise<EngineConversation>;
   get(id: string): Promise<EngineConversation | undefined>;
+  halt?(id: string): Promise<void>;
   /** Switch a conversation to a model tier (configure with the tier's resolved model). Unset: no tier switching. */
   setTier?(conv: EngineConversation, tier: ThreadTier, stored?: { provider: string; id: string } | null): Promise<void>;
 }

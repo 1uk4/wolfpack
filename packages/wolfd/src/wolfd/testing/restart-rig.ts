@@ -64,6 +64,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   mkdirSync(work);
   const calls: (ModelCall & { restarted: boolean })[] = [];
   const workPosts: { path: string; body: unknown }[] = [];
+  const hub = { holdsResults: false };
   let restarted = false;
   let n = 0;
 
@@ -84,6 +85,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
     }
     if (req.method === "POST" && path.startsWith("/v1/work/")) {
       workPosts.push({ path, body: raw ? JSON.parse(raw) : undefined });
+      if (hub.holdsResults) return;
       return json(200, { ok: true });
     }
     const item = /^\/v1\/work\/(work-demo-loop1)$/.exec(path)?.[1];
@@ -149,6 +151,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   return {
     calls,
     workPosts,
+    hub,
     api,
     cwd: work,
     command: "echo $$ >> pid; echo start >> marker; i=0; while [ ! -f release ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; echo end >> marker",

@@ -126,16 +126,61 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     expect(await settled(r, home, 2)).toEqual(["GO", "DONE", "SECOND", "DONE"]);
   });
 
-  it("DEFECT loop run: reports the run failed, yet still runs its turn again in the closed thread", async () => {
+  const runLoop = (r: RestartRig) => r.api("POST", "/v1/wolves/w1/loops/run", { workId: "work-demo-loop1", runId: "run1", whenBusy: "parallel" });
+  const ofRun = (r: RestartRig) => r.calls.filter((c) => c.restarted && (c.all.includes("LOOPJOB") || c.first.includes("CHILDWORK")));
+  async function otherThreadRuns(r: RestartRig, home: string) {
+    expect(await settled(r, home)).toEqual(["GO", "DONE"]);
+    await r.submit(home, "AGAIN");
+    await until("the second turn", async () => (await idle(r, home)).messages.length === 4);
+  }
+
+  it("loop run: reports it failed, closes its thread and never runs its turn again", async () => {
     const r = await boot(hangsUntilRestart);
-    const { threadId } = await r.api("POST", "/v1/wolves/w1/loops/run", { workId: "work-demo-loop1", runId: "run1", whenBusy: "parallel" });
-    await until("the model call", () => r.calls.length);
+    const home = await r.home();
+    await r.submit(home, "GO");
+    const { threadId } = await runLoop(r);
+    await until("both model calls", () => r.calls.length === 2);
     await restart(r);
     const result = await until("the run's result", () => r.workPosts[0]);
     expect(result.path).toBe("/v1/work/work-demo-loop1/loop/runs/run1/result");
     expect(result.body).toMatchObject({ status: "failed", summary: "wolfd restarted" });
-    expect((await settled(r, threadId)).at(-1)).toBe("DONE");
-    expect(await r.thread(threadId)).toMatchObject({ closed: true, closedReason: "wolfd restarted" });
+    await otherThreadRuns(r, home);
+    expect(ofRun(r)).toEqual([]);
+    expect(await r.thread(threadId)).toMatchObject({ busy: false, closed: true, closedReason: "wolfd restarted" });
+  });
+
+  it("loop run with a running sub-agent: runs neither again", async () => {
+    const r = await boot((call, restarted) => {
+      if (restarted) return { text: "DONE" };
+      if (call.all.includes("LOOPJOB") && !call.all.includes("tool_result"))
+        return { tool: "subagent", input: { agent: "worker", task: "CHILDWORK", cwd: rig!.cwd } };
+      return { hang: true };
+    });
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await runLoop(r);
+    await until("the home, loop and sub-agent calls", () => r.calls.length === 4 && r.calls.some((c) => c.first.includes("CHILDWORK")));
+    await restart(r);
+    await otherThreadRuns(r, home);
+    expect(ofRun(r)).toEqual([]);
+    expect(r.workPosts).toHaveLength(1);
+  });
+
+  it("loop run cut off again before its failure is reported: the next start reports it and still does not run it", async () => {
+    const r = await boot(hangsUntilRestart);
+    const home = await r.home();
+    await r.submit(home, "GO");
+    const { threadId } = await runLoop(r);
+    await until("both model calls", () => r.calls.length === 2);
+    r.hub.holdsResults = true;
+    await restart(r);
+    await until("the unanswered report", () => r.workPosts.length === 1);
+    r.hub.holdsResults = false;
+    await restart(r);
+    await until("the report again", () => r.workPosts.length === 2);
+    await otherThreadRuns(r, home);
+    expect(ofRun(r)).toEqual([]);
+    await until("the thread to be closed", async () => (await r.thread(threadId)).closedReason === "wolfd restarted");
   });
 });
 

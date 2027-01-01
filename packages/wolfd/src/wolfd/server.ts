@@ -238,6 +238,7 @@ export class WolfServer {
         handoffRows.close();
         messageRows.close();
       },
+      cutOffChildren: (id) => this.subagents?.cutOff(id) ?? [],
       recoverChildren: async () => {
         registry.markRestored();
         await this.subagents?.recover();

@@ -96,6 +96,8 @@ async function defaultReadItem(work: WolfServerOptions["work"], workId: string):
   };
 }
 
+const isCutOff = (r: SavedThread): boolean => r.kind === "loop" && !r.closedReason;
+
 interface ActiveRun {
   runId: string;
   threadId: string;
@@ -377,13 +379,18 @@ export class LoopThreads {
     return ids;
   }
 
+  async halt(rows: SavedThread[], cutOffChildren: (threadId: string) => string[]): Promise<void> {
+    for (const r of rows.filter(isCutOff)) {
+      for (const id of [r.conversationId, ...cutOffChildren(r.id)]) await this.d.opts.conversations?.halt?.(id);
+    }
+  }
+
   /** Boot: a saved loop thread without a closing reason lost its run to a wolfd restart. Runs in the background: report failed first, then mark it closed (marked closed even if the report failed; the hub's cap safety net covers that). */
   recoverSaved(rows: SavedThread[]): void {
     const den = this.d.opts.den;
     if (!den) return;
     const onError = (e: unknown) => this.d.opts.onError?.(e);
-    for (const r of rows) {
-      if (r.kind !== "loop" || r.closedReason) continue;
+    for (const r of rows.filter(isCutOff)) {
       void (async () => {
         try {
           if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED, ...r.ran });

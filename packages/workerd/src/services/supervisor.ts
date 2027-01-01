@@ -17,8 +17,9 @@ import {
   type WolfSendArgs,
   type WolfSendResult,
 } from "@wolfpack/protocol";
-import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
+import { UNIX_PREFIX, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
+import { drainAt, runningAt, undrainAt } from "./wolf-calls.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
 import { sendToWolf } from "../adapters/send-wolf.js";
 import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";
@@ -517,43 +518,19 @@ export class Supervisor implements WolfRegistry {
 
   async wolfRunning(name: string): Promise<false | RunningWork[]> {
     const c = this.children.get(name);
-    if (!c?.url) return false;
-    try {
-      const b = (await getJson(c.url, "/v1/wolves", 2000, Infinity, { "x-wolfpack-running": "1" })) as {
-        wolves?: { name?: string; status?: string }[];
-        running?: RunningWork[];
-      };
-      const busy = (b.wolves ?? []).some((w) => w.name === name && w.status === "busy");
-      const running = busy && (b.running ?? []).map((r) => ({ ...(r.title ? { title: r.title } : {}), ...(r.subagent ? { subagent: true } : {}) }));
-      c.answered = { at: Date.now(), running };
-      return running;
-    } catch (e) {
-      const slow = /timeout|abort/i.test(`${(e as Error).name} ${(e as Error).message}`);
-      return slow && c.answered && Date.now() - c.answered.at < 30 * 60_000 ? c.answered.running : false;
-    }
+    return c?.url ? runningAt(c.url, name, c) : false;
   }
 
   async wolfDrain(name: string, request: DrainRequest): Promise<DrainStatus | "unsupported"> {
     const c = this.children.get(name);
     if (c?.adopted && !this.wolfdUnits) return "unsupported";
     if (!c?.url) throw new Error(`wolf ${name} is not online`);
-    let status: DrainStatus;
-    try {
-      status = (await postJson(c.url, `/v1/wolves/${encodeURIComponent(name)}/drain`, request, 2000, "PUT")) as DrainStatus;
-    } catch (e) {
-      if (/answered 404/.test((e as Error).message)) return "unsupported";
-      throw e;
-    }
-    if (status.draining) {
-      const running = status.waiting.map((w) => ({ ...(w.title ? { title: w.title } : {}), ...(w.subagent ? { subagent: true } : {}) }));
-      c.answered = { at: Date.now(), running: running.length > 0 && running };
-    }
-    return status;
+    return drainAt(c.url, name, request, c);
   }
 
   async wolfUndrain(name: string, id: string): Promise<void> {
     const url = this.children.get(name)?.url;
-    if (url) await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/drain?id=${encodeURIComponent(id)}`, {}, 2000, "DELETE");
+    if (url) await undrainAt(url, name, id);
   }
 
   /** F7-8: ask this wolf's wolfd to push its pooled observations for `workId` to the hub (its flushWorkObservations route). Rejects when the wolf is not online or wolfd refuses. */

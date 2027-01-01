@@ -1,0 +1,43 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { ensureExport } from "./console-export.mjs";
+
+const ROOT = path.resolve(import.meta.dirname, "../../../..");
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    words: { type: "string", default: "120" },
+    "tokens-per-second": { type: "string", default: "40" },
+    messages: { type: "string", default: "1" },
+    recording: { type: "string", default: "on" },
+  },
+});
+const [action = "check"] = positionals;
+if (!["check", "serve"].includes(action)) throw new Error(`unknown action "${action}"`);
+
+const needed = ["client", "debug", "engine", "gateway", "hubd", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
+execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
+const build = await ensureExport({ root: ROOT, recording: values.recording !== "off" });
+console.log(`console export: commit ${build.commit}${build.dirty ? " (dirty)" : ""}, ${build.reused ? "reused" : "built now"}`);
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "debug-home-"));
+for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CHROME_PATH"].includes(name)) delete process.env[name];
+process.env.HOME = home;
+
+const { startDebugStack } = await import("./stack.mjs");
+const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]) });
+let stopping;
+const stop = () => (stopping ??= stack.stop().finally(() => fs.rmSync(home, { recursive: true, force: true })));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => void stop().then(() => process.exit(0)));
+
+if (action === "serve") console.log(`console: ${stack.console}\nsign in: ${stack.pairUrl}\nchat line: !say <words> <tag>   Ctrl-C stops`);
+else
+  try {
+    const { check } = await import("./check.mjs");
+    console.log(JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages) })));
+  } finally {
+    await stop();
+  }

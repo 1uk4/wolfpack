@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 const NOW = Date.UTC(2030, 0, 10);
-const front = async (dir: string, reached: string[] = []) => {
+const front = async (dir: string, reached: string[] = [], build: object = { commit: "abc123", dirty: false }) => {
   const hub = await listen(http.createServer((q, r) => (reached.push(q.url!), r.end("hub"))));
-  const debug = createDebugCollector({ parse: parseRecord, dir, header: () => ({ commit: "abc123", dirty: false }), now: () => NOW });
+  const debug = createDebugCollector({ parse: parseRecord, dir, header: () => build, now: () => NOW });
   const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: `http://127.0.0.1:${hub}`, token: "SECRET" }, debug }));
   return `http://127.0.0.1:${port}/__debug`;
 };
@@ -51,6 +51,13 @@ describe("preview debug collector", () => {
     expect(typeof header.load).toBe("number");
     expect(records).toEqual([record]);
     expect(reached).toEqual([]);
+  });
+
+  it("names the build the header source gives instead of the slot's dev server", async () => {
+    const base = await front(tmp(), [], { commit: "0ld", dirty: false, build: "static-export", conditions: ["scripted-model"] });
+    await send(base, [record]);
+    const [header] = await lines(base);
+    expect(header).toMatchObject({ commit: "0ld", build: "static-export", conditions: ["scripted-model"] });
   });
 
   it("answers only this machine's own pages", async () => {

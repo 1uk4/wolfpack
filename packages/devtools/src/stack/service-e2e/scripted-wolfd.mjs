@@ -1,5 +1,6 @@
+import { subscribe } from "node:diagnostics_channel";
 import { lookup } from "node:dns/promises";
-import { accessSync, constants, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { systemNetwork } from "../../../../gateway/dist/network.js";
@@ -65,12 +66,25 @@ function fakeGoogle(caFile) {
 }
 const caAt = process.argv.indexOf("--fake-google-ca");
 
+const flag = (name) => {
+  const at = process.argv.indexOf(name);
+  return at < 0 ? undefined : process.argv[at + 1];
+};
+const idLog = flag("--id-log");
+if (idLog)
+  subscribe("http.server.request.start", ({ request }) => {
+    const id = request.headers["idempotency-key"];
+    if (request.url?.endsWith("/submit") && /^[A-Za-z0-9_.:-]{1,128}$/.test(id ?? "")) appendFileSync(idLog, `${id}\n`);
+  });
+
 function respond(context) {
   const at = context.messages.findLastIndex((m) => m.role === "user");
   const asked = /^!probe (.+)$/m.exec(textOf(context.messages[at]));
   if (asked) return fauxAssistantMessage(JSON.stringify(probe(JSON.parse(asked[1]))));
   const net = /^!net (.+)$/m.exec(textOf(context.messages[at]));
   if (net) return netProbe(JSON.parse(net[1])).then((r) => fauxAssistantMessage(JSON.stringify(r)));
+  const say = /^!say (\d{1,6}) ([a-z][a-z0-9]{0,15})$/m.exec(textOf(context.messages[at]));
+  if (say) return fauxAssistantMessage(Array.from({ length: Number(say[1]) }, (_, i) => `${say[2]}-${i + 1}`).join(" "));
   const line = /^!calls (.+)$/m.exec(textOf(context.messages[at]));
   if (!line) return fauxAssistantMessage("noted (scripted model: send a `!calls [[tool,args]]` line)");
   const calls = JSON.parse(line[1]);
@@ -84,6 +98,7 @@ const wolf = await startTestWolf({
   root,
   name: basename(root),
   script: Array.from({ length: 500 }, () => respond),
+  tokensPerSecond: Number(flag("--tokens-per-second")) || undefined,
   yaml: `serve:\n  socket: ${join(root, "wolfd.sock")}\n`,
   env: { WORK_ENDPOINT: process.env.WORK_ENDPOINT, WORK_TOKEN: process.env.WORK_TOKEN },
   log: (line) => console.log(line),

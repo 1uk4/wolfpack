@@ -16,6 +16,10 @@ Binary `wolfpack-dev` (`src/bin.ts`): `wolfpack-dev test|pr|release|preview|stac
 - `src/ci/`: the `ci` command's code, `check.ts` for the pre-push checks, `flake/` for flaky tests.
 - top-level files by area: `test-*` (runner, queue, cache, closure), `pr-*`, `release*`, `pm`, `errors`, `style`.
 
+## Debug stack (Linux)
+
+`node packages/devtools/src/debug/run.mjs [check|serve]` starts a real hub, one wolf with a scripted model and no route out, and the static console, in temp folders on free ports, with an empty environment and HOME. `check` (default) sends a scripted message through headless Chromium (`CHROME_PATH`, else `/usr/bin/chromium`) and fails unless its message id header reached the wolf; `serve` prints a pairing link. It builds first: the console export is kept in `node_modules/.cache/wolfpack-debug-console` and rebuilt only when console code changes (the build needs about 3.4 GB on the whole machine, the running stack about 0.8 GB). Flags: `--words`, `--tokens-per-second` (slow replies), `--messages`, `--recording off`. Needs `bwrap`, `unshare`, `ip`, `setpriv`.
+
 ## Tests
 
 `wolfpack run test -- run packages/devtools/src/<file>.test.ts`. `*.integration.test.ts` files use real git repos or processes. Always run tests through `wolfpack run test`, not vitest directly (see `packages/agents/standards/testing.md`).

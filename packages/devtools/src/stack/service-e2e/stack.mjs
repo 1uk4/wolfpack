@@ -63,6 +63,8 @@ export const socketsOf = (dir) => ({
 export async function startStack({
   keys,
   consolePort,
+  serveConsole,
+  wolves = WOLVES,
   realModel = false,
   model = "claude-haiku-5-5",
   secondModel = model,
@@ -98,7 +100,7 @@ export async function startStack({
     return c;
   };
   try {
-    for (const sub of ["logs", "home", "hub", "console-home", ...WOLVES.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
+    for (const sub of ["logs", "home", "hub", "console-home", ...wolves.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
     const sockets = socketsOf(dir);
     const hubPort = await freePort();
     const hubUrl = `http://127.0.0.1:${hubPort}`;
@@ -132,7 +134,7 @@ export async function startStack({
     const hostId = "e2e-host";
     await api("POST", "/v1/workspaces", { name: "wolfpack" });
     await api("POST", "/v1/machines", { name: hostId });
-    for (const name of WOLVES) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
+    for (const name of wolves) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
     const machineToken = redeem({ kind: "worker", hostId }, hostId, "worker", hostId).token;
     const wolfToken = redeem({ scope: `wolf:w1@${hostId}` }, "e2e-w1").token;
     const post = async (token, url, body) => {
@@ -145,7 +147,7 @@ export async function startStack({
       return { status: res.status, message: error?.message ?? "" };
     };
 
-    for (const [i, name] of WOLVES.entries()) {
+    for (const [i, name] of wolves.entries()) {
       const wolf = `${dir}/wolves/${name}`;
       const tiers = ["main", "smart", "fast"].map((tier) => `  ${tier}: { provider: anthropic, model: ${models[i]} }\n`).join("");
       const real = realModel ? `models:\n${tiers}` : "";
@@ -199,10 +201,14 @@ export async function startStack({
     const wolfd = (method, url, body) => unixRequest(sockets.workerdSocket, method, url, body);
     const thread = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}`);
     const ready = (name) => eventually(() => thread(`${name}/home`), `${name} answers (see ${dir}/logs/machine.log)`, 60_000);
-    for (const name of WOLVES) await ready(name);
+    for (const name of wolves) await ready(name);
 
     let console_;
-    if (consolePort) {
+    if (serveConsole) {
+      const served = await serveConsole({ hubUrl, dir });
+      steps.push(() => served.close());
+      console_ = served.url;
+    } else if (consolePort) {
       const app = `${ROOT}/apps/console`;
       console_ = `http://127.0.0.1:${consolePort}`;
       run(

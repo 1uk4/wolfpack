@@ -17,7 +17,7 @@ export function defaultLedgerDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(os.homedir(), ".wolfpack", "usage");
 }
 
-function ledgerFiles(dir: string): string[] {
+export function ledgerFiles(dir: string): string[] {
   try {
     return fs
       .readdirSync(dir)

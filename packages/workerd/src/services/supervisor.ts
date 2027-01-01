@@ -129,7 +129,7 @@ class Child {
   startedAt = 0;
   saving = false;
   savedAt = 0;
-  answered?: { at: number; running: false | RunningWork[] };
+  running?: RunningWork[];
   stop: { proc: ChildProcess; done: Promise<void> } | null = null;
   rearm: (() => void) | null = null;
   timer: NodeJS.Timeout | null = null;
@@ -399,7 +399,7 @@ export class Supervisor implements WolfRegistry {
     c.proc = proc;
     c.saving = false;
     c.savedAt = 0;
-    c.answered = undefined;
+    c.running = undefined;
     this.listenForSignIn(c, proc, proc.stdio[3] as Socket);
     this.line(c, `supervisor: spawned pid ${proc.pid ?? "?"}`);
     this.pipeLines(c, proc.stdout!, "");

@@ -223,15 +223,16 @@ describe("root oneshot", () => {
   });
 
   const wolves: Server[] = [];
-  afterEach(() => wolves.splice(0).forEach((w) => w.close()));
+  afterEach(() => wolves.splice(0).forEach((w) => (w.closeAllConnections(), w.close())));
 
-  async function wolf(name: string, answer: (method: string) => { code?: number; body: unknown }): Promise<string[]> {
+  async function wolf(name: string, answer: (method: string) => { code?: number; body: unknown } | undefined): Promise<string[]> {
     const seen: string[] = [];
     mkdirSync(path.join(dir, `wolfd-${name}`), { recursive: true });
     const s = createServer((req, res) => {
       seen.push(req.method!);
       req.resume();
       const a = answer(req.method!);
+      if (!a) return;
       res.writeHead(a.code ?? 200).end(JSON.stringify(a.body));
     });
     await new Promise<void>((r) => s.listen(path.join(dir, `wolfd-${name}`, "serve.sock"), r));
@@ -306,5 +307,23 @@ describe("root oneshot", () => {
     expect(await runRootUpdate({ ...waitOpts(root, stateDir, started), idleTimeoutMs: 100 })).toBe(0);
     expect(readStatus(root)).toMatchObject({ state: "waiting-idle", pendingIdle: true, blocked: "stays" });
     expect(started).toEqual([]);
+  });
+
+  it("counts a wolf that does not answer as busy, never interrupts it at the limit, and Restart now still restarts", { timeout: 60_000 }, async () => {
+    const { root, stateDir } = setup(req);
+    await wolf("alpha", () => undefined);
+    let idleAnswers = 1;
+    await wolf("beta", (method) => {
+      if (method !== "GET") return idleAnswers ? { code: 404, body: {} } : undefined;
+      return idleAnswers-- > 0 ? { body: { wolves: [{ name: "beta", status: "online" }] } } : undefined;
+    });
+    const started: string[] = [];
+    expect(await runRootUpdate({ ...waitOpts(root, stateDir, started), idleTimeoutMs: 5_000 })).toBe(0);
+    expect(started).toEqual([]);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked: "stays", waitingOn: [{ wolf: "alpha" }, { wolf: "beta" }] });
+
+    writeFileSync(path.join(stateDir, "update-request.json"), JSON.stringify({ channel: "stable", force: true, clearFailed: false }));
+    expect(await runRootUpdate(waitOpts(root, stateDir, started))).toBe(0);
+    expect(started).toEqual(["1.1.0"]);
   });
 });

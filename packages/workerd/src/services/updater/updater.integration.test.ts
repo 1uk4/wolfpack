@@ -567,6 +567,7 @@ interface FakeSpec {
   drains?: boolean;
   work?: (t: number) => DrainWait[];
   silent?: (t: number) => boolean;
+  undrainFails?: number;
 }
 
 function fleet(specs: Record<string, FakeSpec>) {
@@ -574,21 +575,26 @@ function fleet(specs: Record<string, FakeSpec>) {
   const puts: { wolf: string; id: string; hold: string; lease: number; limit?: number; t: number }[] = [];
   const undrained: { wolf: string; id: string; t: number }[] = [];
   const work = (n: string) => specs[n]!.work?.(clock.t) ?? [];
+  const seen: Record<string, DrainWait[]> = {};
   const wolves: Wolves = {
     names: () => Object.keys(specs),
     busy: async (n) => {
-      if (specs[n]!.silent?.(clock.t)) return specs[n]!.drains ? [{ title: "last seen" }] : true;
+      if (specs[n]!.silent?.(clock.t)) return seen[n]?.length ? seen[n]!.map((w) => ({ ...(w.title ? { title: w.title } : {}) })) : true;
+      seen[n] = work(n);
       return work(n).length > 0 ? work(n).map((w) => ({ ...(w.title ? { title: w.title } : {}) })) : false;
     },
     drain: async (n, r) => {
       puts.push({ wolf: n, id: r.id, hold: r.hold, lease: r.leaseSeconds, limit: r.limitSeconds, t: clock.t });
       if (specs[n]!.silent?.(clock.t)) throw new Error("timeout");
       if (!specs[n]!.drains) return "unsupported";
-      const waiting = work(n);
+      const waiting = (seen[n] = work(n));
       const state = r.hold === "all" && waiting.length === 0 ? "drained" : "waiting";
       return { draining: true, id: r.id, hold: r.hold, state, deadline: 0, waiting, held: 0 };
     },
-    undrain: async (n, id) => void undrained.push({ wolf: n, id, t: clock.t }),
+    undrain: async (n, id) => {
+      if (specs[n]!.undrainFails && specs[n]!.undrainFails-- > 0) throw new Error("timeout");
+      undrained.push({ wolf: n, id, t: clock.t });
+    },
   };
   const deps = {
     wolves,
@@ -775,6 +781,39 @@ describe("updater draining wolves", () => {
     await u.done();
     expect(launched).toHaveLength(1);
     expect(f.undrained).toEqual([]);
+  });
+
+  it("Restart now renews the hold so held work does not start while the machine restarts", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true, work: () => [loop] } });
+    const { u } = mk({ ...f.deps, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(f.puts).toHaveLength(1));
+    u.run({ force: true });
+    await u.done();
+    expect(f.puts.at(-1)).toMatchObject({ hold: "all", lease: 900 });
+    expect(launched).toHaveLength(1);
+  });
+
+  it("gives the wolves a fresh chance to drain when the machine slept past the limit", async () => {
+    const f = fleet({ a: { drains: true, work: () => [command] } });
+    const sleep = f.deps.sleep;
+    let slept = false;
+    f.deps.sleep = async (ms) => {
+      await sleep(slept ? ms : 40 * MIN);
+      slept = true;
+    };
+    await update(f.deps);
+    expect(f.clock.t).toBe(41 * MIN);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("keeps trying to release a wolf held for the restart when the restart fails to start", async () => {
+    launchResult = { ok: false, error: "no systemd-run" };
+    const f = fleet({ a: { drains: true, undrainFails: 3 } });
+    await update(f.deps);
+    expect(f.undrained.map((x) => x.wolf)).toEqual(["a"]);
+    expect(f.clock.t).toBeLessThanOrEqual(MIN);
   });
 
   it("Restart now pressed before the wait began asks no wolf to drain", async () => {

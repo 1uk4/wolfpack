@@ -677,7 +677,7 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
 });
 
 describe("Supervisor.wolfRunning", { timeout: 30_000 }, () => {
-  it("asks for what runs and lets a slow wolf stay busy, but not for ever or once it is gone", async () => {
+  it("asks for what runs and keeps a slow wolf busy until it is gone", async () => {
     let hang = false;
     let asked: unknown;
     const wolfd = createServer((req, res) => {
@@ -695,21 +695,15 @@ describe("Supervisor.wolfRunning", { timeout: 30_000 }, () => {
     sup.start();
     await sup.whenSettled();
     const running = [{}, { title: "build-check", subagent: true }];
-    let clock: { mockRestore(): void } | undefined;
     try {
       expect(await sup.wolfRunning("wolfa")).toEqual(running);
       expect(asked).toBe("1");
       hang = true;
       expect(await sup.wolfRunning("wolfa")).toEqual(running);
-      const later = Date.now() + 31 * 60_000;
-      clock = vi.spyOn(Date, "now").mockReturnValue(later);
-      expect(await sup.wolfRunning("wolfa")).toBe(false);
-      clock.mockRestore();
       wolfd.closeAllConnections();
       await new Promise((r) => wolfd.close(r));
       expect(await sup.wolfRunning("wolfa")).toBe(false);
     } finally {
-      clock?.mockRestore();
       wolfd.closeAllConnections();
       wolfd.close();
     }

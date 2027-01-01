@@ -3,7 +3,7 @@ import { getJson, postJson } from "../adapters/socket.js";
 import type { RunningWork } from "./updater/fleet-drain.js";
 
 export interface WolfMemo {
-  answered?: { at: number; running: false | RunningWork[] };
+  running?: RunningWork[];
 }
 
 const drainPath = (name: string): string => `/v1/wolves/${encodeURIComponent(name)}/drain`;
@@ -16,11 +16,12 @@ export async function runningAt(url: string, name: string, memo: WolfMemo): Prom
     };
     const busy = (b.wolves ?? []).some((w) => w.name === name && w.status === "busy");
     const running = busy && (b.running ?? []).map((r) => ({ ...(r.title ? { title: r.title } : {}), ...(r.subagent ? { subagent: true } : {}) }));
-    memo.answered = { at: Date.now(), running };
+    memo.running = running || undefined;
     return running;
   } catch (e) {
-    const slow = /timeout|abort/i.test(`${(e as Error).name} ${(e as Error).message}`);
-    return slow && memo.answered && Date.now() - memo.answered.at < 30 * 60_000 ? memo.answered.running : false;
+    const { name: kind, message } = e as Error;
+    const slow = message === "timeout" || kind === "AbortError" || kind === "TimeoutError";
+    return slow ? (memo.running ?? []) : false;
   }
 }
 
@@ -34,7 +35,7 @@ export async function drainAt(url: string, name: string, request: DrainRequest, 
   }
   if (status.draining) {
     const running = status.waiting.map((w) => ({ ...(w.title ? { title: w.title } : {}), ...(w.subagent ? { subagent: true } : {}) }));
-    memo.answered = { at: Date.now(), running: running.length > 0 && running };
+    memo.running = running;
   }
   return status;
 }

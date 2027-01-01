@@ -30,6 +30,9 @@ interface WolfView {
 
 const LEASE_SECONDS = 60;
 const HOLD_ALL_MS = 5 * 60_000;
+const WAKE_GRACE_MS = 60_000;
+const RELEASE_RETRIES = 10;
+const RELEASE_RETRY_MS = 5_000;
 const TOOL_NAME = /^[\w.:-]{1,64}$/;
 
 const cut = (title: string): string => {
@@ -51,12 +54,14 @@ const finishing = (wolf: string, w: DrainWait): WaitingOn => ({
   ...(w.subagent ? { subagent: true } : {}),
 });
 
-export function createFleetDrain(o: { wolves: Wolves | undefined; now: () => number; limitMs: number }) {
+export function createFleetDrain(o: { wolves: Wolves | undefined; now: () => number; sleep: (ms: number) => Promise<void>; limitMs: number }) {
   const id = `update-${o.now()}-${randomBytes(4).toString("hex")}`;
   const drains = new Set<string>();
   const asked = new Set<string>();
   let hold: DrainRequest["hold"] = "loops";
   let until: number | undefined;
+  let seen: number | undefined;
+  let lease = LEASE_SECONDS;
   let looking: Promise<unknown> = Promise.resolve();
   let released = false;
 
@@ -90,6 +95,7 @@ export function createFleetDrain(o: { wolves: Wolves | undefined; now: () => num
   }
 
   const ask = (leaseSeconds: number): Promise<WolfView[]> => {
+    lease = leaseSeconds;
     const views = Promise.all((o.wolves?.names() ?? []).map((wolf) => view(wolf, leaseSeconds)));
     looking = views;
     return views;
@@ -100,8 +106,11 @@ export function createFleetDrain(o: { wolves: Wolves | undefined; now: () => num
 
   return {
     async look(leaseSeconds = LEASE_SECONDS): Promise<Look> {
+      seen ??= o.now();
       until ??= o.now() + o.limitMs;
       let views = await ask(leaseSeconds);
+      if (o.now() - seen > LEASE_SECONDS * 1000) until = Math.max(until, o.now() + WAKE_GRACE_MS);
+      seen = o.now();
       if (drains.size > 0 && level(views) !== hold) {
         hold = level(views);
         views = await ask(leaseSeconds);
@@ -119,12 +128,31 @@ export function createFleetDrain(o: { wolves: Wolves | undefined; now: () => num
     async extend(leaseSeconds: number): Promise<void> {
       if (asked.size > 0) await ask(leaseSeconds);
     },
+    async holdForRestart(leaseSeconds: number): Promise<void> {
+      hold = "all";
+      lease = leaseSeconds;
+      const holds = Promise.all([...asked].map((wolf) => o.wolves?.drain?.(wolf, { id, hold, leaseSeconds }).catch(() => {})));
+      looking = holds;
+      await holds;
+    },
     async release(): Promise<void> {
       released = true;
       await looking;
-      const wolves = [...asked];
+      let held = [...asked];
       asked.clear();
-      await Promise.all(wolves.map((wolf) => o.wolves?.undrain?.(wolf, id).catch(() => {})));
+      for (let retries = lease > LEASE_SECONDS ? RELEASE_RETRIES : 0; held.length > 0; retries--) {
+        const failed = await Promise.all(
+          held.map((wolf) =>
+            o.wolves?.undrain?.(wolf, id).then(
+              () => [],
+              () => [wolf],
+            ),
+          ),
+        );
+        held = failed.flatMap((f) => f ?? []);
+        if (retries === 0 || held.length === 0) return;
+        await o.sleep(RELEASE_RETRY_MS);
+      }
     },
   };
 }

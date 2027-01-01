@@ -325,7 +325,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
       forced = true;
       wake();
     };
-    const fleet = createFleetDrain({ wolves: d.wolves, now, limitMs: idleTimeout });
+    const fleet = createFleetDrain({ wolves: d.wolves, now, sleep, limitMs: idleTimeout });
     waiter = { channel, force };
     holding = {
       close: async () => {
@@ -421,6 +421,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
           waited = true;
           continue; // never restart under a running wolf
         }
+        if (forced) await fleet.holdForRestart(SWITCH_LEASE_SECONDS);
+        if (closed) return;
         waiter = undefined;
         handedOff = true;
         handedOff = await switchAndRestart(entry.version, from, restart, trigger, startedAt);

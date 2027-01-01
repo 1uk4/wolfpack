@@ -6,11 +6,13 @@ import { cn } from "../../ui/cn";
 import { WorkingShimmer } from "../../ui/working-shimmer";
 import { Bot } from "lucide-react";
 import { useRouteDrag, wolfHex } from "../sidebar-parts";
+import { markFailureSeen } from "../seen-failures";
+import { FailedLabel } from "./state-line";
 
 export const isRunning = (t: { state?: string | undefined; status?: string | undefined }): boolean => t.state === "running" || t.status === "busy";
 
 /** What a nested subagent row reads from a thread (a sidebar summary or the chat bar's BarThread). */
-export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; parentThreadId?: string };
+export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; parentThreadId?: string; finishedAt?: string };
 
 export function SubagentRow({
   t,
@@ -40,6 +42,7 @@ export function SubagentRow({
   const openPane = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    markFailureSeen(t);
     opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as unknown as SubagentSummary);
     afterOpen?.();
   };
@@ -84,6 +87,7 @@ export function SubagentRow({
           <span className="font-prose">{t.title}</span>
           <span> · {t.agent ?? "agent"}</span>
         </span>
+        {t.state === "failed" ? <FailedLabel /> : null}
       </a>
     </div>
   );

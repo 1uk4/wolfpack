@@ -22,6 +22,10 @@ import { COLLAPSED_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, re
 import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
 import { Den, dragsWolf } from "./sidebar/den";
 import { SubagentRow } from "./sidebar/helper-row";
+import { markFailureSeen, useSeenFailures } from "./seen-failures";
+import { sumAttention } from "../thread/attention";
+import { useRowStates } from "./sidebar/use-row-states";
+import { stateDemo } from "./sidebar/state-demo";
 import { Row, THREADS_PATH, threadRoute } from "./sidebar/thread-row";
 import { groupThreads, type Entry, type Group } from "./sidebar/groups";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
@@ -159,22 +163,28 @@ export function Sidebar({
     if (phone) onClose?.();
   };
 
-  const wolves = useMemo(() => (presence.status === "ready" ? presence.data : []), [presence]);
+  const wolves = useMemo(() => (presence.status === "ready" ? [...presence.data, ...stateDemo().wolves] : []), [presence]);
   const wolfByName = useMemo(() => new Map(wolves.map((w) => [w.name, w] as const)), [wolves]);
   const fetched = threads.status === "ready" ? threads.data : null;
   const all = useMemo(
-    () => (fetched === null ? null : (turns.base === fetched ? turns.list : []).reduce((l, d) => withTurnState(l, d.id, d.running), fetched)),
+    () =>
+      fetched === null
+        ? null
+        : [...(turns.base === fetched ? turns.list : []).reduce((l, d) => withTurnState(l, d.id, d.running), fetched), ...stateDemo().threads],
     [fetched, turns],
   );
   useEffect(() => {
     if (fetched !== null && turns.base !== fetched) setTurns({ base: fetched, list: [] });
   }, [fetched, turns.base]);
-  const groups = useMemo(() => groupThreads(all ?? [], filter, onlyWolf), [all, filter, onlyWolf]);
+  const seenFailures = useSeenFailures();
+  const groups = groupThreads(all ?? [], filter, onlyWolf, seenFailures);
+  const lineOf = useRowStates(fetched, wolfByName, reload);
+  const needs = (t: AnyThreadSummary) => lineOf(t)?.kind === "needs-you";
+  const failedOf = (kids: readonly AnyThreadSummary[]) => ({ failed: kids.filter((k) => k.state === "failed").length });
+  const belowWolf = (g: Group) =>
+    wolfFolded(g.wolf) ? sumAttention(g.rows.flatMap((r) => [{ needsYou: r.t.kind !== "home" && needs(r.t) ? 1 : 0 }, failedOf(r.kids)])) : undefined;
 
-  const parts = useMemo(
-    () => (isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs)),
-    [groups, prefs, isFiltering, onlyWolf],
-  );
+  const parts = isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs);
   const counts = useMemo(() => wolfCounts(all ?? []), [all]);
   const grouped = new Set(groups.map((g) => g.wolf));
   const headers = isFiltering || onlyWolf ? [] : wolves.filter((w) => !grouped.has(w.name));
@@ -182,7 +192,7 @@ export function Sidebar({
   const mainHeaders = headers.filter((w) => !prefs.pinned.includes(w.name) && !prefs.hidden.includes(w.name));
   const denHeaders = headers.filter((w) => prefs.hidden.includes(w.name));
   const denCount = new Set([...parts.hidden.map((g) => g.wolf), ...denHeaders.map((w) => w.name)]).size;
-  const denBadge = (all ?? []).filter((t) => t.status === "needs-you" && prefs.hidden.includes(t.wolf)).length;
+  const denBadge = (all ?? []).filter((t) => needs(t) && prefs.hidden.includes(t.wolf)).length;
   const denOpen = denShown && !isFiltering;
   const wolfFolded = (wolf: string) => !isFiltering && !onlyWolf && collapsed.includes(wolf);
   /** The rows on screen: a folded wolf keeps only its home row, a folded thread drops its helpers. */
@@ -242,6 +252,7 @@ export function Sidebar({
       const target = walk[selected !== null && selected < count ? selected : 0];
       if (!target) return;
       e.preventDefault();
+      markFailureSeen(target);
       navTo(threadRoute(target.id));
       setSelected(null);
       field.blur();
@@ -271,6 +282,7 @@ export function Sidebar({
           counts={counts.get(w.name)}
           menu={isFiltering ? undefined : menuFor(g.wolf)}
           fold={fold}
+          below={belowWolf(g)}
           holds={g.rows.some((r) => isHidden(r.t) || hides(r))}
         />
       ) : null;
@@ -299,6 +311,14 @@ export function Sidebar({
             menu={t.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
             fold={t.kind === "home" ? fold : threadFold}
             running={t.kind === "home" ? 0 : running}
+            line={lineOf(t)}
+            below={
+              t.kind === "home"
+                ? belowWolf(g)
+                : !isFiltering && foldedThreads.includes(t.id)
+                  ? sumAttention([failedOf(g.rows.find((r) => r.t.id === t.id)?.kids ?? [])])
+                  : undefined
+            }
             go={go}
             onRemove={setRemoving}
             actions={actions}

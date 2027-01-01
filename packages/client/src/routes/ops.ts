@@ -581,7 +581,10 @@ export const ops = {
     promote: op<{ path: Id }, I<typeof PromoteWolfMessageResponseSchema>>("POST", "/v1/messages/:id/promote"),
   },
   threads: {
-    list: op<{ query?: PQ & { wolf?: string; all?: "0" | "1"; archived?: "0" | "1" } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
+    list: op<{ query?: PQ & { wolf?: string; all?: "0" | "1"; archived?: "0" | "1"; failed?: "0" | "1" } } | void, Page<I<typeof AnyThreadSummarySchema>>>(
+      "GET",
+      "/v1/threads",
+    ),
     create: op<{ body: I<typeof CreateThreadBodyVariantsSchema> & { wolf: string } }, I<typeof ThreadSummarySchema>>("POST", "/v1/threads"),
     get: op<{ path: Id; query?: { limit?: number; before?: string } }, I<typeof ThreadDetailSchema>>("GET", "/v1/threads/:id"),
     update: op<{ path: Id; body: I<typeof ThreadPatchSchema> }, I<typeof ThreadSummarySchema>>("PATCH", "/v1/threads/:id"),

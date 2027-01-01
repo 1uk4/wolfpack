@@ -7,19 +7,15 @@ import { ProgressRing } from "../../ui/progress-ring";
 import { WorkingShimmer } from "../../ui/working-shimmer";
 import type { WolfCounts } from "../../thread/thread-lists";
 import type { FrameWolf, useFrameThreadActions } from "../frame-data";
+import type { Attention } from "../../thread/attention";
+import type { ThreadLine } from "../../thread/thread-state";
+import { RolledUp, StateLine } from "./state-line";
 import { FoldButton, RowMenu, WolfPrefsMenu, WolfRowBody, useRouteDrag, useWolfHandle, wolfHex, type WolfFold, type WolfMenuProps } from "../sidebar-parts";
 
 export const THREADS_PATH = "/threads";
 export const threadRoute = (id: string) => `${THREADS_PATH}?id=${encodeURIComponent(id)}`;
 /** The closing reason a thread carries when the owner closed it (a graduation reads differently and cannot be reopened). */
 const CLOSED_BY_OWNER = "Closed by you";
-
-function metaOf(t: AnyThreadSummary): string {
-  if (t.status === "needs-you") return "needs you";
-  if (t.status === "busy") return "Working…";
-  if (t.closed) return "closed";
-  return "";
-}
 
 interface RowProps {
   t: AnyThreadSummary;
@@ -35,6 +31,8 @@ interface RowProps {
   menu: WolfMenuProps | undefined;
   fold?: WolfFold | undefined;
   running?: number;
+  line: ThreadLine;
+  below?: Attention | undefined;
   go: (route: string, e: MouseEvent) => void;
   onRemove: (t: AnyThreadSummary) => void;
   actions: ReturnType<typeof useFrameThreadActions>;
@@ -61,6 +59,8 @@ export function Row({
   menu,
   fold,
   running = 0,
+  line,
+  below,
   go,
   onRemove,
   actions,
@@ -70,8 +70,8 @@ export function Row({
   const route = threadRoute(t.id);
   const home = t.kind === "home";
   const handle = useRouteDrag(route, useWolfHandle(home ? menu : undefined));
-  const meta = metaOf(t);
-  const working = t.status === "busy";
+  const working = line?.kind === "working" || line?.kind === "compacting";
+  const meta = line ? <StateLine line={line} /> : t.closed ? "closed" : undefined;
   const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
   const lit = active || holds;
   const common = {
@@ -86,7 +86,7 @@ export function Row({
   };
   if (home && wolf) {
     return (
-      <div className={cn("group/row relative", offline && "opacity-50")} data-testid="row-wrap">
+      <div className="group/row relative" data-testid="row-wrap">
         {fold ? <FoldButton testid="wolf-fold" wolf={wolf.name} label={wolf.name} fold={fold} /> : null}
         <a
           {...common}
@@ -98,10 +98,7 @@ export function Row({
             selected && !lit && "bg-accent/60 ring-1 ring-border",
           )}
         >
-          {t.status === "needs-you" && !active ? (
-            <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" />
-          ) : null}
-          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta || undefined} />
+          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta} below={below} />
         </a>
         {menu ? <WolfPrefsMenu {...menu} /> : null}
       </div>
@@ -174,19 +171,17 @@ export function Row({
             </span>
           </ProgressRing>
         ) : null}
-        {t.status === "needs-you" && !active ? (
-          <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" />
-        ) : null}
         <span className="min-w-0 grow">
           <span className="flex items-center gap-1.5 truncate font-prose">
             <span className="truncate">{t.title}</span>
           </span>
           {meta ? (
-            <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>
+            <span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">
               {meta}
             </span>
           ) : null}
         </span>
+        <RolledUp attention={below} />
         {running > 0 ? (
           <span
             role="img"

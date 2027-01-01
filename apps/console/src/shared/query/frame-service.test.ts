@@ -28,3 +28,46 @@ describe("frame thread lists", () => {
     assert.equal((t as { kind?: string }).kind, "loop");
   });
 });
+
+describe("frame thread list and wolves", () => {
+  const ctx = { signal: new AbortController().signal } as never;
+  it("asks for the failed helpers too", async () => {
+    let asked: unknown;
+    const list = async (a: { query: unknown }) => ((asked = a.query), { items: [], next: null });
+    await queries.threads({ threads: { list } } as unknown as Api).queryFn(ctx);
+    assert.deepEqual(asked, { failed: "1" });
+  });
+
+  it("adds what presence knows of a wolf's machine, and still lists wolves when presence fails", async () => {
+    const wolves = {
+      list: async () => ({
+        items: [
+          { name: "a", machine: "m1", state: "offline" },
+          { name: "b", machine: "m2", state: "online" },
+        ],
+      }),
+    };
+    const presence = {
+      get: async () => ({
+        machines: [
+          {
+            id: "m1",
+            link: "offline",
+            at: Date.parse("2027-01-01T10:00:00Z"),
+            entries: [{ kind: "workerd", updateState: { state: "installing", lastCheck: "2027-01-01T09:59:00Z" } }],
+          },
+          { id: "m2", link: "online", at: Date.parse("2027-01-01T10:00:00Z"), entries: [] },
+        ],
+      }),
+    };
+    assert.deepEqual(await queries.presence({ wolves, presence } as unknown as Api).queryFn(ctx), [
+      { name: "a", online: false, machine: "m1", lastSeenAt: "2027-01-01T10:00:00.000Z", update: { state: "installing", lastCheck: "2027-01-01T09:59:00Z" } },
+      { name: "b", online: true, machine: "m2" },
+    ]);
+    const down = { get: async () => Promise.reject(new Error("hub")) };
+    assert.deepEqual(
+      (await queries.presence({ wolves, presence: down } as unknown as Api).queryFn(ctx)).map((w) => w.name),
+      ["a", "b"],
+    );
+  });
+});

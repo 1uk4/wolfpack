@@ -2,6 +2,7 @@ import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { isVisibleThread } from "../../thread/thread-lists";
 import { isRunning } from "./helper-row";
 import { threadScore } from "../sidebar-search";
+import { failureKey } from "../seen-failures";
 
 export interface Entry {
   t: AnyThreadSummary;
@@ -15,7 +16,9 @@ export interface Group {
   rows: Entry[];
 }
 
-export function groupThreads(list: readonly AnyThreadSummary[], filter: string, onlyWolf: string | undefined): Group[] {
+export function groupThreads(list: readonly AnyThreadSummary[], filter: string, onlyWolf: string | undefined, seenFailures: ReadonlySet<string>): Group[] {
+  const listed = (k: AnyThreadSummary) =>
+    isVisibleThread(k) && k.state !== "done" && k.state !== "stopped" && !(k.state === "failed" && seenFailures.has(failureKey(k)));
   const q = filter.trim().toLowerCase();
   const score = (t: AnyThreadSummary) => threadScore(t, q);
   const tops = list.filter((t) => t.parentThreadId === undefined && isVisibleThread(t) && (!onlyWolf || t.wolf === onlyWolf));
@@ -24,10 +27,10 @@ export function groupThreads(list: readonly AnyThreadSummary[], filter: string, 
   const ranked = [...byWolf.entries()]
     .map(([wolf, rows]) => {
       const scored = [...rows.filter((t) => t.kind === "home"), ...rows.filter((t) => t.kind !== "home")].flatMap((t) => {
-        const kids = list.filter((k) => k.parentThreadId === t.id && isVisibleThread(k) && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
+        const kids = list.filter((k) => k.parentThreadId === t.id && listed(k) && score(k) !== null).sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
         const own = score(t);
         const best = Math.max(own ?? -1, ...kids.map((k) => score(k) ?? -1));
-        const helpers = list.filter((k) => k.parentThreadId === t.id && isVisibleThread(k));
+        const helpers = list.filter((k) => k.parentThreadId === t.id && listed(k));
         return best >= 0 ? [{ t, kids, best, helpers: helpers.length, running: helpers.filter(isRunning).length }] : [];
       });
       // Searching puts the best match first; with no search the list keeps its order.

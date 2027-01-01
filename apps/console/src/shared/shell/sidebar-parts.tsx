@@ -15,6 +15,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ROUTE_DRAG } from "../panes/route-drag";
 import { useFramePush, type FrameWolf } from "./frame-data";
 import { hashRoute } from "../manifest";
+import { ageText } from "./needs-you-model";
+import { wolfLink } from "../thread/thread-state";
+import type { Attention } from "../thread/attention";
+import { AwayLabel, RolledUp } from "./sidebar/state-line";
 import type { WolfCounts } from "../thread/thread-lists";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
@@ -208,20 +212,20 @@ export function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps):
 
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The wolf's liveness beside its group, never colour alone: offline says so; online shows its thread and sub-agent counts, when known. */
+/** The wolf's liveness beside its group, never colour alone: out of reach says so; online shows its thread and sub-agent counts, when known. */
 export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCounts | undefined }): ReactNode {
-  const shown = wolf.online ? counts : undefined;
+  const link = wolfLink(wolf, Date.now());
+  const shown = link === "online" ? counts : undefined;
   const words = shown ? `, ${counted(shown.threads, "thread")}, ${counted(shown.subagents, "sub-agent")}` : "";
   return (
     <span
       role="status"
-      aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}${words}`}
+      aria-label={`${wolf.name}, ${link}${words}`}
       data-testid="wolf-badge"
       data-online={wolf.online}
       className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
     >
-      <span aria-hidden="true" className={`size-2 rounded-full ${wolf.online ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-      {wolf.online ? null : <span aria-hidden="true">offline</span>}
+      {link === "online" ? <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" /> : <AwayLabel link={link} />}
       {shown ? (
         <>
           <Hint label={counted(shown.threads, "thread")}>
@@ -250,25 +254,31 @@ export function WolfRowBody({
   counts,
   subtitle,
   working = false,
+  below,
 }: {
   wolf: FrameWolf;
   counts?: WolfCounts | undefined;
   subtitle?: ReactNode;
   working?: boolean;
+  below?: Attention | undefined;
 }): ReactNode {
+  const now = Date.now();
+  const lastSeen = wolf.lastSeenAt && wolfLink(wolf, now) === "offline" ? `Last seen ${ageText(wolf.lastSeenAt, now)}` : undefined;
+  const second = subtitle ?? lastSeen;
   return (
     <>
       <span className="min-w-0 grow">
-        <span className="flex items-center gap-1.5 truncate font-prose">
+        <span className={cn("flex items-center gap-1.5 truncate font-prose", !wolf.online && "opacity-50")}>
           {working ? <WorkingShimmer size="inline" color={wolfHex(wolf.color) ?? "currentColor"} /> : <OrchestratorMark hex={wolfHex(wolf.color)} />}
           <span className="truncate">{wolf.name}</span>
         </span>
-        {subtitle ? (
+        {second ? (
           <span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">
-            {subtitle}
+            {second}
           </span>
         ) : null}
       </span>
+      <RolledUp attention={below} />
       <WolfBadge wolf={wolf} counts={counts} />
     </>
   );
@@ -314,7 +324,9 @@ export function WolfHeaderRow({
   menu,
   fold,
   holds = false,
+  below,
 }: {
+  below?: Attention | undefined;
   holds?: boolean;
   wolf: FrameWolf;
   counts?: WolfCounts | undefined;
@@ -330,13 +342,12 @@ export function WolfHeaderRow({
       className={cn(
         "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pl-8 pr-3 max-md:pl-11",
         menu && "pr-9 max-md:pr-12",
-        !wolf.online && "opacity-50",
         holds && "bg-accent",
       )}
     >
       {fold ? <FoldButton testid="wolf-fold" wolf={wolf.name} label={wolf.name} fold={fold} /> : null}
       <div className="flex min-w-0 grow items-center gap-2" {...handle}>
-        <WolfRowBody wolf={wolf} counts={counts} />
+        <WolfRowBody wolf={wolf} counts={counts} below={below} />
       </div>
       {menu ? <WolfPrefsMenu {...menu} /> : null}
     </div>

@@ -60,7 +60,7 @@ export function childThreadStore(den: string): ChildStore {
     save(all) {
       mkdirSync(join(den, "wolfd"), { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ threads: all.map(toRow) }, null, 2));
+      writeFileSync(tmp, JSON.stringify({ threads: all.map(toRow) }));
       renameSync(tmp, file);
     },
   };

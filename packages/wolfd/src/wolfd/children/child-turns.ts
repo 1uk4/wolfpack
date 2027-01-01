@@ -69,6 +69,7 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   // Already stopped (start() cancelled a turn it had just begun): the stop was recorded, nothing more to do.
   if (rec.state === "stopped" && rec.stopping) {
     delete rec.stopping;
+    ctx.persist();
     return;
   }
   // An owner steer cut a running tool: that abort was requested and the steer's own turn follows, so this one ends nothing.

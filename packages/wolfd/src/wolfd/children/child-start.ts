@@ -457,5 +457,8 @@ export async function cancelIfStopped(ctx: ChildCtx, rec: ChildRecord, thread: T
   if (rec.state !== "stopped" || !thread.isRunning) return;
   rec.stopping = "parent";
   await thread.abort().catch((e) => ctx.port.onError(e));
-  if (rec.stopping) delete rec.stopping;
+  if (rec.stopping) {
+    delete rec.stopping;
+    ctx.persist();
+  }
 }

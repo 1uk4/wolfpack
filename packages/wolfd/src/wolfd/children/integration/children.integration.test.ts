@@ -11,6 +11,10 @@ import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
 import { readChildren, writeChildren } from "../../testing/child-registry.js";
+import type { Children } from "../children.js";
+import { cancelIfStopped } from "../child-start.js";
+import { finishStopped } from "../child-turns.js";
+import { childThreadsFile } from "../store/child-threads-store.js";
 
 let tw: TestWolf | undefined;
 const roots: string[] = [];
@@ -146,6 +150,23 @@ const parentSaw = (w: TestWolf, prefix: string, n = 1, id = w.home) =>
     { timeout: 8000 },
   );
 
+async function settledChild() {
+  const root = mkdtempSync(join(tmpdir(), "test-wolf-"));
+  roots.push(root);
+  const w = (tw = await boot(scriptedAgents(), root));
+  await say(w, "spawn: look at the cache layer");
+  await parentSaw(w, 'Sub-agent "tester" completed');
+  await vi.waitFor(() => expect(readChildren(w.wolf.config.den)[0].ownerTaskId).toBe(""), { timeout: 8000 });
+  const [rec] = readChildren(w.wolf.config.den);
+  return { w, thread: w.wolf.server.threads.get(rec.id)!, before: rec.tokens };
+}
+
+function useTokensUnsaved(thread: { recordUsage(tokens: number): void }, tokens: number): void {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  thread.recordUsage(tokens);
+  vi.useRealTimers();
+}
+
 describe("spawn", () => {
   it("creates a child thread and the child's result reaches the parent as a steer that starts its turn", async () => {
     const agents = scriptedAgents();
@@ -179,6 +200,57 @@ describe("spawn", () => {
     expect(ledger[0].text).toBe("look at the cache layer");
     expect(Date.parse(ledger[0].at)).not.toBeNaN();
     expect(ledger.map((e) => e.id)).toEqual([1, 2]);
+  });
+
+  it("a child's token use still waiting to be saved is on disk after the wolf closes", async () => {
+    const { w, thread, before } = await settledChild();
+    useTokensUnsaved(thread, 100);
+    await w.wolf.close();
+    tw = undefined;
+    expect(readChildren(w.wolf.config.den)[0].tokens).toBe(before + 100);
+  });
+
+  it("saves waiting token use even when a thread fails to close, and still reports that failure", async () => {
+    const { w, thread, before } = await settledChild();
+    const close = thread.close.bind(thread);
+    vi.spyOn(thread, "close").mockImplementationOnce(async () => {
+      useTokensUnsaved(thread, 100);
+      await close();
+      throw new Error("close failed");
+    });
+    await expect(w.wolf.close()).rejects.toThrow("close failed");
+    tw = undefined;
+    expect(readChildren(w.wolf.config.den)[0].tokens).toBe(before + 100);
+  });
+
+  it("a child resumed after a restart delivers its result when a late stop had cancelled its turn", async () => {
+    let open!: () => void;
+    const agents = scriptedAgents({ gate: new Promise<void>((r) => (open = r)) });
+    const root = mkdtempSync(join(tmpdir(), "test-wolf-"));
+    roots.push(root);
+    tw = await boot(agents, root);
+    await say(tw, "spawn: SLOW work");
+    const { ctx } = (tw.wolf.server as unknown as { subagents: Children }).subagents;
+    const rec = ctx.records[0];
+    const thread = ctx.port.thread(rec.id)!;
+    await vi.waitFor(() => expect(thread.isRunning).toBe(true), { timeout: 8000 });
+    finishStopped(ctx, rec, "parent");
+    const abort = thread.abort.bind(thread);
+    vi.spyOn(thread, "abort").mockImplementationOnce(async () => {
+      ctx.persist();
+      await abort();
+    });
+    await cancelIfStopped(ctx, rec, thread);
+    await drain(tw, rec.id);
+    const file = childThreadsFile(tw.wolf.config.den);
+    const atDeath = readFileSync(file, "utf8");
+    await tw.stop();
+    writeFileSync(file, atDeath);
+    open();
+
+    tw = await boot(agents, root);
+    await say(tw, "message[tester]: carry on");
+    await parentSaw(tw, 'Sub-agent "tester" completed');
   });
 
   it("the child starts fresh: the profile's prompt and the brief, none of the parent's history", async () => {

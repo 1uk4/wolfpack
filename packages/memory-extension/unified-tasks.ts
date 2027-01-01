@@ -1123,15 +1123,16 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
         const read = await recentWorkItem<WorkItem>(wolfWorkIdentity(env as Record<string, string | undefined>, wolfName), id);
         if (read && "late" in read) {
           void (read.late as Promise<WorkItem | undefined>)
-            .then((item) => {
+            .then(async (answer) => {
+              const item = answer ?? ((await read.timedOut) ? client.copied(id) : undefined);
               const title = item && writes.get(id) === before ? completedTitle(item) : null;
               if (title !== null) onLate(title);
             })
             .catch((err) => console.warn("[tasks] late completion check failed:", err instanceof Error ? err.message : String(err)));
           return null;
         }
-        const item = (read as WorkItem | undefined) ?? (await client.get(id));
-        if (writes.get(id) !== before) return null;
+        const item = (read as WorkItem | undefined) ?? (await client.getShared(id));
+        if (!item || writes.get(id) !== before) return null;
         const title = completedTitle(item);
         if (!read) completionCache.set(id, { at: Date.now(), title });
         return title;

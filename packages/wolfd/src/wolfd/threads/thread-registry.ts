@@ -105,12 +105,12 @@ export class ThreadRegistry {
     [...this.d.threads.values()].find((t) => t.conv.id === conversationId)?.recordUsage(tokens);
   }
 
-  /** Add a child's token use to its record (rec.tokens is the persisted truth), then tell the clients. */
+  /** Add a child's token use to its record (saved within seconds), then tell the clients. */
   private addTokens(childId: string, tokens: number): void {
     const rec = this.childSet?.get(childId);
     if (!rec || !this.summaryEnv) return;
     rec.tokens += tokens;
-    this.childSet!.persist();
+    this.childSet!.persistSoon();
     this.announceChild(rec);
   }
 

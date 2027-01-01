@@ -175,6 +175,7 @@ export class Lifecycle {
 
   async close(): Promise<void> {
     this.closing = true;
+    this.d.registry.childSet?.flush();
     this.d.closeRows();
     this.d.ws.releaseHook();
     this.d.grad.stop();
@@ -189,7 +190,11 @@ export class Lifecycle {
     kids?.close();
     await kids?.settled(); // (a finished child's worktree cleanup must not outlive wolfd: it would run against a repo the caller removes next)
     this.d.ws.close();
-    for (const t of this.d.threads.values()) await t.close();
+    try {
+      for (const t of this.d.threads.values()) await t.close();
+    } finally {
+      this.d.registry.childSet?.close();
+    }
     this.d.mem.dispose();
   }
 }

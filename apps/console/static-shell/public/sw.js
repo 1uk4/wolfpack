@@ -32,7 +32,7 @@ function trim(cache) {
 }
 
 function store(req, res) {
-  if (!res || !res.ok || res.type !== "basic") return Promise.resolve();
+  if (!res || !res.ok || res.type !== "basic" || res.headers.get("cache-control") === "no-store") return Promise.resolve();
   return caches.open(CACHE).then(function (cache) {
     return stamped(res)
       .then(function (copy) {

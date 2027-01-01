@@ -25,6 +25,8 @@ describe("threadLine", () => {
     assert.deepEqual(threadLine({ status: "needs-you" }), { kind: "needs-you" });
     assert.equal(durationText(undefined, now), "");
     assert.equal(durationText(T, now), "12 min");
+    assert.equal(durationText(T, Date.parse(T) + 59_000), "");
+    assert.equal(durationText(T, Date.parse(T) + 60_000), "1 min");
   });
   it("says nothing about the turn of a wolf that is out of reach, but keeps needs you", () => {
     assert.equal(threadLine({ status: "busy", turnStartedAt: T, erroredAt: T }, { away: true }), null);

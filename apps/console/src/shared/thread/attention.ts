@@ -10,3 +10,5 @@ export const sumAttention = (list: readonly Partial<Attention>[]): Attention =>
     failed: 0,
     offline: 0,
   });
+
+export const hasAttention = (a: Attention | undefined): boolean => a !== undefined && a.needsYou + a.failed + a.offline > 0;

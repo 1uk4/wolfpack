@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 const KEY = "wolfpack:sidebar-seen-failures";
 const CAP = 200;
@@ -25,8 +25,9 @@ export const failureKey = (t: { id: string; finishedAt?: string | undefined }): 
 export function markFailureSeen(t: { id: string; state?: string | undefined; finishedAt?: string | undefined }): void {
   if (t.state !== "failed") return;
   const key = failureKey(t);
+  if (parse(raw()).includes(key)) return;
   try {
-    window.localStorage.setItem(KEY, JSON.stringify([...parse(raw()).filter((k) => k !== key), key].slice(-CAP)));
+    window.localStorage.setItem(KEY, JSON.stringify([...parse(raw()), key].slice(-CAP)));
   } catch {
     return;
   }
@@ -39,5 +40,6 @@ const subscribe = (fn: () => void) => {
 };
 
 export function useSeenFailures(): ReadonlySet<string> {
-  return new Set(parse(useSyncExternalStore(subscribe, raw, raw)));
+  const text = useSyncExternalStore(subscribe, raw, raw);
+  return useMemo(() => new Set(parse(text)), [text]);
 }

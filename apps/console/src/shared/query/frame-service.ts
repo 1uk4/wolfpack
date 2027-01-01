@@ -37,6 +37,7 @@ export interface FeatureChildren {
   truncated: boolean;
 }
 /** Pages followed per list (4000 threads). */
+const PRESENCE_WAIT_MS = 2_000;
 const MAX_THREAD_PAGES = 20;
 
 export const keys = {
@@ -161,14 +162,19 @@ export const queries = {
     queryKey: keys.presence(),
     queryFn: async ({ signal }) => {
       const { items } = await api.wolves.list(undefined, { signal });
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const seen = items.some((w) => w.state !== "online")
-        ? await Promise.resolve()
-            .then(() => api.presence.get(undefined, { signal }))
-            .catch((e: unknown) => {
-              if (signal.aborted) throw e;
-              return null;
-            })
+        ? await Promise.race([
+            Promise.resolve()
+              .then(() => api.presence.get(undefined, { signal }))
+              .catch((e: unknown) => {
+                if (signal.aborted) throw e;
+                return null;
+              }),
+            new Promise<null>((done) => (timer = setTimeout(done, PRESENCE_WAIT_MS, null))),
+          ])
         : null;
+      clearTimeout(timer);
       return items.map((w): FrameWolf => {
         const color = (w as { color?: unknown }).color;
         const machine = w.state === "online" ? undefined : seen?.machines.find((m) => m.id === w.machine);

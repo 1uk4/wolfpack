@@ -1,27 +1,44 @@
 "use client";
-import { CircleArrowUp, PowerOff } from "lucide-react";
+import { CircleArrowUp, CircleX, Hand, PowerOff } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Attention } from "../../thread/attention";
 import { durationText, type ThreadLine, type WolfLink } from "../../thread/thread-state";
 
 const label = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] font-semibold leading-4";
 
-export function NeedsYouLabel({ count = 1 }: { count?: number }): ReactNode {
-  return <span className={`${label} border-transparent bg-status-attention text-black`}>{count > 1 ? `${count} need you` : "Needs you"}</span>;
+export function NeedsYouLabel(): ReactNode {
+  return <span className={`${label} border-transparent bg-status-attention text-black`}>Needs you</span>;
 }
 
-export function FailedLabel({ count = 1 }: { count?: number }): ReactNode {
-  return <span className={`${label} border-status-error text-status-error`}>{count > 1 ? `${count} failed` : "Failed"}</span>;
+export function FailedLabel(): ReactNode {
+  return <span className={`${label} border-status-error text-status-error`}>Failed</span>;
 }
 
+const ROLLED = [
+  { key: "needsYou", Icon: Hand, look: "border-transparent bg-status-attention text-black", one: "Needs you", many: "need you", spoken: "needs you" },
+  { key: "failed", Icon: CircleX, look: "border-status-error text-status-error", one: "Failed", many: "failed", spoken: "failed" },
+  { key: "offline", Icon: PowerOff, look: "border-status-error text-status-error", one: "Offline", many: "offline", spoken: "offline" },
+] as const;
+
+/** One kind reads as words; two or more shrink to icon and count so the row's name keeps its room. */
 export function RolledUp({ attention }: { attention: Attention | undefined }): ReactNode {
-  if (!attention) return null;
-  return (
-    <>
-      {attention.needsYou > 0 ? <NeedsYouLabel count={attention.needsYou} /> : null}
-      {attention.failed > 0 ? <FailedLabel count={attention.failed} /> : null}
-    </>
-  );
+  const shown = ROLLED.filter((k) => (attention?.[k.key] ?? 0) > 0);
+  return shown.map(({ key, Icon, look, one, many, spoken }) => {
+    const n = attention![key];
+    if (shown.length === 1)
+      return (
+        <span key={key} className={`${label} ${look}`}>
+          {n > 1 ? `${n} ${many}` : one}
+        </span>
+      );
+    const name = `${n} ${n > 1 ? many : spoken}`;
+    return (
+      <span key={key} role="img" aria-label={name} title={name} className={`${label} ${look}`}>
+        <Icon className="size-3" aria-hidden="true" />
+        {n}
+      </span>
+    );
+  });
 }
 
 export function AwayLabel({ link }: { link: Exclude<WolfLink, "online"> }): ReactNode {

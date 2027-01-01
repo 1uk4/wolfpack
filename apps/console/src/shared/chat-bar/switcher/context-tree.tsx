@@ -64,7 +64,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
   const groups = useMemo(() => inFrozenOrder(api.groups, frozen), [api.groups, frozen]);
   const strip = useMemo(() => buildDenStrip(api.wolves, api.threads, items, null, wolf), [api.wolves, api.threads, items, wolf]);
   const picked = api.wolves.find((w) => w.name === wolf);
-  const subagents = (api.threads[wolf] ?? []).filter((x) => x.parentThreadId && x.kind === "subagent" && !x.closed);
+  const subagents = (api.threads[wolf] ?? []).filter((x) => x.parentThreadId && x.kind === "subagent" && !x.closed && x.state !== "failed");
   const item = strip.find((s) => s.wolf === wolf) ?? null;
   const sheet = item
     ? buildDenSheet(

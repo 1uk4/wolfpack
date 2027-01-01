@@ -167,6 +167,13 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.deepEqual(walked, order);
   });
 
+  it("leaves out failed helpers", async () => {
+    const bad = t("howler/sub-bad", "Broke", { kind: "subagent", parentThreadId: "howler/f1", agent: "scout", state: "failed" });
+    await mount({ lists: { howler: [...threads.howler!, bad] } as unknown as Threads });
+    assert.ok(rowTitles().includes("howler/sub1"));
+    assert.ok(!rowTitles().includes("howler/sub-bad"));
+  });
+
   it("picking a row attaches the chat to it and closes; the eye stays on the row", async () => {
     await mount();
     assert.equal(q('[data-testid="den-thread-viz"]').length, 3);

@@ -17,7 +17,7 @@ import { useFramePush, type FrameWolf } from "./frame-data";
 import { hashRoute } from "../manifest";
 import { ageText } from "./needs-you-model";
 import { wolfLink } from "../thread/thread-state";
-import type { Attention } from "../thread/attention";
+import { hasAttention, type Attention } from "../thread/attention";
 import { AwayLabel, RolledUp } from "./sidebar/state-line";
 import type { WolfCounts } from "../thread/thread-lists";
 
@@ -213,9 +213,9 @@ export function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps):
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The wolf's liveness beside its group, never colour alone: out of reach says so; online shows its thread and sub-agent counts, when known. */
-export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCounts | undefined }): ReactNode {
+export function WolfBadge({ wolf, counts, bare = false }: { wolf: FrameWolf; counts?: WolfCounts | undefined; bare?: boolean }): ReactNode {
   const link = wolfLink(wolf, Date.now());
-  const shown = link === "online" ? counts : undefined;
+  const shown = link === "online" && !bare ? counts : undefined;
   const words = shown ? `, ${counted(shown.threads, "thread")}, ${counted(shown.subagents, "sub-agent")}` : "";
   return (
     <span
@@ -225,7 +225,7 @@ export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCoun
       data-online={wolf.online}
       className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
     >
-      {link === "online" ? <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" /> : <AwayLabel link={link} />}
+      {link !== "online" ? <AwayLabel link={link} /> : bare ? null : <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" />}
       {shown ? (
         <>
           <Hint label={counted(shown.threads, "thread")}>
@@ -279,7 +279,7 @@ export function WolfRowBody({
         ) : null}
       </span>
       <RolledUp attention={below} />
-      <WolfBadge wolf={wolf} counts={counts} />
+      <WolfBadge wolf={wolf} counts={counts} bare={hasAttention(below)} />
     </>
   );
 }

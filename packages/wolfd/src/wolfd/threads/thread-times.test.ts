@@ -1,17 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFocusStore } from "../adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
 
+afterEach(() => vi.restoreAllMocks());
+
 const ISO = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
 
-function setup(stallTimeoutMs = 0) {
+function setup(stallTimeoutMs = 0, { abortEnds = true } = {}) {
   const queue: unknown[][] = [];
   let wake: (() => void) | undefined;
   const push = (b: unknown[]) => {
     queue.push(b);
     wake?.();
   };
-  let done: (() => void) | undefined;
+  let done: ((status: "ok" | "failed") => void) | undefined;
+  let aborts = 0;
   let run = 0;
   const end = (status: string, reason?: string) =>
     push([
@@ -21,10 +24,11 @@ function setup(stallTimeoutMs = 0) {
   const conv = {
     id: "1",
     async abort() {
-      end("unanswered", "aborted");
+      aborts++;
+      if (abortEnds) end("unanswered", "aborted");
     },
     async compact() {
-      return { done: new Promise<{ status: "ok" }>((r) => (done = () => r({ status: "ok" }))) };
+      return { done: new Promise<{ status: "ok" | "failed" }>((r) => (done = (status) => r({ status }))) };
     },
     async watch() {
       return {
@@ -46,7 +50,8 @@ function setup(stallTimeoutMs = 0) {
     run++;
     push([{ type: "submission", record: { type: "input", status: "placed", id: run } }, { type: "run_start", inputs: [run] }, { type: "turn_start" }]);
   };
-  return { rt, start, end, finishCompaction: () => done?.() };
+  const resync = (input: number) => push([{ type: "snapshot", entries: [], run: { inputs: [input] }, tools: [], compactions: [], inbox: [] }]);
+  return { rt, start, end, resync, aborts: () => aborts, finishCompaction: (status: "ok" | "failed" = "ok") => done?.(status) };
 }
 const status = (rt: ThreadRuntime, s: string) => vi.waitFor(() => expect(rt.threadSummary().status).toBe(s));
 
@@ -58,6 +63,37 @@ describe("thread summary times", () => {
     expect(f.rt.threadSummary().compactingSince).toMatch(ISO);
     f.finishCompaction();
     await vi.waitFor(() => expect(f.rt.threadSummary().compactingSince).toBeUndefined());
+  });
+
+  it("drops compactingSince after a compaction that fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = setup();
+    await f.rt.attach();
+    await f.rt.compact(undefined, () => {});
+    f.finishCompaction("failed");
+    await vi.waitFor(() => expect(f.rt.threadSummary().compactingSince).toBeUndefined());
+  });
+
+  it("has no erroredAt when a turn the watchdog called stalled still finishes normally", async () => {
+    const f = setup(20, { abortEnds: false });
+    await f.rt.attach();
+    f.start();
+    await vi.waitFor(() => expect(f.aborts()).toBeGreaterThan(0));
+    f.end("done");
+    await status(f.rt, "idle");
+    expect(f.rt.threadSummary().erroredAt).toBeUndefined();
+  });
+
+  it("drops the old erroredAt when a resync finds a newer turn", async () => {
+    const f = setup();
+    await f.rt.attach();
+    f.start();
+    await status(f.rt, "busy");
+    f.end("unanswered", "error");
+    await status(f.rt, "idle");
+    f.resync(7);
+    await status(f.rt, "busy");
+    expect(f.rt.threadSummary().erroredAt).toBeUndefined();
   });
 
   it("carries erroredAt after a turn that ends in error, and drops it when the next turn starts", async () => {
@@ -100,6 +136,5 @@ describe("thread summary times", () => {
     f.end("unanswered", "aborted");
     await status(f.rt, "idle");
     expect(f.rt.threadSummary().quietSince).toBeUndefined();
-    clock.mockRestore();
   });
 });

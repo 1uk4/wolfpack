@@ -24,6 +24,7 @@ import { Den, dragsWolf } from "./sidebar/den";
 import { SubagentRow } from "./sidebar/helper-row";
 import { markFailureSeen, useSeenFailures } from "./seen-failures";
 import { sumAttention } from "../thread/attention";
+import { failedOf, wolfAttention } from "./sidebar/wolf-attention";
 import { useRowStates } from "./sidebar/use-row-states";
 import { stateDemo } from "./sidebar/state-demo";
 import { Row, THREADS_PATH, threadRoute } from "./sidebar/thread-row";
@@ -177,12 +178,21 @@ export function Sidebar({
     if (fetched !== null && turns.base !== fetched) setTurns({ base: fetched, list: [] });
   }, [fetched, turns.base]);
   const seenFailures = useSeenFailures();
-  const groups = groupThreads(all ?? [], filter, onlyWolf, seenFailures);
+  const groups = useMemo(() => groupThreads(all ?? [], filter, onlyWolf, seenFailures), [all, filter, onlyWolf, seenFailures]);
+  const openId = focusedPath === THREADS_PATH ? focusedThread : null;
+  useEffect(() => {
+    const open = all?.find((t) => t.id === openId);
+    if (open) markFailureSeen(open);
+  }, [openId, all]);
   const lineOf = useRowStates(fetched, wolfByName, reload);
   const needs = (t: AnyThreadSummary) => lineOf(t)?.kind === "needs-you";
-  const failedOf = (kids: readonly AnyThreadSummary[]) => ({ failed: kids.filter((k) => k.state === "failed").length });
-  const belowWolf = (g: Group) =>
-    wolfFolded(g.wolf) ? sumAttention(g.rows.flatMap((r) => [{ needsYou: r.t.kind !== "home" && needs(r.t) ? 1 : 0 }, failedOf(r.kids)])) : undefined;
+  const belowWolf = (g: Group) => {
+    if (!wolfFolded(g.wolf)) return undefined;
+    const total = wolfAttention(g, wolfByName.get(g.wolf), needs);
+    // The wolf row already says both of these itself: its home row's own needs-you, and Offline.
+    const own = g.rows.filter((r) => r.t.kind === "home" && needs(r.t)).length;
+    return { ...total, needsYou: total.needsYou - own, offline: 0 };
+  };
 
   const parts = isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs);
   const counts = useMemo(() => wolfCounts(all ?? []), [all]);

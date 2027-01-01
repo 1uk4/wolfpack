@@ -25,7 +25,7 @@ export function threadLine(t: StateFields, { needsSince, away = false }: { needs
 export function durationText(from: string | undefined, now: number): string {
   const min = Math.floor((now - Date.parse(from ?? "")) / 60_000);
   if (!Number.isFinite(min)) return "";
-  if (min < 1) return "<1 min";
+  if (min < 1) return "";
   if (min < 60) return `${min} min`;
   return min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`;
 }

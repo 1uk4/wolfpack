@@ -8,6 +8,7 @@ const QUIET_AFTER_MS = 10 * 60_000;
 export class ThreadTimes {
   private compactingSince: string | undefined;
   private erroredAt: string | undefined;
+  private stalledAt: string | undefined;
 
   // The monotonic clock stands still while the machine sleeps, so waking up does not claim a long silence.
   private lastEvent = performance.now();
@@ -18,10 +19,19 @@ export class ThreadTimes {
 
   event(e: ThreadEvent): void {
     this.lastEvent = performance.now();
-    if (e.type === "turn-start") this.erroredAt = undefined;
-    // A stall abort ends the turn as "aborted", like an owner stop: only its error message tells them apart.
-    else if ((e.type === "turn-end" && e.reason === "error") || (e.type === "error" && e.message.startsWith(STALL_ERROR_PREFIX)))
-      this.erroredAt = new Date().toISOString();
+    if (e.type === "turn-start") this.newTurn();
+    // A stall is an error only if the turn then ends uncleanly: its abort reads "aborted", like an owner stop.
+    else if (e.type === "error" && e.message.startsWith(STALL_ERROR_PREFIX)) this.stalledAt = new Date().toISOString();
+    else if (e.type === "turn-end") {
+      if (e.reason === "error" || (this.stalledAt && e.reason !== "complete")) this.erroredAt = this.stalledAt ?? new Date().toISOString();
+      this.stalledAt = undefined;
+    }
+  }
+
+  newTurn(): void {
+    this.lastEvent = performance.now();
+    this.erroredAt = undefined;
+    this.stalledAt = undefined;
   }
 
   fields(turnStartedAt: string | null): Fields {

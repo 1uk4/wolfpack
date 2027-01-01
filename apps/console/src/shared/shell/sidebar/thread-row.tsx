@@ -7,7 +7,7 @@ import { ProgressRing } from "../../ui/progress-ring";
 import { WorkingShimmer } from "../../ui/working-shimmer";
 import type { WolfCounts } from "../../thread/thread-lists";
 import type { FrameWolf, useFrameThreadActions } from "../frame-data";
-import type { Attention } from "../../thread/attention";
+import { hasAttention, type Attention } from "../../thread/attention";
 import type { ThreadLine } from "../../thread/thread-state";
 import { RolledUp, StateLine } from "./state-line";
 import { FoldButton, RowMenu, WolfPrefsMenu, WolfRowBody, useRouteDrag, useWolfHandle, wolfHex, type WolfFold, type WolfMenuProps } from "../sidebar-parts";
@@ -70,7 +70,7 @@ export function Row({
   const route = threadRoute(t.id);
   const home = t.kind === "home";
   const handle = useRouteDrag(route, useWolfHandle(home ? menu : undefined));
-  const working = line?.kind === "working" || line?.kind === "compacting";
+  const working = t.status === "busy";
   const meta = line ? <StateLine line={line} /> : t.closed ? "closed" : undefined;
   const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
   const lit = active || holds;
@@ -182,7 +182,7 @@ export function Row({
           ) : null}
         </span>
         <RolledUp attention={below} />
-        {running > 0 ? (
+        {running > 0 && !hasAttention(below) ? (
           <span
             role="img"
             aria-label={`${running} ${running === 1 ? "helper" : "helpers"} running`}

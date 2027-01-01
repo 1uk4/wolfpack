@@ -38,6 +38,21 @@ describe("frame thread list and wolves", () => {
     assert.deepEqual(asked, { failed: "1" });
   });
 
+  it("lists the wolves when the presence call hangs", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const wolves = { list: async () => ({ items: [{ name: "a", machine: "m1", state: "offline" }] }) };
+    const presence = { get: () => new Promise(() => {}) };
+    let got: string[] | undefined;
+    void queries
+      .presence({ wolves, presence } as unknown as Api)
+      .queryFn(ctx)
+      .then((l) => (got = l.map((w) => w.name)));
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(5_000);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(got, ["a"]);
+  });
+
   it("adds what presence knows of a wolf's machine, and still lists wolves when presence fails", async () => {
     const wolves = {
       list: async () => ({

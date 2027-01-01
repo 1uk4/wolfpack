@@ -520,6 +520,7 @@ export class ThreadRuntime {
       const partial = textOf(snap.generation?.message);
       if (partial) this.emit({ type: "text-delta", turnId, text: partial });
     } else {
+      if (this.running?.turnId !== turnId) this.times.newTurn();
       this.running = { turnId, startedAt: this.running?.turnId === turnId ? this.running.startedAt : new Date().toISOString() };
     }
     // A tool still executing in the snapshot (reattach / resync) must not look like model silence.

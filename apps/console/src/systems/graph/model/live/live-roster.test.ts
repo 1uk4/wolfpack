@@ -5,6 +5,19 @@ import { hubWorkNodeId } from "./live-targets.ts";
 import { rosterThreadsOf } from "./roster.ts";
 
 describe("feature threads from the console thread roster", () => {
+  it("leaves out failed helpers, which the shared thread list carries for the sidebar", () => {
+    const rows = rosterThreadsOf({
+      alpha: [
+        { id: "alpha/home", title: "Home", kind: "home" },
+        { id: "alpha/sub-bad", title: "Broke", kind: "subagent", state: "failed" },
+      ],
+    });
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      ["alpha/home"],
+    );
+  });
+
   it("an open feature thread of the roster (the hub graph lists no threads) sits on its feature's work node", () => {
     const rows = rosterThreadsOf({
       alpha: [

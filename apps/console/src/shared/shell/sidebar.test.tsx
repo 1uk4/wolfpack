@@ -40,6 +40,9 @@ const { PaneProvider, useLayout } = await import("../panes/pane-context.tsx");
 const { OpenerContext } = await import("../app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("./frame-data.ts");
 const { useSidebarShare } = await import("./sidebar-state.ts");
+const { wolfAttention } = await import("./sidebar/wolf-attention.ts");
+const { RolledUp } = await import("./sidebar/state-line.tsx");
+const { renderToStaticMarkup } = await import("react-dom/server");
 
 const icon = () => null;
 const systems = [
@@ -855,9 +858,10 @@ describe("sidebar: thread states", () => {
     await click(m.host.querySelector("[data-testid=thread-fold]"));
     assert.match(text(rowOf(m.host, "Parent")), /Failed/);
     await click(m.host.querySelector("[data-testid=wolf-fold][data-wolf=luna]"));
-    const wolf = text(rowOf(m.host, "luna"));
-    assert.match(wolf, /Needs you/);
-    assert.match(wolf, /Failed/);
+    const wolf = rowOf(m.host, "luna");
+    assert.ok(wolf.querySelector('[aria-label="1 needs you"]'));
+    assert.ok(wolf.querySelector('[aria-label="1 failed"]'));
+    assert.equal(wolf.parentElement!.querySelector("[data-testid=wolf-threads]"), null, "the labels take the counts' room");
     await click(m.host.querySelector("[data-testid=wolf-fold][data-wolf=luna]"));
     await click(m.host.querySelector("[data-testid=thread-fold]"));
     await click(rowOf(m.host, "Broken helper"));
@@ -865,6 +869,69 @@ describe("sidebar: thread states", () => {
     unmountView();
     const again = await mountView(view, { hash: "#/work", api, prefs });
     assert.equal(rowOf(again.host, "Broken helper"), undefined);
+  });
+
+  it("shimmers only while busy, whether or not the row also needs the owner", async () => {
+    rows = [
+      { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle", compactingSince: ago(2) },
+      { id: "t2", wolf: "luna", kind: "feature", title: "Asks", status: "busy" },
+      { id: "t3", wolf: "luna", kind: "feature", title: "Packs", status: "idle", compactingSince: ago(2) },
+    ];
+    const needsYou = { list: async () => ({ items: [{ ...card, raisedAt: ago(4) }], counts: { total: 1 }, stale: [], next: null }) };
+    const m = await mountView(view, { hash: "#/work", api: { ...api, needsYou }, prefs });
+    assert.match(text(rowOf(m.host, "Asks")), /Needs you/);
+    assert.ok(rowOf(m.host, "Asks").querySelector("[data-ws-sweep]"));
+    assert.match(text(rowOf(m.host, "Packs")), /Compacting…/);
+    assert.equal(rowOf(m.host, "Packs").querySelector("[data-ws-sweep]"), null);
+    assert.match(text(rowOf(m.host, "luna")), /Compacting…/);
+    assert.equal(rowOf(m.host, "luna").querySelector("[data-working]"), null);
+  });
+
+  it("a failed helper opened by its address counts as seen", async () => {
+    rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Broken helper", state: "failed", finishedAt: ago(1) });
+    const m = await mountView(view, { hash: "#/threads?id=s1", api, prefs });
+    assert.equal(rowOf(m.host, "Broken helper"), undefined);
+  });
+
+  it("refetches the threads every 30 seconds while one is busy, and stops when none is", async () => {
+    const timers = new Map<unknown, () => void>();
+    const { setInterval: set, clearInterval: clear } = globalThis;
+    globalThis.setInterval = ((fn: () => void, ms: number) => {
+      const id = set(fn, ms);
+      if (ms === 30_000) timers.set(id, fn);
+      return id;
+    }) as typeof setInterval;
+    globalThis.clearInterval = ((id: ReturnType<typeof setInterval>) => {
+      timers.delete(id);
+      clear(id);
+    }) as typeof clearInterval;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    try {
+      rows = [{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "busy" }];
+      await mountView(view, { hash: "#/work", api, prefs });
+      assert.equal(timers.size, 1);
+      rows = [{ id: "t2", wolf: "luna", kind: "feature", title: "Busy one", status: "idle" }];
+      await act(async () => {
+        for (const fn of timers.values()) fn();
+        await tick(50);
+      });
+      assert.equal(timers.size, 0);
+    } finally {
+      unmountView();
+      Object.assign(globalThis, { setInterval: set, clearInterval: clear });
+      delete (document as unknown as { visibilityState?: string }).visibilityState;
+    }
+  });
+
+  it("sums what waits below a wolf, its home thread and its being offline included", () => {
+    const row = (kind: string, status: string, kids: object[] = []) => ({ t: { kind, status }, kids, helpers: kids.length, running: 0 });
+    const group = { wolf: "luna", rows: [row("home", "needs-you"), row("feature", "needs-you", [{ state: "failed" }])] } as never;
+    const needs = (t: { status?: string }) => t.status === "needs-you";
+    const total = wolfAttention(group, { name: "luna", online: false }, needs);
+    assert.deepEqual(total, { needsYou: 2, failed: 1, offline: 1 });
+    assert.deepEqual(wolfAttention(undefined, { name: "luna", online: true }, needs), { needsYou: 0, failed: 0, offline: 0 });
+    const html = renderToStaticMarkup(<RolledUp attention={{ needsYou: 0, failed: 0, offline: 2 }} />);
+    assert.match(html, /2 offline/);
   });
 
   it("an offline wolf says when it was last seen, and one restarting for an update says Updating", async () => {

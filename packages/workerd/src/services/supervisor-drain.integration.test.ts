@@ -4,7 +4,7 @@ import { get } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { FAKE_COMMAND, makeWolves } from "../testing/helpers.js";
+import { FAKE_COMMAND, makeWolves, until } from "../testing/helpers.js";
 import { Supervisor } from "./supervisor.js";
 
 const WOLFD = fileURLToPath(new URL("../../../wolfd/dist/bin/wolfd.js", import.meta.url));
@@ -17,8 +17,8 @@ afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-async function supervise(wolves: ReturnType<typeof makeWolves>["wolves"], command: string[], env: NodeJS.ProcessEnv) {
-  const sup = new Supervisor({ wolves, command, transport: "socket", env, log: () => {} });
+async function supervise(wolves: ReturnType<typeof makeWolves>["wolves"], command: string[], env: NodeJS.ProcessEnv, lines: string[] = []) {
+  const sup = new Supervisor({ wolves, command, transport: "socket", env, backoff: { baseMs: 100 }, log: (l) => lines.push(l) });
   sups.push(sup);
   sup.start();
   await sup.whenSettled();
@@ -53,7 +53,8 @@ describe("Supervisor draining a wolf", { timeout: 60_000 }, () => {
       ANTHROPIC_API_KEY: "test-only",
       WOLFPACK_SUBAGENT_SLOTS: join(root, "slots"),
     };
-    const owner = await supervise(m.wolves, [process.execPath, WOLFD], env);
+    const lines: string[] = [];
+    const owner = await supervise(m.wolves, [process.execPath, WOLFD], env, lines);
 
     expect(await owner.wolfDrain("alpha", request)).toMatchObject({ draining: true, id: "u1", hold: "all", state: "drained", waiting: [] });
     const next = await supervise(m.wolves, [process.execPath, WOLFD], env);
@@ -64,6 +65,14 @@ describe("Supervisor draining a wolf", { timeout: 60_000 }, () => {
     await owner.wolfUndrain("alpha", "u1");
     const url = owner.upstream("alpha")!.slice("unix:".length);
     expect(await drainStatus(url)).toEqual({ draining: false });
+
+    await next.stop();
+    await owner.wolfDrain("alpha", { ...request, id: "u3" });
+    await owner.restartWolf("alpha");
+    await until(() => owner.status()[0]!.state === "online", 30_000, "back online");
+    await new Promise((r) => setTimeout(r, 500));
+    expect(lines.filter((l) => l.includes("spawned pid"))).toHaveLength(2);
+    expect(await drainStatus(owner.upstream("alpha")!.slice("unix:".length))).toEqual({ draining: false });
   });
 
   it("reports a wolfd without the route as unsupported", async () => {

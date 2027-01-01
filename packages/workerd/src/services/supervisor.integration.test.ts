@@ -607,6 +607,22 @@ describe("Supervisor.restartWolf", { timeout: 20_000 }, () => {
     expect(lines.filter((l) => l.includes("spawned pid"))).toHaveLength(2);
     expect(sup.status()[0]).toMatchObject({ state: "online", adopted: false });
   });
+
+  it("starts once more after a close that needs most of the stop grace", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const lines: string[] = [];
+    const command = stubbornWolf(root, "setTimeout(() => process.exit(0), 3000);");
+    sup = new Supervisor({ wolves: m.wolves, command, graceMs: 4000, backoff: { baseMs: 100 }, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    await sup.restartWolf("alpha");
+    await until(() => sup!.status()[0].state === "online", 8000, "back online");
+    await new Promise((r) => setTimeout(r, 500));
+    expect(lines.filter((l) => l.includes("grace expired"))).toHaveLength(0);
+    expect(lines.filter((l) => l.includes("spawned pid"))).toHaveLength(2);
+    expect(sup.status()[0]).toMatchObject({ state: "online", restarts: 0, nextRestartInMs: null });
+  });
 });
 
 describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {

@@ -92,6 +92,14 @@ describe("machine load sampler", () => {
     expect(sliver.wolves.get("alpha")?.cpuPct).toBe(100);
   });
 
+  it("measures again after the clock steps back instead of repeating the old CPU figure", async () => {
+    const { state, sampler } = fake();
+    await sampler.sampleMachine();
+    state.t -= 60_000;
+    state.ticks = state.ticks.map((c) => ({ idle: c.idle + 25, total: c.total + 100 }));
+    expect((await sampler.sampleMachine())?.cpuPct).toBe(75);
+  });
+
   it("leaves out a wolf whose process is gone, and restarts its CPU baseline when its pid changes", async () => {
     const { state, sampler } = fake();
     state.ps = table("00:00:10", "00:00:00");

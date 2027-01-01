@@ -2,6 +2,8 @@ import { Server } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { PackPage, WorkspaceTab, SectionTabs } from "./views";
+import { SidebarFooter } from "./views/sidebar-footer";
+import { MachineMeters, MachinesSource, WolfSlot } from "./views/sidebar-machines";
 import { FirstRunGate } from "./views/first-run-key";
 import { PendingBadge, UpdateEverything } from "./views/update-all";
 
@@ -31,5 +33,6 @@ export default defineSystem({
   palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],
   topics: ["pack.activity", "pack.machines", "pack.load", "workspace.instructions"],
   consumes: [],
+  slots: { "sidebar.machines": MachinesSource, "sidebar.machine": MachineMeters, "sidebar.wolf": WolfSlot, "sidebar.footer": SidebarFooter },
   host: FirstRunGate,
 });

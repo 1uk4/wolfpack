@@ -24,18 +24,23 @@ export function writeSidebarOpen(store: Store, open: boolean): void {
 /** Wolves whose thread group the owner folded in the list, kept per browser. */
 export const COLLAPSED_KEY = "wolfpack:sidebar-collapsed-wolves";
 
-export function readCollapsedWolves(store: Store): string[] {
+/** Threads whose helpers the owner folded, kept per browser. */
+export const COLLAPSED_THREADS_KEY = "wolfpack:sidebar-collapsed-threads";
+
+export const COLLAPSED_MACHINES_KEY = "wolfpack:sidebar-collapsed-machines";
+
+export function readCollapsed(store: Store, key: string): string[] {
   try {
-    const v: unknown = JSON.parse(store.getItem(COLLAPSED_KEY) ?? "[]");
+    const v: unknown = JSON.parse(store.getItem(key) ?? "[]");
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
   }
 }
 
-export function writeCollapsedWolves(store: Store, wolves: readonly string[]): void {
+export function writeCollapsed(store: Store, key: string, ids: readonly string[]): void {
   try {
-    store.setItem(COLLAPSED_KEY, JSON.stringify(wolves));
+    store.setItem(key, JSON.stringify(ids));
   } catch {
     /* private mode: the fold lasts this page only */
   }

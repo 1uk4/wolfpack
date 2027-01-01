@@ -1,6 +1,6 @@
 "use client";
-// Pack updates in one place, kept minimal. `usePackUpdate` reads the update data once; the Pack header shows one text button
-// (Update / Reload / Updating…), the open Pack body shows one quiet line, and a failed machine says so on its own row.
+// Pack updates in one place, kept minimal. `usePackUpdate` reads the update data once; the sidebar footer shows one text button
+// (Update / Reload / Updating…) and one quiet line, and names each failed machine.
 import { ArrowUpCircle, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -153,7 +153,6 @@ export function usePackUpdate(): PackUpdate {
   };
 }
 
-/** The header's one text button. Sits beside the fold button, so a click never folds Pack. */
 export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
   if (!u.kind) {
     return u.hubFailed ? (
@@ -169,10 +168,11 @@ export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
       <button
         type="button"
         data-testid="pack-update-button"
+        aria-label={u.kind === "retry" ? "Retry failed updates" : undefined}
         disabled={u.kind === "updating"}
         aria-busy={u.kind === "updating" || undefined}
         onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
-        className={`flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
+        className={`flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs md:min-h-6 font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
           u.kind === "retry" ? "text-destructive" : "text-primary"
         }`}
       >
@@ -192,7 +192,7 @@ export interface PackHost {
 
 const onHost = (r: UpdateRow, h: PackHost): boolean => (r.machine === null ? h.hostsHub === true : r.machine === h.id || r.machine === h.machine);
 
-/** Rows of this machine that failed (its row shows "update failed · Retry"). */
+/** Rows of this machine that failed (the footer shows "update failed · Retry"). */
 export function machineFailed(u: PackUpdate, host: PackHost): UpdateRow[] {
   return u.rows.filter((r) => r.state === "failed" && onHost(r, host));
 }
@@ -205,7 +205,7 @@ export function machineErrors(u: PackUpdate, host: PackHost): string[] {
   );
 }
 
-/** One quiet line at the top of the open Pack: "0.5.2 ready · What's new", plus any problem that has no machine row. */
+/** One quiet line in the sidebar footer: "0.5.2 ready · What's new", plus any problem that has no machine row. */
 export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly PackHost[] }): ReactNode {
   if (u.rows.length === 0) return null;
   const loose = u.rows.filter((r) => r.state === "failed" && !hosts.some((h) => onHost(r, h)));
@@ -214,10 +214,13 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
     u.rows.filter((r) => !hosts.some((h) => onHost(r, h))),
   );
   return (
-    <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground">
+    <div
+      data-testid="pack-update-line"
+      className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground max-md:max-w-full max-md:shrink-0 max-md:pr-0"
+    >
       <span>{u.version ? `${u.version} ready` : "Update ready"}</span>
       {u.notes ? (
-        <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground">
+        <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground md:min-h-6">
           What's new
         </button>
       ) : null}
@@ -225,7 +228,7 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
         <span key={key(r)} className="min-w-0 truncate text-destructive">
           {r.name} · {r.machine ?? "hub"} update failed
           {r.machine !== null ? (
-            <button type="button" disabled={u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline">
+            <button type="button" disabled={u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline md:min-h-6">
               Retry
             </button>
           ) : null}

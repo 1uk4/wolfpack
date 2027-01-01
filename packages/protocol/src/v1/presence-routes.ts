@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { ConsolePresenceBodySchema } from "../schema/activity/presence.js";
+import { LoadHistoryResponseSchema } from "../schema/pack/load-history.js";
 import type { Def, V1HttpMethod, V1Route } from "./routes.js";
 
 type RouteBuilder = (method: V1HttpMethod, path: string, d?: Def) => V1Route;
@@ -18,6 +19,10 @@ export const presenceRoutes = (r: RouteBuilder): V1Route[] => [
     note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full.",
   }),
 
+  r("GET", "/v1/presence/load-history", {
+    response: LoadHistoryResponseSchema,
+    note: "work-wolfpack-BSJufV0: each machine's last 3 minutes of CPU and memory, on the hub's clock (`now`). Memory only; filled while a watch lease is live.",
+  }),
   r("PUT", "/v1/presence/watch", {
     response: z.undefined(),
     minimal: true,

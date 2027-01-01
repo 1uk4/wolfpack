@@ -12,6 +12,7 @@ import {
 import { diagramPath } from "../../diagrams.js";
 import { AttachmentError, loadAttachment, storeAttachment } from "../threads/attachments.js";
 import { HttpError } from "../http-error.js";
+import { memory } from "../adapters/memory.js";
 import type { SubmitOpts } from "../threads/queue/owner-queue.js";
 import type { ThreadRuntime } from "../threads/thread.js";
 import { loadHomeSettings } from "../threads/threads.js";
@@ -94,12 +95,14 @@ export function messagesRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
-        if (t.summary.kind !== "loop") await svc.assertOpen(t);
-        const body = SubmitBodySchema.safeParse(await c.body());
-        if (!body.success) throw new HttpError("invalid_request", "body must be {input, whenBusy: steer|followUp|reject}");
-        const refs = body.data.attachments ?? [];
-        if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
-        return c.json(200, await submitAsOwner(svc, t, body.data.input, body.data.whenBusy, refs));
+        return memory().shareWorkReads(async () => {
+          if (t.summary.kind !== "loop") await svc.assertOpen(t);
+          const body = SubmitBodySchema.safeParse(await c.body());
+          if (!body.success) throw new HttpError("invalid_request", "body must be {input, whenBusy: steer|followUp|reject}");
+          const refs = body.data.attachments ?? [];
+          if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
+          return c.json(200, await submitAsOwner(svc, t, body.data.input, body.data.whenBusy, refs));
+        });
       },
     },
     {

@@ -46,6 +46,11 @@
       "reason": "work-wolfpack-ojSjYN3: send keys: never log the text, the documented double-delivery gap, one delivery per requestId so a repeat does not supersede a card, and test doubles that cannot prove dedup"
     },
     {
+      "package": "packages/memory",
+      "lines": 7,
+      "reason": "work-wolfpack-fhXZLYb: the limits that keep a shared hub read no staler than the cache it feeds, and what 'late' means"
+    },
+    {
       "package": "packages/engine",
       "lines": 1,
       "reason": "work-wolfpack-ojSjYN3: requestId is saved with the submission, so a repeat adds nothing"

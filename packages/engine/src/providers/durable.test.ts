@@ -90,6 +90,64 @@ describe("frozen sections", () => {
     expect((await pendingContextNotice(den, "20")).text).toBe("Context update: active_task changed (now unbound); call task_query {current: true}");
   });
 
+  const completed = (title: string) =>
+    UNBOUND.replace(
+      "## Active Task\n\n",
+      `## Active Task\n\nYour previous work item ${title} is complete and you are unbound. Don't add work to it; new work needs a new or different item (task_create or task_bind).\n\n`,
+    );
+  const ended = (title: string) => `Context update: active_task changed (now unbound, "${title}" is complete); call task_query {current: true}`;
+  const unbound = async (id: string, task = UNBOUND) => {
+    const text = { kb: "", task };
+    const s = setup(text);
+    const shown = { active_task: tagged("active_task", (await s.task.render({ conversationId: id, shown: {} }, ctx))!) };
+    const say = async (next: string) => ((text.task = next), void (await s.task.render({ conversationId: id, shown }, ctx)));
+    const due = async () => {
+      const n = await pendingContextNotice(s.den, id);
+      n.commit();
+      return n.text;
+    };
+    return { text, say, due };
+  };
+
+  it("announces nothing when only the one-shot completed line disappears", async () => {
+    const { text, due } = await unbound("60", completed("One"));
+    text.task = UNBOUND;
+    expect(await due()).toBe("");
+  });
+
+  it("announces once, with the reason, that an item bound since the last notice is complete", async () => {
+    const { text, say, due } = await unbound("61");
+    await say(bound("work-wolfpack-AAA1111", "One"));
+    text.task = completed("One");
+    expect(await due()).toBe(ended("One"));
+    expect(await due()).toBe("");
+    text.task = UNBOUND;
+    expect(await due()).toBe("");
+  });
+
+  it("announces a completion whose line a request used up before the notice", async () => {
+    const { say, due } = await unbound("62");
+    await say(completed("One"));
+    await say(UNBOUND);
+    expect(await due()).toBe(ended("One"));
+  });
+
+  it("announces nothing after the wolf itself bound and unbound between two notices", async () => {
+    const { say, due } = await unbound("63");
+    await say(bound("work-wolfpack-AAA1111", "One"));
+    await say(UNBOUND);
+    expect(await due()).toBe("");
+  });
+
+  it("announces each completion: a second item, and the same item bound again", async () => {
+    const { text, say, due } = await unbound("64", completed("One"));
+    text.task = completed("Two");
+    expect(await due()).toBe(ended("Two"));
+    await say(bound("work-wolfpack-BBB2222", "Two"));
+    text.task = completed("Two");
+    expect(await due()).toBe(ended("Two"));
+  });
+
   it("ignores a failed active_task render: no unbind announced, the last state is kept (also after a restart)", async () => {
     const text = { kb: "", task: bound("work-wolfpack-AbC1234", "T") };
     const { task, den } = setup(text);

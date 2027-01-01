@@ -42,7 +42,7 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity, replacesCut, turnText, withoutCut } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
@@ -417,6 +417,7 @@ export class ThreadRuntime {
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
       this.lastActivity = Date.now();
     for (const ev of batch) {
+      if (this.running && replacesCut(this.messages, ev)) this.restateTurn(this.running.turnId);
       this.compaction.event(ev);
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
@@ -509,6 +510,19 @@ export class ThreadRuntime {
     return this.ownerQueue.withdraw(messageId);
   }
 
+  private restateTurn(turnId: string): void {
+    this.replay.restate({
+      type: "text-delta",
+      turnId,
+      text: turnText(this.messages),
+      id: 0,
+      threadId: this.summary.id,
+      at: new Date().toISOString(),
+      actor: { id: this.host.name, kind: "wolf" },
+    });
+    this.replay.broadcast(this.replay.snapshot());
+  }
+
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
     this.resetMessages(snap.entries);
@@ -521,8 +535,7 @@ export class ThreadRuntime {
     // turn's timer restarts at the resume (the first rebase), not at the original start.
     if (initial) {
       this.emit({ type: "turn-start", turnId });
-      const partial = textOf(snap.generation?.message);
-      if (partial) this.emit({ type: "text-delta", turnId, text: partial });
+      for (const text of [turnText(withoutCut(this.messages)), textOf(snap.generation?.message)]) if (text) this.emit({ type: "text-delta", turnId, text });
     } else {
       this.running = { turnId, startedAt: this.running?.turnId === turnId ? this.running.startedAt : new Date().toISOString() };
     }
@@ -732,8 +745,9 @@ export class ThreadRuntime {
       .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
-    const page = pageRange(this.messages, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
-    const messages = this.messages.slice(page.start, page.end).map((m) => ({
+    const all = this.running ? withoutCut(this.messages) : this.messages;
+    const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
+    const messages = all.slice(page.start, page.end).map((m) => ({
       ...m,
       // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
       ...(m.tools

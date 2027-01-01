@@ -166,15 +166,45 @@ const callRound = new WeakMap<object, number>();
 /** The uncapped arguments of each folded call (the capped `args` on the message cannot rebuild an object). */
 const callFullArgs = new WeakMap<object, unknown>();
 
-const unansweredCut = new WeakMap<ThreadMessage[], () => void>();
+const unansweredCut = new WeakMap<ThreadMessage[], { text: string; tools: number; added: boolean }>();
+
+export function withoutCut(list: ThreadMessage[]): ThreadMessage[] {
+  const cut = unansweredCut.get(list);
+  if (!cut) return list;
+  const rest = list.slice(0, -1);
+  const last = list.at(-1)!;
+  return cut.added ? rest : [...rest, { ...last, text: cut.text, ...(last.tools ? { tools: last.tools.slice(0, cut.tools) } : {}) }];
+}
+
+export function dropCut(list: ThreadMessage[]): boolean {
+  if (!unansweredCut.has(list)) return false;
+  const kept = withoutCut(list);
+  unansweredCut.delete(list);
+  list.splice(0, list.length, ...kept);
+  return true;
+}
+
+function startsReply(ev: EngineEvent): boolean {
+  if (ev.type === "message_update") return true;
+  if (ev.type === "message_start") return ev.message.role === "assistant" && ev.message.content.length > 0;
+  if (ev.type !== "message_end" || ev.entry.kind !== "pi.assistant") return false;
+  const msg = ev.entry.model?.[0] as { stopReason?: string; provider?: string } | undefined;
+  return msg?.stopReason !== "aborted" && msg?.provider !== "wolfpack" && blocksOf(ev.entry).length > 0;
+}
+
+export const replacesCut = (list: ThreadMessage[], ev: EngineEvent): boolean => startsReply(ev) && dropCut(list);
+
+export function turnText(list: readonly ThreadMessage[]): string {
+  const last = list.at(-1);
+  return last?.role === "assistant" && !last.compaction ? last.text : "";
+}
 
 function settleCut(list: ThreadMessage[], entry: Entry): void {
   const msg = entry.model?.[0] as { provider?: string } | undefined;
   const reply = entry.kind === "pi.assistant";
-  const drop = unansweredCut.get(list);
-  if (!drop || (reply && blocksOf(entry).length === 0)) return;
-  unansweredCut.delete(list);
-  if (reply && msg?.provider !== "wolfpack") drop();
+  if (reply && blocksOf(entry).length === 0) return;
+  if (reply && msg?.provider !== "wolfpack") dropCut(list);
+  else unansweredCut.delete(list);
 }
 
 /** Fold one engine entry into the list: user/assistant messages (rounds merged), tool results onto their call. */
@@ -215,15 +245,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
         ? last
         : { id: `entry-${entry.id}`, role: "assistant", text: "", at: (typeof msg.timestamp === "number" ? new Date(msg.timestamp) : now()).toISOString() };
     if (target !== last) list.push(target);
-    if (msg.stopReason === "aborted") {
-      const text = target.text;
-      const tools = target.tools?.length ?? 0;
-      unansweredCut.set(list, () => {
-        if (target !== last) return void list.pop();
-        target.text = text;
-        target.tools?.splice(tools);
-      });
-    }
+    if (msg.stopReason === "aborted") unansweredCut.set(list, { text: target.text, tools: target.tools?.length ?? 0, added: target !== last });
     const base = roundText === "" ? target.text.length : target.text === "" ? 0 : target.text.length + 2;
     let before = 0;
     for (const b of blocks) {

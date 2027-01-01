@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 
 const BIN = fileURLToPath(new URL("../../../dist/bin/wolfd.js", import.meta.url));
 
-export type Reply = { text: string } | { tool: string; input: unknown } | { tools: { tool: string; input: unknown }[] } | { hang: true };
+export type Reply =
+  | { text: string; after?: Promise<unknown> }
+  | { tool: string; input: unknown }
+  | { tools: { tool: string; input: unknown }[]; say?: string }
+  | { hang: true };
 
 export interface ModelCall {
   first: string;
@@ -31,7 +35,14 @@ function sse(res: http.ServerResponse, reply: Reply, n: number): void {
     send("content_block_delta", { index: 0, delta: { type: "text_delta", text: reply.text } });
     send("content_block_stop", { index: 0 });
   } else {
-    for (const [index, use] of ("tools" in reply ? reply.tools : [reply]).entries()) {
+    const said = "say" in reply && reply.say ? reply.say : "";
+    if (said) {
+      send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+      send("content_block_delta", { index: 0, delta: { type: "text_delta", text: said } });
+      send("content_block_stop", { index: 0 });
+    }
+    for (const [at, use] of ("tools" in reply ? reply.tools : [reply]).entries()) {
+      const index = said ? at + 1 : at;
       send("content_block_start", { index, content_block: { type: "tool_use", id: `toolu_${n}_${index}`, name: use.tool, input: {} } });
       send("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(use.input) } });
       send("content_block_stop", { index });
@@ -61,6 +72,65 @@ export const alive = (pid: number): boolean => {
   }
 };
 
+export interface Follower {
+  texts(): string[];
+  shown: string[][];
+  stop(): void;
+}
+
+function follow(urlOf: () => string, id: string): Follower {
+  const control = new AbortController();
+  const shown: string[][] = [];
+  let messages: { id: string; role: string; text: string }[] = [];
+  let live: { turnId: string; text: string } | undefined;
+  let seen = 0;
+  let cursor: string | undefined;
+  const texts = () => [...messages.map((m) => m.text), ...(live?.text ? [live.text] : [])].map((t) => t.replaceAll("\n", ""));
+  const fold = (e: any) => {
+    if (e.type === "snapshot") {
+      const tail = e.thread.messages.at(-1);
+      const started = e.thread.turnStartedAt;
+      const ofTurn = tail?.role === "assistant" && (tail.tools?.length || (started && Date.parse(tail.at) >= Date.parse(started)));
+      messages = e.inFlight && e.thread.busy && ofTurn ? e.thread.messages.slice(0, -1) : e.thread.messages;
+      live = e.inFlight && { turnId: e.inFlight.turnId, text: e.inFlight.text };
+      seen = e.upToId;
+    } else if (e.id > seen) {
+      seen = e.id;
+      if (e.type === "turn-start") live = { turnId: e.turnId, text: "" };
+      else if (e.type === "text-delta" && live?.turnId === e.turnId) live!.text += e.text;
+      else if (e.type === "message" && !messages.some((m) => m.id === e.message.id)) messages = [...messages, e.message];
+      else if (e.type === "turn-end") {
+        if (live?.text) messages = [...messages, { id: `live-${live.turnId}`, role: "assistant", text: live.text }];
+        live = undefined;
+      }
+    } else return;
+    shown.push(texts());
+  };
+  void (async () => {
+    while (!control.signal.aborted) {
+      try {
+        const res = await fetch(`${urlOf()}/v1/threads/${encodeURIComponent(id)}/stream`, {
+          signal: control.signal,
+          headers: cursor ? { "last-event-id": cursor } : {},
+        });
+        let buffered = "";
+        for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) {
+          const frames = (buffered + chunk).split("\n\n");
+          buffered = frames.pop()!;
+          for (const frame of frames) {
+            const data = /^data: (\{.*)$/m.exec(frame)?.[1];
+            if (!data) continue;
+            cursor = /^id: (.+)$/m.exec(frame)?.[1] ?? cursor;
+            fold(JSON.parse(data));
+          }
+        }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  })();
+  return { texts, shown, stop: () => control.abort() };
+}
+
 export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", bin = BIN, extraEnv: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), "wolfd-restart-"));
   const work = join(root, "work");
@@ -84,7 +154,9 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       if (!JSON.stringify(body.tools ?? []).includes('"bash"')) return sse(res, { text: "ok" }, ++n);
       const call = { first: JSON.stringify(body.messages[0]), all: JSON.stringify(body.messages), last: JSON.stringify(body.messages.at(-1)) };
       calls.push({ ...call, restarted });
-      return sse(res, script(call, restarted), ++n);
+      const reply = script(call, restarted);
+      if ("after" in reply) await reply.after;
+      return sse(res, reply, ++n);
     }
     if (req.method === "POST" && path.startsWith("/v1/work/")) {
       workPosts.push({ path, body: raw ? JSON.parse(raw) : undefined });
@@ -159,8 +231,14 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   const release = join(work, "release");
   const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 
+  const followers: Follower[] = [];
   await start();
   return {
+    follow(id: string) {
+      const f = follow(() => url, id);
+      followers.push(f);
+      return f;
+    },
     calls,
     workPosts,
     hub,
@@ -197,6 +275,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       return { ...end, ms, commandLeft };
     },
     async close() {
+      for (const f of followers) f.stop();
       writeFileSync(release, "");
       child?.kill("SIGKILL");
       await exited;

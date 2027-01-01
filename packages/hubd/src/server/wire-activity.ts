@@ -23,6 +23,7 @@ export interface WireActivityDeps {
   writerActor: AsyncLocalStorage<{ actor?: EventActor }>;
   /** Late: the registry is built after this wiring (activity history reads it only at request time). */
   registry: () => ReturnType<typeof createRegistry>;
+  onNeedsYouChanged: () => void;
 }
 
 export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
@@ -92,6 +93,7 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
     graphCoalesceMs: opts.graphEventCoalesceMs,
     threadChangedCoalesceMs: opts.threadChangedCoalesceMs,
     maxStreams: opts.maxEventStreams,
+    onNeedsYouChanged: d.onNeedsYouChanged,
     // F7-7 typed work events: the item's revision after the write, the stage before the first write, and the token that caused it.
     workInfo: (ids) => {
       const out = new Map<string, { revision: string; stage: string }>();

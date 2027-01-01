@@ -1,6 +1,7 @@
 "use client";
 import { Download, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Bar } from "./connection-banner";
 import { DISMISS_KEY, bannerLine, signature } from "./updates-model";
 import { loadOf } from "../query/hooks";
 import { useUpdates } from "../../systems/updates/hooks";
@@ -33,11 +34,7 @@ export function UpdateBanner(): ReactNode {
     setDismissed(sig);
   };
   return (
-    <div
-      role="status"
-      style={{ paddingLeft: "max(0.75rem, var(--safe-left))", paddingRight: "max(0.75rem, var(--safe-right))" }}
-      className="border-b border-neutral-500/20 bg-neutral-500/5"
-    >
+    <Bar tone="notice">
       <div className="flex min-h-11 items-center gap-2 text-sm">
         <Download aria-hidden="true" className="size-4 shrink-0" />
         <span>{line}</span>
@@ -53,6 +50,6 @@ export function UpdateBanner(): ReactNode {
           <X aria-hidden="true" className="size-4" />
         </button>
       </div>
-    </div>
+    </Bar>
   );
 }

@@ -159,6 +159,7 @@ export interface HubCtx {
   readonly activityStats: ReturnType<typeof createActivityStats>;
   readonly host: string;
   readonly needsYou: ReturnType<typeof createNeedsYou>;
+  readonly push: import("./wire-push.js").HubPush;
   readonly prefs: ReturnType<typeof createPrefsStore>;
   readonly stt: ReturnType<typeof createStt>;
   readonly receiptsRoot: string;

@@ -184,6 +184,7 @@ export interface EventBusOptions {
   graphCoalesceMs?: number;
   /** Window for `needs-you.changed` coalescing (default 500 ms, trailing). */
   needsYouCoalesceMs?: number;
+  onNeedsYouChanged?: () => void;
   /** Window for `thread.changed` coalescing per thread (default 500 ms, trailing). */
   threadChangedCoalesceMs?: number;
 }
@@ -291,7 +292,9 @@ export function createEventBus(opts: EventBusOptions = {}) {
     if (closed || needsYouTimer) return undefined;
     needsYouTimer = setTimeout(() => {
       needsYouTimer = undefined;
-      if (!closed) mintV1("needs-you.changed", {}, SYSTEM_ACTOR);
+      if (closed) return;
+      mintV1("needs-you.changed", {}, SYSTEM_ACTOR);
+      opts.onNeedsYouChanged?.();
     }, needsYouMs);
     needsYouTimer.unref();
     return undefined;

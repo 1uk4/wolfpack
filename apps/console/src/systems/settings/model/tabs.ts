@@ -17,12 +17,15 @@ export const PAGES: readonly PageDef[] = [
   { id: "appearance", label: "Appearance", group: "prefs" },
   { id: "keyboard", label: "Keyboard", group: "prefs" },
   { id: "pane-widths", label: "Pane widths", group: "prefs" },
+  { id: "notifications", label: "Notifications", group: "prefs" },
 ];
 
-/** The pages to show: the Usage page needs the usage system's tab, so it goes with that system. */
+/** Pages shown only when their id is among the ids passed in. */
+const GATED: ReadonlySet<string> = new Set(["usage", "notifications"]);
+
 export function visiblePages(tabIds: ReadonlySet<string>, query = ""): PageDef[] {
   const q = query.trim().toLowerCase();
-  return PAGES.filter((p) => (p.id !== "usage" || tabIds.has("usage")) && (q === "" || p.label.toLowerCase().includes(q)));
+  return PAGES.filter((p) => (!GATED.has(p.id) || tabIds.has(p.id)) && (q === "" || p.label.toLowerCase().includes(q)));
 }
 
 /** System sections that repeat a built-in page are dropped so the sidebar lists each once. */

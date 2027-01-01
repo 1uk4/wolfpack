@@ -16,7 +16,8 @@ import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ROUTE_DRAG } from "../panes/route-drag";
-import type { FrameWolf } from "./frame-data";
+import { useFramePush, type FrameWolf } from "./frame-data";
+import { hashRoute } from "../manifest";
 import type { WolfCounts } from "../thread/thread-lists";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
@@ -396,10 +397,25 @@ export function RemoveThreadDialog({
   );
 }
 
-/** The footer's notification opt-in. It asks the browser for permission; once granted, the needs-you notifier raises one notification per thing waiting for the owner. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
-export function NotifyToggle(): ReactNode {
+/** The footer's notification opt-in. Where this device can take push it opens that Settings section; elsewhere it asks the browser for permission; once granted, the needs-you notifier raises one notification per thing waiting for the owner. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
+export function NotifyToggle({ onOpen }: { onOpen?: (() => void) | undefined }): ReactNode {
+  const push = useFramePush().state.kind;
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
+  const look = "flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors";
+  if (perm !== "denied" && (push === "off" || push === "on" || push === "install"))
+    return (
+      <div data-testid="needs-you-notify">
+        <a
+          href={hashRoute("/settings", { page: "notifications" })}
+          onClick={onOpen}
+          data-testid="needs-you-notify-settings"
+          className={`${look} hover:bg-accent hover:text-foreground`}
+        >
+          Notifications
+        </a>
+      </div>
+    );
   if (perm === "none" || perm === "denied") return null;
   const on = perm === "granted";
   return (
@@ -410,7 +426,7 @@ export function NotifyToggle(): ReactNode {
         aria-pressed={on}
         disabled={perm !== "default"}
         onClick={() => void Notification.requestPermission().then(setPerm, () => undefined)}
-        className="flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors enabled:hover:bg-accent enabled:hover:text-foreground"
+        className={`${look} enabled:hover:bg-accent enabled:hover:text-foreground`}
       >
         {on ? "Notifications on" : "Notify me"}
       </button>

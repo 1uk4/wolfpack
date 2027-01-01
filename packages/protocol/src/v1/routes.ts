@@ -42,6 +42,7 @@ import { keyRoutes } from "./key-routes.js";
 import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { pushRoutes } from "./push/push-routes.js";
 import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
@@ -869,6 +870,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or plugin transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
   }),
   ...presenceRoutes(r),
+  ...pushRoutes(r),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", {

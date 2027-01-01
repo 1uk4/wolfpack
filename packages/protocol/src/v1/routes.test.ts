@@ -161,6 +161,10 @@ const EXPECTED = [
   "GET /v1/pack/health",
   "GET /v1/models",
   "GET /v1/needs-you",
+  "GET /v1/push",
+  "PUT /v1/push/subscription",
+  "DELETE /v1/push/subscription",
+  "POST /v1/push/active",
   // Graph
   "GET /v1/graph",
   // Activity

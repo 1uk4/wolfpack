@@ -161,6 +161,10 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "DELETE /v1/presence/watch": { name: "hubDeletePresenceWatch", hub: true },
   "GET /v1/needs-you": { name: "hubNeedsYou", hub: true },
   "GET /v1/models": { name: "hubModels", hub: true },
+  "GET /v1/push": { name: "hubGetPush", hub: true },
+  "PUT /v1/push/subscription": { name: "hubPutPushSubscription", hub: true },
+  "DELETE /v1/push/subscription": { name: "hubDeletePushSubscription", hub: true },
+  "POST /v1/push/active": { name: "hubPostPushActive", hub: true },
   "POST /v1/machines/:id/commands": { name: "hubMachineCommand", hub: true },
   // Local keys: served only by a wolfd started by `wolfpack up` (no hub); on a hub they relay to the wolf host, which answers 404.
   "GET /v1/keys": { name: "localKeys", hub: false },

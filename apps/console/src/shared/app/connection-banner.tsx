@@ -7,28 +7,32 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
 }
 
-/** The bar's height, published as --banner-h (0 when no bar shows) so fixed controls (the phone's back button) can sit below it. */
-function Bar({ children }: { children: ReactNode }): ReactNode {
+const barsHeight = (without?: Element): number =>
+  Math.round([...document.querySelectorAll("[data-bar]")].reduce((sum, b) => (b === without ? sum : sum + b.getBoundingClientRect().height), 0));
+
+export function Bar({ children, tone = "warn" }: { children: ReactNode; tone?: "warn" | "notice" }): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
-    const sync = () => root.style.setProperty("--banner-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    const sync = () => root.style.setProperty("--banner-h", `${barsHeight()}px`);
     sync();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
-    ro?.observe(el);
+    // The border box: a bar's padding changes with its place among the bars.
+    ro?.observe(el, { box: "border-box" });
     return () => {
       ro?.disconnect();
-      root.style.setProperty("--banner-h", "0px");
+      root.style.setProperty("--banner-h", `${barsHeight(el)}px`);
     };
   }, []);
   return (
     <div
       ref={ref}
       role="status"
-      style={{ paddingTop: "var(--safe-top)", paddingLeft: "max(0.75rem, var(--safe-left))", paddingRight: "max(0.75rem, var(--safe-right))" }}
-      className="sticky top-0 z-20 border-b border-amber-500/40 bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+      data-bar=""
+      style={{ paddingLeft: "max(0.75rem, var(--safe-left))", paddingRight: "max(0.75rem, var(--safe-right))" }}
+      className={`sticky top-0 z-20 border-b pt-[var(--safe-top)] [[data-bar]~&]:pt-0 ${tone === "warn" ? "border-amber-500/40 bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100" : "border-border bg-card text-foreground"}`}
     >
       {children}
     </div>

@@ -111,6 +111,8 @@ import type {
   ModelCatalogSchema,
   ModelCatalogQuerySchema,
   NeedsYouSchema,
+  PushStatusSchema,
+  PushSubscriptionBodySchema,
   UpdateNotesQuerySchema,
   UpdateNotesSchema,
   UpdatesViewSchema,
@@ -672,6 +674,12 @@ export const ops = {
     /** Renews this console's live-load watch lease (204). Pass `watchId` in the call options for a lease per tab. 404/405: an old hub. */
     watch: op<void, undefined>("PUT", "/v1/presence/watch"),
     unwatch: op<void, undefined>("DELETE", "/v1/presence/watch"),
+  },
+  push: {
+    status: op<void, I<typeof PushStatusSchema>>("GET", "/v1/push"),
+    subscribe: op<{ body: I<typeof PushSubscriptionBodySchema> }, undefined>("PUT", "/v1/push/subscription"),
+    unsubscribe: op<void, undefined>("DELETE", "/v1/push/subscription"),
+    active: op<void, undefined>("POST", "/v1/push/active"),
   },
   graph: {
     get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),

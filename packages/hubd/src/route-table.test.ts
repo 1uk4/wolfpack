@@ -32,6 +32,7 @@ import { GOOGLE_CLIENT_ROUTE_NAMES } from "./server/routes/google-client.js";
 import { RELAY_ROUTE_NAMES } from "./server/routes/relay.js";
 import { UPDATES_ROUTE_NAMES } from "./server/routes/updates.js";
 import { SETTINGS_ROUTE_NAMES } from "./server/routes/settings.js";
+import { PUSH_ROUTE_NAMES } from "./server/routes/push/push.js";
 import { ACTIVITY_ROUTE_NAMES } from "./server/routes/activity.js";
 import { REBUILD_ROUTE_NAMES } from "./server/routes/rebuild.js";
 import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
@@ -81,6 +82,7 @@ describe("route table (static)", () => {
       ...REBUILD_ROUTE_NAMES,
       ...ACTIVITY_ROUTE_NAMES,
       ...SETTINGS_ROUTE_NAMES,
+      ...PUSH_ROUTE_NAMES,
       ...UPDATES_ROUTE_NAMES,
       ...RELAY_ROUTE_NAMES,
     ];

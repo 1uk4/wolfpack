@@ -4,6 +4,7 @@
 import {
   ArrowLeftRight,
   BarChart3,
+  Bell,
   BookOpen,
   ChevronLeft,
   Contrast,
@@ -28,6 +29,8 @@ import { AppearanceSection } from "./appearance";
 import { HowItWorks } from "./how-it-works";
 import { HubSection } from "./hub";
 import { KeyboardSection } from "./keyboard";
+import { NotificationsSection } from "./notifications";
+import { usePush } from "../../../shared/query/push-hooks";
 import { PaneWidthsSection } from "./pane-widths";
 import { PromptsSection } from "./prompts";
 import { SkillsSection } from "./skills";
@@ -49,6 +52,7 @@ const TILES: Record<string, { bg: string; icon: ReactNode }> = {
   appearance: { bg: "#64748b", icon: <Contrast className="size-3.5" /> },
   keyboard: { bg: "#64748b", icon: <Keyboard className="size-3.5" /> },
   "pane-widths": { bg: "#64748b", icon: <MoveHorizontal className="size-3.5" /> },
+  notifications: { bg: "#64748b", icon: <Bell className="size-3.5" /> },
   graph: { bg: "#64748b", icon: <Share2 className="size-3.5" /> },
 };
 const Tile = ({ id }: { id: string }): ReactNode => {
@@ -77,7 +81,9 @@ export function SettingsPage(): ReactNode {
   const [search, setSearch] = useState("");
   const enabled = all.filter((s) => s.required || !off.includes(s.id));
   const tabs = new Map(enabled.flatMap((s) => s.settingsTabs ?? []).map((t) => [t.id, t.view]));
-  const pages = visiblePages(new Set(tabs.keys()));
+  const push = usePush().state.kind !== "hidden";
+  const ids = new Set([...tabs.keys(), ...(push ? ["notifications"] : [])]);
+  const pages = visiblePages(ids);
   const extras = dedupeExtras(settingsSections(all, off).filter((s) => s.system !== "settings"));
 
   const old = landingFor(query.get("tab"), query.get("section"));
@@ -185,6 +191,8 @@ export function SettingsPage(): ReactNode {
         return { title: "Keyboard", back: null, body: <KeyboardSection /> };
       case "pane-widths":
         return { title: "Pane widths", back: null, body: <PaneWidthsSection /> };
+      case "notifications":
+        return { title: "Notifications", back: null, body: <NotificationsSection /> };
       default: {
         const View = extra?.view;
         return { title: shown.label, back: null, body: View ? <View /> : <StateBlock kind="empty" text="No settings here." /> };
@@ -192,7 +200,7 @@ export function SettingsPage(): ReactNode {
     }
   };
   const r = resolve();
-  const filtered = visiblePages(new Set(tabs.keys()), search);
+  const filtered = visiblePages(ids, search);
   const row = (p: { id: string; label: string; href: string }, badge?: ReactNode): ReactNode => (
     <a
       key={p.id}

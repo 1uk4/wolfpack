@@ -85,6 +85,23 @@ describe("update banner", () => {
     assert.match(text(newer.host), /An update is available/, "a newer release shows it again");
   });
 
+  it("counts in the height that fixed buttons stay below, until it is dismissed", async () => {
+    const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
+    const real = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = () => ({ height: 45 });
+    try {
+      const m = await mountView(<UpdateBanner />, { hash: "#/", api: fakeApi().api });
+      assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "45px");
+      await act(async () => {
+        m.host.querySelector("button")?.click();
+        await tick();
+      });
+      assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
+    } finally {
+      proto.getBoundingClientRect = real;
+    }
+  });
+
   it("shows nothing when the hub does not answer", async () => {
     const f = fakeApi();
     f.api.updates.get = async () => {

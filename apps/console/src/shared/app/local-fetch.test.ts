@@ -12,6 +12,7 @@ describe("localFetch", () => {
     }) as typeof fetch);
     for (const p of [
       "/v1/presence",
+      "/v1/push",
       "/v1/pack/health",
       "/v1/needs-you",
       "/v1/machines",

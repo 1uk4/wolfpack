@@ -379,6 +379,52 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     expect(r.calls.filter((c) => c.all.includes("OWNER-NOTE"))).toEqual([]);
   });
 
+  it.each([
+    ["clean", "run"],
+    ["kill", "run"],
+    ["clean", "sub-agent"],
+    ["kill", "sub-agent"],
+  ] as const)("keeps the history valid when a %s restart cuts a loop %s off during commands with a message queued", async (how, on) => {
+    const r = await boot((call, restarted) => {
+      if (restarted) return { text: "ANSWER" };
+      const calls = { tools: [bash("echo QUICK-RESULT"), bash(`${rig!.command}; echo SLOW-RESULT`)], say: "BEFORE-CALLS" };
+      if (call.first.includes("CHILDWORK")) return calls;
+      if (on === "run") return calls;
+      return call.all.includes("tool_result") ? { hang: true } : spawn("kid", "CHILDWORK");
+    });
+    await r.home();
+    const { threadId } = await runLoop(r);
+    await until("the slow command", () => r.marks().length);
+    const target = on === "run" ? threadId : await r.child(threadId);
+    const toolResults = async () => (await r.thread(target)).messages.flatMap((m: any) => m.tools ?? []).filter((t: any) => t.result !== undefined);
+    await until("the quick result", async () => (await toolResults()).length === 1);
+    await r.submit(target, "OWNER-NOTE", "followUp");
+    await r.restart(how);
+    const notice = 'Not sent, because wolfd restarted and the loop run ended: "OWNER-NOTE"';
+    await until("the notice", async () => JSON.stringify((await r.thread(target)).messages).includes("Not sent"), 8_000);
+    const saved = (await r.thread(target)).messages;
+    expect(saved.slice(-2).map((m: { text: string }) => m.text)).toEqual(["BEFORE-CALLS", notice]);
+    expect(saved.at(-2).tools.map((t: any) => t.result !== undefined)).toEqual([true, true]);
+    if (on === "sub-agent") {
+      await expect(r.submit(target, "OWNER-REPLY")).rejects.toThrow("thread_closed");
+      return;
+    }
+    const before = r.calls.length;
+    await r.submit(target, "OWNER-REPLY");
+    await until("the model call for the reply", () => r.calls.slice(before).find((c) => c.all.includes("OWNER-REPLY")));
+    const messages = JSON.parse(r.calls.slice(before).find((c) => c.all.includes("OWNER-REPLY"))!.all) as { role: string; content: any }[];
+    const blocks = (m: { content: any } | undefined, type: string) => (Array.isArray(m?.content) ? m.content.filter((b: any) => b.type === type) : []);
+    messages.forEach((m, i) => {
+      const asked = blocks(m, "tool_use").map((b: any) => b.id);
+      const answered = blocks(messages[i + 1], "tool_result").map((b: any) => b.tool_use_id);
+      expect(answered.sort()).toEqual(asked.sort());
+    });
+    const results = messages.flatMap((m) => blocks(m, "tool_result")).map((b: any) => JSON.stringify(b.content));
+    expect(results).toEqual([expect.stringContaining("QUICK-RESULT"), expect.stringContaining("was aborted")]);
+    expect(blocks(messages[0], "tool_result")).toEqual([]);
+    expect(messages.flatMap((m) => blocks(m, "tool_use")).length).toBeGreaterThanOrEqual(2);
+  });
+
   it("rejects a drain request it does not understand", async () => {
     const r = await boot(() => ({ text: "DONE" }));
     await expect(drain(r, "PUT", { id: "d1", hold: "some", leaseSeconds: 60 })).rejects.toThrow("400");

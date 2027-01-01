@@ -760,7 +760,7 @@ async function startConfigured(
     const commandRecords = join(config.den, "running-commands");
     await endDeadCommands(commandRecords, log);
     recordCommandsIn(commandRecords);
-    engine.resume();
+    await engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;

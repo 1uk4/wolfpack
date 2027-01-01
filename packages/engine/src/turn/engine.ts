@@ -185,7 +185,7 @@ export interface WolfEngine {
   setCompactionStartAt(startAt: number | undefined): void;
   readonly drain: DrainGate;
   /** Continue interrupted work. Call on every start. */
-  resume(): void;
+  resume(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -250,6 +250,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const defaultCwd = opts.cwd ?? process.cwd();
   let compaction = opts.compaction;
   let compactionNow = compactionSettings(models, compaction);
+  const notices: (() => Promise<void>)[] = [];
   const harness = await Harness.open(
     storage,
     {
@@ -520,16 +521,12 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
           const line = unsent?.(id, dropped);
           if (!line) continue;
-          await harness.commit(async (tx) => {
-            const live = await tx.doc(LiveDoc, conversationId);
-            const partial = live.generation?.message;
-            if (partial) {
-              const cut = JSON.parse(JSON.stringify({ ...partial, stopReason: "aborted" }));
-              await tx.appendEntry(conversationId, { kind: "pi.assistant", model: [cut] } as never);
-              delete live.generation;
-            }
-            await tx.appendEntry(conversationId, fallbackEntry(line, "notice"));
-          }, ctx);
+          const halted = tasks.filter(({ record }) => record.conversationId === conversationId).map(({ record }) => record.id);
+          notices.push(async () => {
+            await Promise.all(halted.map((task) => harness.waitForTask(task, ctx)));
+            const conv = await harness.conversation(conversationId, ctx);
+            await conv?.submit({ type: "write", entry: fallbackEntry(line, "notice") }, ctx);
+          });
         }
       },
       async providerSessionId(id) {
@@ -548,7 +545,10 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       compaction = { ...rest, ...(startAt !== undefined ? { startAt } : {}) };
       compactionNow = compactionSettings(models, compaction);
     },
-    resume: () => harness.resume(),
+    resume: async () => {
+      harness.resume();
+      await Promise.all(notices.splice(0).map((say) => say()));
+    },
     close: async () => {
       detachReader();
       await harness.close(ctx);

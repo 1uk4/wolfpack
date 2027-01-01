@@ -1,0 +1,6 @@
+{
+  "note": "TEST VECTOR ONLY. The key was generated for this test and its private half was discarded; it signs nothing real.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEANp7lfh1dKpYVFHP0YrB9rtbyiMwKnN8C0pbwSAirnWk=\n-----END PUBLIC KEY-----\n",
+  "statement": "{\"change\":{\"kind\":\"rules\",\"rules\":[{\"definition\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"mode\":\"allow\",\"tool\":\"read\"},{\"mode\":\"off\",\"tool\":\"delete\"}],\"service\":\"example\"},\"changeId\":\"change-1\",\"deviceId\":\"device-1\",\"expiresAt\":1900000600000,\"format\":1,\"helperId\":\"helper-1\",\"hostId\":\"host-1\",\"issuedAt\":1900000000000,\"user\":\"alpha\",\"version\":1,\"wolves\":[\"w-1\",\"w-2\"]}",
+  "signature": "GGAchY9BhKctL0m2Zw3LpGfmQGICgB9BLRyDF_MNQD0XIzxzVjZgntaUxz2iwONzPBxE5IYcUM7vooTVwTFqDA"
+}

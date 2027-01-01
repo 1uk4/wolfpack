@@ -9,7 +9,7 @@
  * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
  * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den) and
- * LICENSE, NOTICE and licenses/ (the licence texts).
+ * LICENSE, NOTICE, licenses/ (the licence texts) and helper/ (locked helper; <out>/wolfpack-helper-<version>.sums.sha256 is its checksum).
  * Native modules: none are bundled. ws, onnxruntime and the like are optional and left external (ws falls back to plain JS).
  */
 import { execFileSync } from "node:child_process";
@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import { copyImageWasm } from "./copy-image-wasm.mjs";
 import { bundleFileName, defaultBundleVersion, engineVersionDefine, versionsFromCheckout } from "./bundle-versions.mjs";
+import { buildHelper } from "./helper-bundle.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
 import { AVAILABLE_EXTENSIONS } from "../../packages/cli/dist/core/extensions.js";
 import { readPiDurableVersion } from "../../packages/engine/dist/turn/version.js";
@@ -65,6 +66,7 @@ for (const [entry, file] of [
   await esbuild.build({ ...common, entryPoints: [path.join(root, entry)], outfile: path.join(top, file) });
 }
 copyImageWasm(path.join(top, "wolfd"));
+const helperSums = await buildHelper({ esbuild, common, root, top });
 // What a root host needs beyond the entry points (deploy/update/setup.sh, units/): the root updater core, workerd's wolfd command and wolfd's launcher.
 mkdirSync(path.join(top, "workerd"), { recursive: true });
 await esbuild.build({
@@ -126,6 +128,7 @@ exec "$node" "$here/wolfpack.mjs" "$@"
 chmodSync(path.join(top, "bin", "wolfpack"), 0o755);
 
 mkdirSync(out, { recursive: true });
+writeFileSync(path.join(out, `wolfpack-helper-${version}.sums.sha256`), `${helperSums}\n`);
 const file = path.join(out, bundleFileName(version));
 execFileSync("tar", ["-czf", file, "-C", stage, "wolfpack"]);
 cpSync(file, path.join(out, "wolfpack-bundle.tar.gz"));

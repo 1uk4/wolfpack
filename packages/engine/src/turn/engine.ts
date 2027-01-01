@@ -8,10 +8,10 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
-  CompactionEntry,
   ConversationBusy,
   createRegistry,
   Harness,
+  LiveDoc,
   ProviderDoc,
   watchEvents,
   type AgentChange,
@@ -22,7 +22,15 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { compactionSettings, contextTokens, startAtRange, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
+import {
+  compactionSettings,
+  contextTokens,
+  createCompactionHistory,
+  startAtRange,
+  thresholds,
+  type CompactionConfig,
+  type EngineContextStats,
+} from "./compaction.js";
 import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
@@ -263,7 +271,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   });
 
   const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
-  const statsCache = new Map<string, { head: string; count: number; lastAt: number | undefined }>();
+  const compactionHistory = createCompactionHistory();
 
   const wrap = (conv: Conversation): EngineConversation => {
     /** The running Stop final step: the owner's next message cancels it and gets the tools back before anything is submitted. */
@@ -300,7 +308,6 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           )
           .then((r) => {
             manual.delete(id);
-            statsCache.delete(id);
             return r;
           });
         const entry = { taskId: String(taskId), done };
@@ -311,39 +318,13 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async contextStats() {
         const id = String(conv.id);
         const view = await conv.context(ctx);
-        // Compaction history: cached on the newest entry id; the history only grows when an entry is appended.
-        // A compaction's head marker may carry a higher id than the kept tail, so key on both.
-        const head = `${view.head?.id ?? -1}:${view.entries.reduce((m, e) => Math.max(m, e.id as number), -1)}`;
-        let hist = statsCache.get(id);
-        if (!hist || hist.head !== head) {
-          let count = 0;
-          let lastAt: number | undefined;
-          let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
-          do {
-            const page = await conv.entries({ order: "descending" }, 200, cursor, ctx);
-            for (const e of page.items) {
-              if (!CompactionEntry.is(e)) continue;
-              count++;
-              if (lastAt === undefined) lastAt = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-            }
-            cursor = page.next;
-          } while (cursor);
-          hist = { head, count, lastAt };
-          statsCache.set(id, hist);
-        }
         let window: number | undefined;
         const ref = (await conv.agent(ctx)).model;
         if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
-        // Live compactions (manual or automatic) live in the conversation's snapshot.
+        // Live document, not a watch (which builds a snapshot); read before the history, so a compaction finishing between the two is counted.
         let compacting = manual.has(id);
-        if (!compacting) {
-          const stream = await watchEvents(harness, conv.id, ctx);
-          try {
-            compacting = stream.snapshot.compactions.length > 0;
-          } finally {
-            await stream.stop().catch(() => {});
-          }
-        }
+        compacting ||= ((await harness.snapshot(LiveDoc, conv.id, ctx))?.compactions?.length ?? 0) > 0;
+        const hist = await compactionHistory(conv);
         return {
           tokens: contextTokens(view),
           ...(window ? { window, ...thresholds(window, compaction), ...startAtRange(window, compaction) } : {}),

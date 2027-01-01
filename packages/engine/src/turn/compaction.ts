@@ -8,7 +8,8 @@
  */
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Message } from "@earendil-works/pi-ai";
-import { DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { CompactionEntry, DEFAULT_COMPACTION_POLICY, type Conversation } from "@earendil-works/pi-durable";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 
 export interface CompactionConfig {
@@ -66,6 +67,56 @@ export interface EngineContextStats {
   minStartAt?: number;
   maxStartAt?: number;
   compactions: { count: number; lastAt?: number };
+}
+
+export interface CompactionHistory {
+  count: number;
+  lastAt?: number;
+}
+
+/** Reads only entries appended since the last call: they are never updated or deleted, and ids only increase (one writer process). */
+export function createCompactionHistory(): (conv: Conversation) => Promise<CompactionHistory> {
+  const cache = new Map<string, CompactionHistory & { top: number }>();
+  const firstReads = new Map<string, Promise<CompactionHistory>>();
+  const read = async (conv: Conversation): Promise<CompactionHistory> => {
+    const id = String(conv.id);
+    const seen = cache.get(id);
+    const since = seen ? { minEntryId: (seen.top + 1) as never } : {};
+    let top = seen?.top ?? 0;
+    let count = 0;
+    let lastAt: number | undefined;
+    let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
+    let yielded = performance.now();
+    do {
+      const page = await conv.entries({ order: "descending", ...since }, 200, cursor, BACKGROUND_CONTEXT);
+      for (const e of page.items) {
+        top = Math.max(top, e.id as number);
+        if (!CompactionEntry.is(e)) continue;
+        count++;
+        lastAt ??= (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+      }
+      cursor = page.next;
+      // SQLite reads are synchronous: let the event loop run during a long first read.
+      if (cursor && performance.now() - yielded > 10) {
+        await new Promise((resolve) => setImmediate(resolve));
+        yielded = performance.now();
+      }
+    } while (cursor);
+    count += seen?.count ?? 0;
+    lastAt ??= seen?.lastAt;
+    const history = { count, ...(lastAt !== undefined ? { lastAt } : {}) };
+    if (!((cache.get(id)?.top ?? 0) > top)) cache.set(id, { top, ...history });
+    return history;
+  };
+  return (conv) => {
+    const id = String(conv.id);
+    if (cache.has(id)) return read(conv);
+    const first = firstReads.get(id);
+    if (first) return first.then(() => read(conv));
+    const started = read(conv).finally(() => firstReads.delete(id));
+    firstReads.set(id, started);
+    return started;
+  };
 }
 
 /** The effective thresholds for a model window under `cfg`. */

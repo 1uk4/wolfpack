@@ -33,6 +33,7 @@ export interface DrainGate {
   start(request: DrainRequest): DrainStatus;
   cancel(id?: string): boolean;
   status(): DrainStatus;
+  heldAt(conversationId: string): number | undefined;
   setExempt(exempt: (conversationId: string) => boolean): void;
 }
 
@@ -47,7 +48,9 @@ const DEFAULT_LIMIT_SECONDS = 1800;
 export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGateOptions): DrainGate {
   let drain: { id: string; hold: DrainHold; leaseUntil: number; deadline: number; lease: NodeJS.Timeout } | undefined;
   let exempt: (conversationId: string) => boolean = () => false;
-  let held = 0;
+  const holds = new Map<string, number>();
+  const released = new Map<string, number>();
+  const heldCalls = () => [...holds.values()].reduce((sum, n) => sum + n, 0);
   const running = new Map<TaskId, DrainWait>();
   const answered = new Set<TaskId>();
   onCommit((written) => {
@@ -71,7 +74,7 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
     const holding = () => current()?.hold === "all" && !exempt(conversationId);
     while (holding()) {
       signal?.throwIfAborted();
-      held++;
+      holds.set(conversationId, (holds.get(conversationId) ?? 0) + 1);
       let waiter!: () => void;
       try {
         await new Promise<void>((resolve) => {
@@ -80,7 +83,10 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
           signal?.addEventListener("abort", waiter, { once: true });
         });
       } finally {
-        held--;
+        const left = holds.get(conversationId)! - 1;
+        if (left) holds.set(conversationId, left);
+        else holds.delete(conversationId);
+        released.set(conversationId, now());
         waiters.delete(waiter);
         signal?.removeEventListener("abort", waiter);
       }
@@ -138,7 +144,7 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
     const d = current();
     if (!d) return { draining: false };
     const state = d.hold === "all" && running.size === 0 ? "drained" : now() >= d.deadline ? "timed-out" : "waiting";
-    return { draining: true, id: d.id, hold: d.hold, state, deadline: d.deadline, waiting: [...running.values()], held };
+    return { draining: true, id: d.id, hold: d.hold, state, deadline: d.deadline, waiting: [...running.values()], held: heldCalls() };
   };
 
   return {
@@ -160,6 +166,7 @@ export function createDrainGate({ settled, onCommit, now = Date.now }: DrainGate
       return true;
     },
     status,
+    heldAt: (conversationId) => (holds.has(conversationId) ? now() : released.get(conversationId)),
     setExempt(next) {
       exempt = next;
       wake();

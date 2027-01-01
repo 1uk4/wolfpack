@@ -148,7 +148,7 @@ export class ThreadRuntime {
       threadId: summary.id,
       host,
       running: () => this.running,
-      lastActivity: () => this.lastActivity,
+      lastActivity: () => Math.max(this.lastActivity, conv.heldAt?.() ?? 0),
       toolsInFlight: () => this.toolsInFlight,
       toolStarts: () => this.toolStarts,
       longToolReported: () => this.longToolReported,

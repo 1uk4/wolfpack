@@ -213,6 +213,22 @@ describe("drain gate", () => {
     await eventually(() => expect(status().state).toBe("drained"));
   });
 
+  it("dates a held conversation as of now, and afterwards as of its release", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+    const { conversation, faux, go } = await open([fauxAssistantMessage("DONE")]);
+    expect(conversation.heldAt?.()).toBeUndefined();
+    drain({ leaseSeconds: 900 });
+    await go();
+    await held(1);
+    vi.setSystemTime(1_200_000);
+    expect(conversation.heldAt?.()).toBe(1_200_000);
+    engine.drain.cancel();
+    await eventually(() => expect(faux.state.callCount).toBe(1));
+    vi.setSystemTime(1_500_000);
+    expect(conversation.heldAt?.()).toBeGreaterThanOrEqual(1_200_000);
+    expect(conversation.heldAt?.()).toBeLessThan(1_300_000);
+  });
+
   it("drops a call that threw", async () => {
     const { faux, go } = await open(calls("broken"));
     drain({ hold: "loops" });

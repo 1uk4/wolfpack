@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
+import { reapAfterBash, tagEnv } from "@wolfpack/engine/tools/proc-tag.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
@@ -63,5 +64,31 @@ describe("wolfd usage ingest", () => {
     const events = await tw.submit("a");
     expect(events.at(-1)).toMatchObject({ type: "turn-end", reason: "complete" });
     await vi.waitFor(() => expect(lines.filter((l) => l.includes("ledger disk full"))).toHaveLength(1));
+  });
+});
+
+describe("wolfd close", () => {
+  it("waits for a leftover reap still listing, but only for 4 s", async () => {
+    tw = await startTestWolf({ script: [] });
+    let listed!: () => void;
+    const look = new Promise<[]>((done) => (listed = () => done([])));
+    const call = reapAfterBash({ execute: async () => tagEnv({}, "t", "main") }, { look: () => look }).execute();
+    const realWait = setTimeout;
+    const ioSettles = () => new Promise((r) => realWait(r, 500));
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      let closed = false;
+      const closing = tw.wolf.close().then(() => (closed = true));
+      await ioSettles(); // the rest of the close: servers and files
+      await vi.advanceTimersByTimeAsync(3_999);
+      await ioSettles();
+      expect(closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await closing;
+    } finally {
+      vi.useRealTimers();
+      listed();
+      await call;
+    }
   });
 });

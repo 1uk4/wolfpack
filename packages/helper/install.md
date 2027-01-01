@@ -295,7 +295,7 @@ This is about the hub, not the helper's own `rollback`. 0.2.1 does not know the 
 3. Wait until they are gone from the wolf's list of connections. The helper's computer has to be on and reach the hub for that.
 4. Only then go back.
 
-**If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.
+**If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. A key or sign-in of that wolf that was still on its way then has to be entered again, and waiting Ask first calls may have expired. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.
 
 After the next update, connect the services to the helper again by typing their keys.
 

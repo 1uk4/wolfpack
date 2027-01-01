@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchWorkItem, forgetWorkRead, recentWorkItem } from "../index.js";
+import { fetchWorkItem, forgetWorkRead, recentWorkItem, shareWorkReads } from "../index.js";
 
 const ID = "work-wolfpack-share001";
+const elsewhere = AsyncLocalStorage.snapshot();
 const ITEM = { id: ID, kind: "task", domain: "wolfpack", title: "Demo", stage: "shipped" };
 let server: Server | undefined;
 
@@ -16,9 +18,13 @@ afterEach(() => {
 
 async function start() {
   const held: ServerResponse[] = [];
-  const state = { hold: false };
+  const state = { hold: false, requests: 0 };
   const answer = (res: ServerResponse) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item: ITEM, body: "" }));
-  server = createServer((_req, res) => void (state.hold ? held.push(res) : answer(res)));
+  server = createServer((_req, res) => {
+    state.requests++;
+    if (state.hold) held.push(res);
+    else answer(res);
+  });
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const hub = { endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "one" };
   const now = Date.now.bind(Date);
@@ -64,5 +70,51 @@ describe("a shared read of a work item", () => {
     await fetchWorkItem(ID, hub);
     expect(await recentWorkItem({ ...hub, token: "two" }, ID)).toBeUndefined();
     expect(await recentWorkItem(hub, ID)).toMatchObject({ title: "Demo" });
+  });
+
+  it("of one message is seen by a scope inside it, which keeps sharing after the message ends", async () => {
+    const { hub, state } = await start();
+    let inner: Promise<void> | undefined;
+    await shareWorkReads(async () => {
+      await fetchWorkItem(ID, hub);
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      inner = shareWorkReads(async () => {
+        await gate;
+        await fetchWorkItem(ID, hub);
+      });
+      queueMicrotask(open);
+    });
+    await inner;
+    expect(state.requests).toBe(1);
+  });
+
+  it("is not reused inside a message once the wolf changed the item", async () => {
+    const { hub, state } = await start();
+    await shareWorkReads(async () => {
+      await fetchWorkItem(ID, hub);
+      forgetWorkRead(ID);
+      await fetchWorkItem(ID, hub);
+    });
+    expect(state.requests).toBe(2);
+  });
+
+  it.each([
+    ["answered", false],
+    ["still in flight", true],
+  ])("is not reused by another open message once the item was changed, with the read %s", async (_name, inFlight) => {
+    const { hub, state, release } = await start();
+    state.hold = inFlight;
+    await shareWorkReads(async () => {
+      const first = fetchWorkItem(ID, hub);
+      if (inFlight) await vi.waitFor(() => expect(state.requests).toBe(1));
+      else await first;
+      await elsewhere(() => shareWorkReads(async () => forgetWorkRead(ID)));
+      state.hold = false;
+      const second = fetchWorkItem(ID, hub);
+      if (inFlight) await release();
+      await Promise.all([first, second]);
+    });
+    expect(state.requests).toBe(2);
   });
 });

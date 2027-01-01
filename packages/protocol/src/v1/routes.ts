@@ -720,7 +720,12 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
-    query: PageQuerySchema.extend({ wolf: z.string().optional(), all: z.enum(["0", "1"]).optional(), archived: z.enum(["0", "1"]).optional() }),
+    query: PageQuerySchema.extend({
+      wolf: z.string().optional(),
+      all: z.enum(["0", "1"]).optional(),
+      archived: z.enum(["0", "1"]).optional(),
+      failed: z.enum(["0", "1"]).optional(),
+    }),
     response: Items(AnyThreadSummarySchema),
     extra: machineErrs,
   }),

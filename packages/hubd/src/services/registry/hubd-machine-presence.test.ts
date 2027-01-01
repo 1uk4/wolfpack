@@ -435,6 +435,90 @@ describe("hubd presence", () => {
       expect(ev().length).toBe(changedBefore);
     });
 
+    it("a worker's history reaches a viewer on the hub's clock, and live frames continue it despite jitter", async () => {
+      const w = await worker("acme", "acme", { liveLoad: true, loadHistory: true });
+      w.report([workerdEntry], [wolfEntry("online")]);
+      await until(async () => (await presence()).machines[0]?.entries.length === 1, "report");
+      const auth = operator();
+      const read = async () => (await (await fetch(hub.url + "/v1/presence/load-history", { headers: auth })).json()) as any;
+      const tab = (method: "PUT" | "DELETE") => fetch(hub.url + "/v1/presence/watch", { method, headers: auth });
+      expect((await tab("PUT")).status).toBe(204);
+      await until(() => watchOf(w.frames).length === 1, "watch on");
+      const first = read();
+      await sleep(50);
+      w.ws.send(
+        JSON.stringify({
+          t: "load.history",
+          now: 5_000_000,
+          points: [
+            { at: 4_000_000, cpuPct: 99 },
+            { at: 4_998_000, cpuPct: 1 },
+          ],
+        }),
+      );
+      expect(await first).toEqual({ now: clock, machines: [{ id: "acme", points: [{ at: clock - 2000, cpuPct: 1 }] }] });
+      const ev = await events();
+      w.ws.send(JSON.stringify({ t: "load", load: L(2) }));
+      await until(() => ev.of("presence.load").length === 1, "first live");
+      clock += 900;
+      w.ws.send(JSON.stringify({ t: "load", load: L(3) }));
+      await until(() => ev.of("presence.load").length === 2, "early live");
+      expect((await read()).machines[0].points.map((p: { cpuPct: number }) => p.cpuPct)).toEqual([1, 2, 3]);
+      expect((await tab("DELETE")).status).toBe(204);
+      expect((await read()).machines).toEqual([]);
+    });
+
+    const historyViewer = () => {
+      const auth = operator();
+      return {
+        watch: () => fetch(hub.url + "/v1/presence/watch", { method: "PUT", headers: auth }),
+        read: async () => {
+          const from = Date.now();
+          const body = (await (await fetch(hub.url + "/v1/presence/load-history", { headers: auth })).json()) as any;
+          return { machines: body.machines, ms: Date.now() - from };
+        },
+      };
+    };
+
+    it("a history read does not wait for an old worker, and waits only once for one that never delivers", async () => {
+      const viewer = historyViewer();
+      const old = await worker("acme", "acme", { liveLoad: true });
+      await viewer.watch();
+      await until(() => watchOf(old.frames).length === 1, "watch on");
+      expect((await viewer.read()).ms).toBeLessThan(1000);
+      const silent = await worker("acme", "acme", { liveLoad: true, loadHistory: true });
+      await until(() => watchOf(silent.frames).length === 1, "watch on");
+      expect((await viewer.read()).ms).toBeGreaterThanOrEqual(1400);
+      expect((await viewer.read()).ms).toBeLessThan(1000);
+    });
+
+    it("a replaced link closing late does not stop the read waiting for the new link's history", async () => {
+      const viewer = historyViewer();
+      const first = await worker("acme", "acme", { liveLoad: true, loadHistory: true });
+      await viewer.watch();
+      await until(() => watchOf(first.frames).length === 1, "watch on");
+      const closed = new Promise((r) => first.ws.once("close", r));
+      const next = await worker("acme", "acme", { liveLoad: true, loadHistory: true });
+      await closed;
+      await sleep(50);
+      const reading = viewer.read();
+      await sleep(50);
+      next.ws.send(JSON.stringify({ t: "load.history", now: 9000, points: [{ at: 9000, cpuPct: 5 }] }));
+      expect((await reading).machines).toEqual([{ id: "acme", points: [{ at: clock, cpuPct: 5 }] }]);
+    });
+
+    it("refuses a load.history frame that is oversized or out of range", async () => {
+      const viewer = historyViewer();
+      const w = await worker("acme", "acme", { liveLoad: true, loadHistory: true });
+      await viewer.watch();
+      await until(() => watchOf(w.frames).length === 1, "watch on");
+      const send = (points: unknown[]) => w.ws.send(JSON.stringify({ t: "load.history", now: 9000, points }));
+      send(Array.from({ length: 181 }, () => ({ at: 9000, cpuPct: 5 })));
+      send([{ at: 9000, cpuPct: 101 }]);
+      await until(() => w.frames.filter((f) => f.t === "error" && f.code === "bad_frame").length === 2, "both refused");
+      expect((await viewer.read()).machines).toEqual([]);
+    });
+
     it("leases are per watch id: dropping one tab's lease keeps watch on until the last one goes", async () => {
       const w = await worker("acme", "acme", { liveLoad: true });
       const auth = operator(); // operator() mints a new token per call; the lease is keyed by token id, so reuse one

@@ -80,7 +80,7 @@ export const queries = {
     },
     meta: { persist: true },
   }),
-  /** The sidebar Pack panel: every machine's load and its wolves' memory and 24 h tokens, from presence (workerd reports every 30 s). */
+  /** The sidebar machine list: every machine's load and its wolves' memory and 24 h tokens, from presence (workerd reports every 30 s). */
   load: (api: Api): QueryDef<LoadMachine[]> => ({
     queryKey: keys.load(),
     queryFn: async ({ signal }) => packLoad(await api.presence.get(undefined, { signal })),
@@ -498,6 +498,13 @@ async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolea
 }
 export const watchPack = (api: Api, watchId: string) => watchCall(api, true, watchId);
 export const unwatchPack = (api: Api, watchId: string) => watchCall(api, false, watchId);
+export const readLoadHistory = async (api: Api) => {
+  try {
+    return await api.presence.loadHistory();
+  } catch {
+    return undefined;
+  }
+};
 /** For tests: forget that the hub is old. */
 export const resetOldHub = (): void => {
   resetWatchState();

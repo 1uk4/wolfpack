@@ -3,8 +3,8 @@
 // Nothing here reads the route or the runtime: the api comes in as a parameter.
 import type { QueryKey } from "@tanstack/react-query";
 import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
-import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
+import type { MachineUpdate } from "../thread/thread-state";
 import type { ServiceEvents } from "./event-bridge";
 import { withDevFixture } from "./dev-plugin-fixture";
 import type { MutationDef, QueryDef } from "./hooks";
@@ -14,6 +14,9 @@ export interface FrameWolf {
   online: boolean;
   /** The wolf's chosen palette colour (wolf.yaml `color`), when it has one. */
   color?: string;
+  machine?: string;
+  lastSeenAt?: string;
+  update?: MachineUpdate;
 }
 
 export interface WorkspaceRow {
@@ -34,6 +37,7 @@ export interface FeatureChildren {
   truncated: boolean;
 }
 /** Pages followed per list (4000 threads). */
+const PRESENCE_WAIT_MS = 2_000;
 const MAX_THREAD_PAGES = 20;
 
 export const keys = {
@@ -118,7 +122,7 @@ export const queries = {
   /** Every thread. */
   threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({
     queryKey: keys.threads(),
-    queryFn: async () => notLoopRuns(await createSdkThreadApi(api).listThreads()),
+    queryFn: async ({ signal }) => notLoopRuns((await api.threads.list({ query: { failed: "1" } }, { signal })).items),
     meta: { persist: true },
   }),
   loopThread: (api: Api, id: string): QueryDef<AnyThreadSummary | null> => ({
@@ -156,12 +160,35 @@ export const queries = {
   /** The wolves and whether each is online. */
   presence: (api: Api): QueryDef<FrameWolf[]> => ({
     queryKey: keys.presence(),
-    queryFn: async ({ signal }) =>
-      (await api.wolves.list(undefined, { signal })).items.map((w) => ({
-        name: w.name,
-        online: w.state === "online",
-        ...(typeof (w as { color?: unknown }).color === "string" ? { color: (w as { color: string }).color } : {}),
-      })),
+    queryFn: async ({ signal }) => {
+      const { items } = await api.wolves.list(undefined, { signal });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const seen = items.some((w) => w.state !== "online")
+        ? await Promise.race([
+            Promise.resolve()
+              .then(() => api.presence.get(undefined, { signal }))
+              .catch((e: unknown) => {
+                if (signal.aborted) throw e;
+                return null;
+              }),
+            new Promise<null>((done) => (timer = setTimeout(done, PRESENCE_WAIT_MS, null))),
+          ])
+        : null;
+      clearTimeout(timer);
+      return items.map((w): FrameWolf => {
+        const color = (w as { color?: unknown }).color;
+        const machine = w.state === "online" ? undefined : seen?.machines.find((m) => m.id === w.machine);
+        const update = machine?.entries.find((e) => e.kind === "workerd")?.updateState;
+        return {
+          name: w.name,
+          online: w.state === "online",
+          ...(typeof color === "string" ? { color } : {}),
+          ...(w.machine ? { machine: w.machine } : {}),
+          ...(machine?.link === "offline" ? { lastSeenAt: new Date(machine.at).toISOString() } : {}),
+          ...(update ? { update: { state: update.state, lastCheck: update.lastCheck, ...(update.phase ? { phase: update.phase } : {}) } } : {}),
+        };
+      });
+    },
     meta: { persist: true },
   }),
 };

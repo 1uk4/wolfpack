@@ -33,6 +33,7 @@ import {
   type LinkContributeAck,
   type LinkPresence,
   type CommandKind,
+  type LoadPoint,
 } from "@wolfpack/protocol";
 import { normaliseMachine } from "@wolfpack/client/node";
 import type { AuthIdentity } from "../auth/auth.js";
@@ -67,6 +68,7 @@ export interface LinkOptions {
   onReport?: (hostId: string, machine: string | undefined, entries: LinkReport["entries"], wolves?: LinkReport["wolves"]) => void;
   /** Live load: the hub accepts `load` frames (the welcome says so) and a `load` frame arrived from a host whose hello had `liveLoad`. */
   onLoad?: (hostId: string, load: Extract<LinkFrame, { t: "load" }>["load"]) => void;
+  onLoadHistory?: (hostId: string, now: number, points: LoadPoint[]) => void;
   /** A hello was accepted and the host is online; `liveLoad` = it can send load frames. */
   onHostReady?: (hostId: string, liveLoad: boolean) => void;
   /** A hello was accepted from `hostId` (used to record its pubkey). */
@@ -114,6 +116,7 @@ export interface Link {
   buffered(hostId: string): number;
   /** Host ids with a live link whose hello had `liveLoad`. */
   liveLoadHosts(): string[];
+  loadHistory(hostId: string): boolean;
   readonly relayHeadTimeoutMs: number;
 }
 
@@ -326,6 +329,7 @@ export function createLink(opts: LinkOptions): Link {
       ...(granted ? { grantedDomains: granted } : {}),
       ...(opts.onReport ? { inventory: true, presence: true, instances: true } : {}),
       ...(opts.onLoad ? { liveLoad: true } : {}),
+      ...(opts.onLoadHistory ? { loadHistory: true } : {}),
     });
     if (granted) sentGrants.set(c.hostId, JSON.stringify(granted));
     else sentGrants.delete(c.hostId);
@@ -405,6 +409,8 @@ export function createLink(opts: LinkOptions): Link {
         return opts.registry.setInstances(c.hostId, f.instances); // hostId is the link token's, never the frame's
       case "load":
         return c.hello.liveLoad === true ? opts.onLoad?.(c.hostId, f.load) : undefined;
+      case "load.history":
+        return c.hello.loadHistory === true ? opts.onLoadHistory?.(c.hostId, f.now, f.points) : undefined;
       case "report":
         return opts.onReport?.(c.hostId, machines.get(c.hostId), f.entries, f.wolves);
       case "contribute":
@@ -523,6 +529,7 @@ export function createLink(opts: LinkOptions): Link {
     },
     sendToHost,
     liveLoadHosts: () => [...byHost].filter(([, c]) => c.hello?.liveLoad === true && c.ws.readyState === c.ws.OPEN).map(([h]) => h),
+    loadHistory: (hostId) => byHost.get(hostId)?.hello?.loadHistory === true,
     epoch: (hostId) => byHost.get(hostId)?.epoch,
     machine: (hostId) => machines.get(hostId),
     commands: (hostId) => byHost.get(hostId)?.hello?.commands ?? [],

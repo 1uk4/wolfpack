@@ -1,4 +1,4 @@
-/** Seam: Update everything and the Pack header button as rendered: labels, the lock while machines update, and the commands they send. */
+/** Seam: Update everything and the sidebar footer button as rendered: labels, the lock while machines update, and the commands they send. */
 import { button, mountView, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { afterEach, describe, it, mock } from "node:test";
 import { act } from "react";
 
 const { UpdateEverything } = await import("./update-all.tsx");
-const { PackPanel } = await import("./pack-panel.tsx");
+const { SidebarFooter } = await import("./sidebar-footer.tsx");
 const { MachinesSection } = await import("./sections.tsx");
 const { clearAllSent } = await import("../update-sent.ts");
 const { clearAllPendingUpdates } = await import("../pending-update.ts");
@@ -87,7 +87,7 @@ async function mount(f: ReturnType<typeof fake>, cards = false) {
   const view = await mountView(
     <>
       <UpdateEverything />
-      <PackPanel />
+      <SidebarFooter online={1} total={1} />
       {cards ? <MachinesSection /> : null}
     </>,
     { hash: "#/", api: f.api },

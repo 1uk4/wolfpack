@@ -503,6 +503,14 @@
     "wolfScoped": "handler",
     "owner": "handler"
   },
+  "GET /v1/presence/load-history": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "GET /v1/push": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",

@@ -144,10 +144,34 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.equal((eye as HTMLButtonElement).disabled, true);
   });
 
-  it("orders the rows home, then features, then subagents (nested)", async () => {
-    await mount();
-    assert.deepEqual(rowTitles(), ["howler/home", "howler/f2", "howler/f1", "howler/sub1"]);
+  it("puts each helper under its own parent thread, an unlisted parent's last, and the arrow keys follow that order", async () => {
+    const sub = (id: string, parent: string) => t(id, "Digging", { kind: "subagent", parentThreadId: parent, agent: "scout" });
+    await mount({
+      lists: {
+        howler: [...threads.howler!, sub("howler/lost", "howler/gone"), sub("howler/sub2", "howler/f2"), sub("howler/sub0", "howler/home")],
+      } as unknown as Threads,
+    });
+    const order = ["howler/home", "howler/sub0", "howler/f2", "howler/sub2", "howler/f1", "howler/sub1", "howler/lost"];
+    assert.deepEqual(rowTitles(), order);
     assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
+    let active: Element | null = q('[data-testid="den-thread"]')[0]!;
+    for (const row of q('[data-testid="den-thread"], [data-testid="den-subagent"]')) row.focus = () => void (active = row);
+    Object.defineProperty(document, "activeElement", { configurable: true, get: () => active });
+    const walked = [active!.getAttribute("data-thread")];
+    for (const _ of order.slice(1)) {
+      await act(async () => {
+        active!.dispatchEvent(Object.assign(new document.defaultView!.Event("keydown", { bubbles: true, cancelable: true }), { key: "ArrowDown" }));
+      });
+      walked.push(active!.getAttribute("data-thread"));
+    }
+    assert.deepEqual(walked, order);
+  });
+
+  it("leaves out failed helpers", async () => {
+    const bad = t("howler/sub-bad", "Broke", { kind: "subagent", parentThreadId: "howler/f1", agent: "scout", state: "failed" });
+    await mount({ lists: { howler: [...threads.howler!, bad] } as unknown as Threads });
+    assert.ok(rowTitles().includes("howler/sub1"));
+    assert.ok(!rowTitles().includes("howler/sub-bad"));
   });
 
   it("picking a row attaches the chat to it and closes; the eye stays on the row", async () => {

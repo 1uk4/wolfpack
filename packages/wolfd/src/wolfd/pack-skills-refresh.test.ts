@@ -190,7 +190,9 @@ describe("skill changes reach the next turn", () => {
       return hub.state.failed > 0;
     });
     hub.state.fail = false;
-    await w.submit("two");
-    expect(await prompt(w)).toContain("shipped by the pack");
+    await until(async () => {
+      await w.submit("two");
+      return (await prompt(w)).includes("shipped by the pack");
+    });
   });
 });

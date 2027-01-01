@@ -32,6 +32,7 @@ export class PackSkills {
   /** The warnings already logged; a good refresh forgets them. */
   private readonly warned = new Set<string>();
   private running: Promise<void> = Promise.resolve();
+  private closed = false;
 
   constructor(private readonly opts: { client: PackSkillsClient; den: string; log?: (line: string) => void; timeoutMs?: number }) {}
 
@@ -43,6 +44,10 @@ export class PackSkills {
   onChanged(): void {
     this.changes++;
     void this.refresh();
+  }
+
+  close(): void {
+    this.closed = true;
   }
 
   /** Never rejects. Refreshes run one after another, so an older answer never lands on top of a newer one. */
@@ -85,6 +90,7 @@ export class PackSkills {
         return;
       }
     }
+    if (this.closed) return;
     // Writing or removing through a linked cache/ would touch whatever it points at.
     if (lstat(dirname(dir))?.isSymbolicLink()) return this.warn("link", "pack skills not refreshed: the den's cache folder is a symlink");
     unlinkNonDirectory(dir);

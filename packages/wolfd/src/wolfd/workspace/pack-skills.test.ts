@@ -51,6 +51,16 @@ describe("pack skills cache", () => {
     expect(existsSync(join(deploy!.path, "..", "..", "notes"))).toBe(false);
   });
 
+  it("writes nothing once closed", async () => {
+    const { hub, make, names } = boot();
+    const cache = make();
+    hub.skills = [skill("deploy")];
+    const out = cache.refresh();
+    cache.close();
+    await out;
+    expect(names()).toEqual([]);
+  });
+
   it("keeps refreshing the other skills when one cannot be written, and warns once", async () => {
     const { den, hub, make, names, logs } = boot();
     const cache = make();

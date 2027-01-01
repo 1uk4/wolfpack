@@ -147,6 +147,20 @@ describe("events missed while away", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 3000 });
   });
 
+  it("asks for a resync when it has no resume point, and reports it", async () => {
+    const cursors: (string | undefined)[] = [];
+    server = createServer((req, res) => {
+      cursors.push(req.headers["last-event-id"] as string | undefined);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ type: "resync", id: 7, at: "2026-12-01T10:00:00.000Z" })}\n\n`);
+    });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    const missed = vi.fn();
+    stop = watchApprovals({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, () => {}, undefined, { onResync: missed });
+    await vi.waitFor(() => expect(missed).toHaveBeenCalled(), { timeout: 3000 });
+    expect(cursors[0]).toBe("0:0");
+  });
+
   it("keeps its resume point when the stream is started again", async () => {
     const cursors: (string | undefined)[] = [];
     server = createServer((req, res) => {

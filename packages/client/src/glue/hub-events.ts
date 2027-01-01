@@ -40,6 +40,7 @@ export function watchApprovals(
     retryMs?: number;
     onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
     onPackSkillsChanged?: () => void;
+    onResync?: () => void;
   } = {},
 ): () => void {
   const ctl = new AbortController();
@@ -53,11 +54,12 @@ export function watchApprovals(
     /** Approvals already handed over: a replayed frame after a reconnect is not handled twice. */
     const handled = new Set<string>();
     /** Where the stream got to: a restarted one resumes there, and the hub replays or says `resync`. */
-    let lastEventId: string | undefined;
+    // With no resume point the hub would replay nothing and say nothing: "0:0" is no hub's, so it answers `resync`.
+    let lastEventId = "0:0";
     const onEventId = (id: string) => void (lastEventId = id);
     while (!ctl.signal.aborted) {
       try {
-        for await (const frame of client.events.stream(undefined, { signal: ctl.signal, onEventId, ...(lastEventId ? { lastEventId } : {}) })) {
+        for await (const frame of client.events.stream(undefined, { signal: ctl.signal, onEventId, lastEventId })) {
           // A frame means the hub is up and the token works: the next failure starts a fresh backoff and is logged again.
           fails = 0;
           rejected = false;
@@ -74,6 +76,8 @@ export function watchApprovals(
           // `resync`: the hub cannot replay what was missed, so a change may be among it.
           if (f.type === "pack.skills-changed" || f.type === "resync") {
             opts.onPackSkillsChanged?.();
+            // Called after the skills callback, so a caller can tell this from a change the hub announced.
+            if (f.type === "resync") opts.onResync?.();
             continue;
           }
           let ev: Partial<ApprovedRequest> & { type?: string };

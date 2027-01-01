@@ -42,6 +42,7 @@ export interface HubPort extends Pick<
       retryMs?: number;
       onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
       onPackSkillsChanged?: () => void;
+      onResync?: () => void;
     },
   ): () => void;
   isInvalidRequest(e: unknown): boolean;

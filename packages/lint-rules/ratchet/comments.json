@@ -7,7 +7,7 @@
     "packages/agents": 98,
     "packages/browser-extension": 231,
     "packages/cli": 612,
-    "packages/client": 551,
+    "packages/client": 553,
     "packages/devtools": 1543,
     "packages/engine": 2031,
     "packages/gateway": 33,
@@ -22,7 +22,7 @@
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3479,
+    "packages/wolfd": 3493,
     "packages/work": 238,
     "packages/workerd": 1486,
     "packages/workspaces": 368,
@@ -48,6 +48,16 @@
       "package": "apps/console",
       "lines": 4,
       "reason": "work-wolfpack-ojSjYN3: the new key's secret is kept nowhere else (not in the query cache either), demo rows must not share a cache entry with real ones, and why focus moves to the new key"
+    },
+    {
+      "package": "packages/client",
+      "lines": 2,
+      "reason": "work-wolfpack-lxZs4En: why a first connection sends a made-up cursor, and why resync is called last"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 14,
+      "reason": "work-wolfpack-lxZs4En: which hub change a turn or spawn waits for, when waiting stops, how refreshes are ordered, given up and closed"
     },
     {
       "package": "packages/hubd",

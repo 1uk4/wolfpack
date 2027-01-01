@@ -25,6 +25,55 @@ describe("WorkspaceInstructions", () => {
     return { cacheDir, logs, wi: new WorkspaceInstructions({ client, cacheDir, log: (l) => logs.push(l) }) };
   };
 
+  it("stays dirty when a change is announced while a refresh is out, and ends on the newer answer", async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    const client: InstructionsClient = { workspaces: { instructionsList: () => new Promise((r) => void answers.push(r as never)) } };
+    const { wi } = setup(client);
+    const answer = (n: number, text: string) => answers[n]!({ instructions: doc("instructions", n + 1, text), standards: [] });
+    const first = wi.refresh("ranger");
+    await expect.poll(() => answers.length).toBe(1);
+    wi.onChanged({ workspace: "ranger", name: "instructions", revision: 2, deleted: false });
+    const second = wi.refresh("ranger");
+    if (answers[1]) answer(1, "new");
+    answer(0, "old");
+    await first;
+    expect(wi.isDirty("ranger")).toBe(true);
+    await expect.poll(() => answers.length).toBe(2);
+    answer(1, "new");
+    await second;
+    expect(wi.snapshot("ranger").instructions?.text).toBe("new");
+    expect(wi.isDirty("ranger")).toBe(false);
+  });
+
+  it("gives up a fetch that hangs once a change is announced, and answers with the newer one", async () => {
+    let calls = 0;
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: (_, o) =>
+          ++calls > 1
+            ? Promise.resolve({ instructions: doc("instructions", 2, "new"), standards: [] })
+            : new Promise((_r, reject) => o!.signal!.addEventListener("abort", () => reject(new Error("aborted")))),
+      },
+    };
+    const { wi } = setup(client);
+    const hung = wi.refresh("ranger");
+    await expect.poll(() => calls).toBe(1);
+    wi.onChanged({ workspace: "ranger", name: "instructions", revision: 2, deleted: false });
+    expect((await hung).instructions?.text).toBe("new");
+  });
+
+  it("writes nothing once closed, also for an answer that was already on its way", async () => {
+    let answer!: (v: unknown) => void;
+    const client: InstructionsClient = { workspaces: { instructionsList: () => new Promise((r) => void (answer = r as never)) } };
+    const { wi, cacheDir } = setup(client);
+    const out = wi.refresh("ranger");
+    await expect.poll(() => typeof answer).toBe("function");
+    wi.close();
+    answer({ instructions: doc("instructions", 1, "late"), standards: [] });
+    await out;
+    expect(readdirSync(cacheDir)).toEqual([]);
+  });
+
   it("fetches the hub docs, skipping deleted ones, and snapshots them", async () => {
     const { wi } = setup(stub(() => ({ instructions: doc("instructions", 3, "Be kind"), standards: [doc("testing", 1, "T"), doc("git", 2, "G", true)] })));
     const r = await wi.refresh("ranger");

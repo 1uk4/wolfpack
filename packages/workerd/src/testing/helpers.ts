@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverWolves } from "@wolfpack/engine";
+import { probeSocket } from "../adapters/socket.js";
 
 export const FAKE_WOLF = join(dirname(fileURLToPath(import.meta.url)), "fake-wolf.mjs");
 export const FAKE_COMMAND = [process.execPath, FAKE_WOLF];
@@ -22,6 +23,14 @@ export function makeWolves(...names: string[]) {
 export async function until(cond: () => boolean, timeoutMs = 10_000, what = "condition"): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!cond()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+export async function answering(sock: string, timeoutMs: number, what: string): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await probeSocket(sock))) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 20));
   }

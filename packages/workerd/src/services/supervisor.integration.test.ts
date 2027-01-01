@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkerdServer } from "../router/proxy.js";
 import { PackFileSchema } from "@wolfpack/protocol";
 import { Supervisor, backoffDelay, defaultWolfdCommand } from "./supervisor.js";
-import { FAKE_COMMAND, FAKE_WOLF, makeWolves, until } from "../testing/helpers.js";
+import { FAKE_COMMAND, FAKE_WOLF, answering, makeWolves, until } from "../testing/helpers.js";
 
 let sup: Supervisor | undefined;
 let root = "";
@@ -301,7 +301,7 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     root = m.root;
     const sock = sockOf(m);
     orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
-    await until(() => existsSync(sock), 5000, "orphan socket");
+    await answering(sock, 5000, "orphan socket");
     const marker = join(root, "spawned");
     const lines: string[] = [];
     sup = new Supervisor({
@@ -331,7 +331,7 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     root = m.root;
     const sock = sockOf(m);
     orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
-    await until(() => existsSync(sock), 5000, "orphan socket");
+    await answering(sock, 5000, "orphan socket");
     sup = new Supervisor({
       wolves: m.wolves,
       command: FAKE_COMMAND,
@@ -522,7 +522,7 @@ describe("Supervisor.restartWolf", { timeout: 20_000 }, () => {
     root = m.root;
     const sock = m.wolves[0].serve.socket;
     orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
-    await until(() => existsSync(sock), 5000, "orphan socket");
+    await answering(sock, 5000, "orphan socket");
     const sc = fakeSystemctl(["inv-1", "inv-2"]);
     sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", wolfdUnits: true, systemctl: sc.run, log: () => {} });
     sup.start();

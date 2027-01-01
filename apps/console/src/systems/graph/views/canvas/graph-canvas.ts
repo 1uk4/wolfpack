@@ -407,12 +407,13 @@ class GraphCanvasRenderer {
     const names = allNames && this.wolfFilter ? allNames.filter((n) => this.wolfFilter!.has(n)) : allNames;
     if (!names || names.length === 0 || this.overlay) {
       if (this.replayOverlay) {
-        this.replayOverlay = null;
+        this.dropReplayOverlay();
         this.requestRedraw();
       }
       return;
     }
     const o = this.replayOverlay ?? (this.replayOverlay = new LiveOverlay(() => this.requestRedraw()));
+    o.start();
     o.configure({ ...LIVE_DEFAULTS, memory: false, motion: motionOff(this.settings.live?.motion) ? "off" : "on" });
     if (colors) o.setWolfColors(colors);
     if (this.savedWolves) o.setSavedPositions(this.savedWolves);
@@ -629,6 +630,7 @@ class GraphCanvasRenderer {
     this.destroyed = true;
     this.frame.destroy();
     this.overlay = null;
+    this.dropReplayOverlay();
     this.baseLayer = null;
     this.flushCommit();
     destroySim(this.simState);
@@ -650,6 +652,11 @@ class GraphCanvasRenderer {
   }
 
   // ── live overlay ──
+
+  private dropReplayOverlay(): void {
+    this.replayOverlay?.stop();
+    this.replayOverlay = null;
+  }
 
   /** Set once the overlay threw: it is skipped for the rest of the session so the graph itself keeps rendering. */
   private guardOverlay<T>(fn: (o: LiveOverlay) => T, fallback: T): T {
@@ -673,7 +680,7 @@ class GraphCanvasRenderer {
   /** Attach (or detach with null) the live overlay. The caller owns its lifetime; the renderer only draws and hit-tests it. */
   setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
     this.overlay = o;
-    if (o) this.replayOverlay = null; // Live draws the wolves itself
+    if (o) this.dropReplayOverlay(); // Live draws the wolves itself
     this.overlayBroken = false;
     if (o && this.wolfFilter) o.setWolfFilter([...this.wolfFilter]); // a fresh overlay starts unfiltered
     this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };

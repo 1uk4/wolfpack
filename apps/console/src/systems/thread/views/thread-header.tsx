@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WatchState } from "../api";
+import { useHeldAnimation } from "../../../shared/ui/window-active";
 import { ConnectionBadge } from "./connection-badge";
 
 /**
@@ -22,6 +23,7 @@ export function ThreadHeader({
   timer?: ReactNode;
   actions?: ReactNode;
 }): ReactNode {
+  const held = useHeldAnimation();
   return (
     <header className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 md:px-4">
       <a href="#/threads" aria-label="Back" className="flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted md:hidden">
@@ -31,7 +33,7 @@ export function ThreadHeader({
       <h1 title={title} className="min-w-0 max-w-[40%] truncate text-base font-medium">
         {title}
       </h1>
-      <span data-testid="thread-working" {...(working ? { "data-ws-text": "" } : {})} className="text-xs text-muted-foreground">
+      <span data-testid="thread-working" style={held} {...(working ? { "data-ws-text": "" } : {})} className="text-xs text-muted-foreground">
         {working ? "Working…" : "Idle"}
       </span>
       {timer}

@@ -100,6 +100,11 @@
       "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal. work-wolfpack-mWfqXUc: what the permission check gets, and when ending a refused sign-in is safe."
     },
     {
+      "package": "apps/console",
+      "lines": 23,
+      "reason": "work-wolfpack-ub0zg6U: why an unused window holds endless motion still (badges jitter, so movement not velocity ends it), why wheel is not use, why a read tells subscribers later, and which slow springs and new topic dots keep drawing"
+    },
+    {
       "package": "packages/devtools",
       "lines": 24,
       "reason": "work-wolfpack-L3RcFnQ: the memory watcher of the test runner: what it samples, how a file's process says which file it runs, its fallbacks, why the preload outlives the run, and listeners attached before the queue await"

@@ -13,7 +13,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 4. **Hierarchy** is a header plus indent. Children don't repeat the parent's identity. Show names, not icons alone.
 5. **Lists show active items only.** Archived and done items go behind an explicit toggle.
 6. **Never swallow a failed load.** Show an error state with Retry (`StateBlock`).
-7. **Busy means motion.** Anything busy shows `WorkingShimmer` (a light band over the logo and the "working…" text). A static "working" is a bug. The graph is the exception and keeps its own cue.
+7. **Busy means motion.** Anything busy shows `WorkingShimmer` (a light band over the logo and the "working…" text). A static "working" is a bug. The graph is the exception and keeps its own cue. While the window is not focused, motion holds still to save power and resumes on focus; text and events keep updating.
 8. **Pages and panels load with `PageLoader`** (the logo draws itself, then fills).
 9. **An icon inside a container is centred at about 60%** of its diameter. Wolf marks use the wolf's colour.
 10. **Progress on a thread** is a ring like the graph's `drawProgressRing`.

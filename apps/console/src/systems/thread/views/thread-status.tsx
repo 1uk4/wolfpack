@@ -3,6 +3,7 @@ import { CircleDollarSign } from "lucide-react";
 import type { ReactNode } from "react";
 import type { WatchState } from "../api";
 import { useThreadCost, useThreadTurnEnd } from "../hooks";
+import { useHeldAnimation } from "../../../shared/ui/window-active";
 import { costLabel } from "../model/thread-meta";
 import { ConnectionBadge } from "./connection-badge";
 
@@ -27,9 +28,10 @@ export function ThreadStatus({
 }): ReactNode {
   const cost = useThreadCost(threadId).data ?? null;
   useThreadTurnEnd(threadId, working);
+  const held = useHeldAnimation();
   return (
     <span data-testid="thread-status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <span data-testid="thread-working" {...(working ? { "data-ws-text": "" } : {})}>
+      <span data-testid="thread-working" style={held} {...(working ? { "data-ws-text": "" } : {})}>
         {working ? (activity ?? "Working…") : "Idle"}
       </span>
       {timer}

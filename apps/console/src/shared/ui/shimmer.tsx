@@ -1,7 +1,8 @@
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { cn } from "./cn";
+import { useWindowActive } from "./window-active";
 
-/** Text with a light band sweeping across it; static under reduced motion. */
+/** Text with a light band sweeping across it; static under reduced motion, held while the window is not in use. */
 export function Shimmer({
   children,
   className,
@@ -13,6 +14,7 @@ export function Shimmer({
   duration?: number;
   as?: ElementType;
 }) {
+  const state = useWindowActive() ? "running" : "paused";
   const style: CSSProperties = {
     backgroundImage: "linear-gradient(90deg, transparent 35%, var(--background, #fff) 50%, transparent 65%), linear-gradient(currentColor, currentColor)",
     backgroundSize: "250% 100%, auto",
@@ -20,7 +22,7 @@ export function Shimmer({
     WebkitBackgroundClip: "text",
     backgroundClip: "text",
     WebkitTextFillColor: "transparent",
-    animation: `wp-shimmer ${duration}s linear infinite`,
+    animation: `wp-shimmer ${duration}s linear infinite ${state}`,
   };
   return (
     <>

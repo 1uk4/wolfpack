@@ -349,6 +349,10 @@ export function kbLifeRate(s: KbLife, now: number): "none" | "float" | "fast" {
   return slow ? "float" : "none";
 }
 
+/** A queued topic has room to start: the one waiting state that moves on by itself. */
+export const kbQueuedReady = (s: KbLife): boolean =>
+  s.flights.some((f) => f.stage === "queued") && s.flights.filter((f) => f.stage !== "queued").length < KB_MAX_FLIGHTS;
+
 /** True while something is moving or fading (a frame loop is worth running). */
 export const kbLifeBusy = (s: KbLife, now: number): boolean => kbLifeRate(s, now) !== "none";
 

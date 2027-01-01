@@ -876,7 +876,7 @@ function Bar({
       onAttach={switchTo}
     >
       {working && (
-        <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">
+        <span data-testid="chat-bar-working" className="sr-only">
           working…
         </span>
       )}

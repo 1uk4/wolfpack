@@ -33,6 +33,8 @@ interface RowProps {
   running?: number;
   line: ThreadLine;
   below?: Attention | undefined;
+  figures?: ReactNode;
+  ring?: ReactNode;
   go: (route: string, e: MouseEvent) => void;
   onRemove: (t: AnyThreadSummary) => void;
   actions: ReturnType<typeof useFrameThreadActions>;
@@ -61,6 +63,8 @@ export function Row({
   running = 0,
   line,
   below,
+  figures,
+  ring,
   go,
   onRemove,
   actions,
@@ -98,7 +102,7 @@ export function Row({
             selected && !lit && "bg-accent/60 ring-1 ring-border",
           )}
         >
-          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta} below={below} />
+          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta} below={below} figures={figures} ring={ring} />
         </a>
         {menu ? <WolfPrefsMenu {...menu} /> : null}
       </div>

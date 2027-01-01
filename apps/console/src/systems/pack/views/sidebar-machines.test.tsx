@@ -1,7 +1,7 @@
 import { fakeHub, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { V1ClientError } from "@wolfpack/client/browser";
 import { act } from "react";
 
@@ -18,11 +18,13 @@ const session = storage();
 Object.assign(window, { localStorage: storage(), sessionStorage: session });
 const { MachinesSource, MachineMeters, WolfSlot } = await import("./sidebar-machines.tsx");
 const { useMachineHistory } = await import("../hooks.ts");
+const { typeSupported } = await import("../../../shared/events/capabilities.ts");
 const { resetOldHub } = await import("../service.ts");
 const { resetHistoryForTests, recordLive } = await import("../../../shared/pack/load-history.ts");
 
 beforeEach(() => resetHistoryForTests());
 afterEach(() => {
+  mock.timers.reset();
   unmountView();
   resetOldHub();
   session.clear();
@@ -248,5 +250,153 @@ describe("sidebar wolf figures", () => {
     const silent = { ...presence(), machines: [machine("m1", "alpha", "online", undefined)] };
     assert.deepEqual(await ring("otter", () => silent), ["online, CPU unknown"]);
     assert.deepEqual(await ring("otter", () => presence("offline")), []);
+  });
+});
+
+describe("sidebar live-load watch", () => {
+  const watchApi = (calls: string[], fail?: number) => ({
+    presence: {
+      get: async () => presence(),
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (fail) throw new V1ClientError("not_found", "x", undefined, undefined, fail);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("PUTs on mount and every 20 s with its watch id, and DELETEs on unmount", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(view(), { hash: "#/", api: watchApi(calls) });
+    await tick();
+    assert.equal(calls.length, 1);
+    const id = calls[0]!.slice(4);
+    assert.match(id, /^[A-Za-z0-9_-]{1,64}$/);
+    await act(async () => mock.timers.tick(20_000));
+    assert.deepEqual(calls, [`PUT ${id}`, `PUT ${id}`]);
+    unmountView();
+    assert.deepEqual(calls.at(-1), `DELETE ${id}`);
+  });
+
+  it("asks the event stream for presence.load only after a watch PUT succeeded", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    assert.equal(typeSupported("presence.load"), false);
+    await mountView(view(), { hash: "#/", api: watchApi([]) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+  });
+
+  it("stops asking after an old hub answers 404", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(view(), { hash: "#/", api: watchApi(calls, 404) });
+    await tick();
+    await act(async () => mock.timers.tick(60_000));
+    unmountView();
+    assert.deepEqual(calls.length, 1, "one PUT, and no DELETE after the 404");
+    assert.equal(typeSupported("presence.load"), false);
+  });
+});
+
+describe("sidebar live-load watch: rollback and pause", () => {
+  const rolledApi = (calls: string[], failFrom = 99) => ({
+    presence: {
+      get: async () => presence(),
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (calls.filter((c) => c.startsWith("PUT")).length > failFrom) throw new V1ClientError("not_found", "x", undefined, undefined, 404);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("a hub rolled back after support was known (404 on a renew) drops presence.load support", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(view(), { hash: "#/", api: rolledApi(calls, 1) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+    await act(async () => mock.timers.tick(20_000));
+    assert.equal(typeSupported("presence.load"), false);
+    await act(async () => mock.timers.tick(40_000));
+    unmountView();
+    assert.equal(calls.length, 2, "no further PUT or DELETE after the rollback");
+  });
+
+  it("sends a DELETE when the tab is hidden and a PUT again when it is visible", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(view(), { hash: "#/", api: rolledApi(calls) });
+    await tick();
+    const setVis = (v: string) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      await act(async () => setVis("hidden"));
+      await tick();
+      assert.match(calls.at(-1)!, /^DELETE /);
+      await act(async () => setVis("visible"));
+      await tick();
+      assert.deepEqual(
+        calls.map((c) => c.split(" ")[0]),
+        ["PUT", "DELETE", "PUT"],
+      );
+    } finally {
+      setVis("visible");
+      unmountView();
+    }
+  });
+});
+
+describe("sidebar machine history read", () => {
+  const historyApi = (watch: () => Promise<void>, loadHistory: () => Promise<unknown>) => api({ watch, loadHistory });
+  it("reads the history after the first watch that succeeds, a renewal included, and draws it", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    let puts = 0;
+    let reads = 0;
+    const watch = async () => {
+      if (++puts === 1) throw new Error("unreachable");
+    };
+    const { host } = await mountView(view(), { hash: "#/", api: historyApi(watch, async () => (reads++, recent())) });
+    await tick();
+    assert.equal(reads, 0);
+    await act(async () => mock.timers.tick(20_000));
+    await tick();
+    await act(async () => mock.timers.tick(20_000));
+    await tick();
+    assert.equal(reads, 1);
+    assert.equal(graphs(host).length, 1);
+  });
+
+});
+
+describe("sidebar live load points", () => {
+  it("draws live points under the row whose machine name matches, and drops an unknown machine", async () => {
+    const hub = fakeHub();
+    const { host } = await mountView(view(), { hash: "#/", hub, api: api() });
+    const at = Date.now();
+    const ev = (name: string, t: number) => act(async () => hub.emit("pack.load", "presence.load", { data: { machine: name, at: t, load: load(50, 60, 10) } }));
+    await ev("nobody", at);
+    await ev("zulu", at - 1000);
+    assert.deepEqual(graphs(host), []);
+    await ev("zulu", at);
+    assert.deepEqual(graphs(host), ["zulu CPU, last 3 minutes"]);
+  });
+
+  it("keeps the poll values in the rings when no live point is newer", async () => {
+    const hub = fakeHub();
+    const polled = { ...presence(), machines: presence().machines.map((m) => ({ ...m, at: 5000 })) };
+    const { host } = await mountView(view(), { hash: "#/", hub, api: api({}, () => polled) });
+    await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at: 2000, load: load(50, 60, 10) } }));
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 35%", "zulu Memory 72%"]);
+  });
+
+  it("shows no meters for an online machine that reports no load", async () => {
+    const silent = { ...presence(), machines: [machine("m2", "zulu", "online", undefined)] };
+    const { host } = await mountView(view(), { hash: "#/", api: api({}, () => silent) });
+    assert.equal(text(host), "");
+    assert.deepEqual(rings(host), []);
   });
 });

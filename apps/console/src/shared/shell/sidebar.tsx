@@ -2,13 +2,17 @@
 // The owner's left sidebar; a click navigates the focused pane, and data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
 import { PHONE_ICON_RESERVE } from "../thread/bar-icon";
-import { PackPanel, usePackOpen } from "../../systems/pack/views/pack-panel";
-import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
+import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Search, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
+import { useRuntime } from "../app/app";
+import { useSlotViews } from "../slots";
+import { groupByMachine, type SidebarMachine } from "../pack/machine-groups";
+import { useMachinesShown } from "../pack/machines-pref";
+import { wolfLink, type WolfLink } from "../thread/thread-state";
 import { useIsWide } from "../ui/use-media";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
@@ -18,9 +22,10 @@ import { wolfCounts } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { COLLAPSED_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, readSidebarOpen, writeCollapsed, writeSidebarOpen } from "./sidebar-state";
+import { COLLAPSED_KEY, COLLAPSED_MACHINES_KEY, COLLAPSED_THREADS_KEY, publishSidebar, readCollapsed, readSidebarOpen, writeCollapsed, writeSidebarOpen } from "./sidebar-state";
 import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
 import { Den, dragsWolf } from "./sidebar/den";
+import { MachineRow } from "./sidebar/machine-row";
 import { SubagentRow } from "./sidebar/helper-row";
 import { markFailureSeen, useSeenFailures } from "./seen-failures";
 import { sumAttention } from "../thread/attention";
@@ -95,7 +100,7 @@ export function Sidebar({
   const phone = variant === "phone";
   /** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
   const page = variant === "page";
-  /** The page copy of the Pack panel shows on the phone only: at md+ the side sidebar already has one. */
+  /** The page copy of the footer shows on the phone only: at md+ the side sidebar already has one. */
   const wide = useIsWide();
   const { layout, ctl } = useLayout();
   const [open, setOpen] = useState(() => readSidebarOpen(storage()));
@@ -103,8 +108,14 @@ export function Sidebar({
   const [foldedThreads, setFoldedThreads] = useState<string[]>(() => readCollapsed(storage(), COLLAPSED_THREADS_KEY));
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
-  const packState = usePackOpen();
-  const packOpen = packState[0] && (!page || !wide);
+  const prefsClient = useRuntime().client.prefs;
+  const MachinesFeed = useSlotViews(prefsClient, "sidebar.machines")[0];
+  const Meters = useSlotViews(prefsClient, "sidebar.machine")[0];
+  const WolfSlot = useSlotViews(prefsClient, "sidebar.wolf")[0];
+  const Footer = useSlotViews(prefsClient, "sidebar.footer")[0];
+  const [machinesOn, toggleMachines] = useMachinesShown();
+  const [machines, setMachines] = useState<SidebarMachine[] | null>(null);
+  const [foldedMachines, setFoldedMachines] = useState<string[]>(() => readCollapsed(storage(), COLLAPSED_MACHINES_KEY));
   const [denShown, setDenShown] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -186,11 +197,12 @@ export function Sidebar({
   }, [openId, all]);
   const lineOf = useRowStates(fetched, wolfByName, reload);
   const needs = (t: AnyThreadSummary) => lineOf(t)?.kind === "needs-you";
+  const errored = (t: AnyThreadSummary) => lineOf(t)?.kind === "errored";
   const belowWolf = (g: Group) => {
     if (!wolfFolded(g.wolf)) return undefined;
-    const total = wolfAttention(g, wolfByName.get(g.wolf), needs);
-    const own = g.rows.filter((r) => r.t.kind === "home" && needs(r.t)).length;
-    return { ...total, needsYou: total.needsYou - own, offline: 0 };
+    const total = wolfAttention(g, wolfByName.get(g.wolf), needs, errored);
+    const home = g.rows.filter((r) => r.t.kind === "home").map((r) => r.t);
+    return { ...total, needsYou: total.needsYou - home.filter(needs).length, errored: total.errored - home.filter(errored).length, offline: 0 };
   };
 
   const parts = isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs);
@@ -209,12 +221,40 @@ export function Sidebar({
     wolfFolded(g.wolf)
       ? g.rows.filter((r) => r.t.kind === "home").map((r) => ({ ...r, kids: [] }))
       : g.rows.map((r) => (!isFiltering && r.t.kind !== "home" && foldedThreads.includes(r.t.id) ? { ...r, kids: [] } : r));
-  const walk = [...parts.pinned, ...parts.main, ...(denOpen ? parts.hidden : [])].flatMap((g) => onScreen(g).flatMap((r) => [r.t, ...r.kids]));
-  const flip = (key: string, list: readonly string[], set: (next: string[]) => void, id: string) => {
-    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    set(next);
-    writeCollapsed(storage(), key, next);
+  /** The list above the Den, pinned wolves first; a wolf with no thread has only its header. */
+  const listed: { wolf: string; group?: Group; head?: FrameWolf }[] = [
+    ...parts.pinned.map((group) => ({ wolf: group.wolf, group })),
+    ...pinnedHeaders.map((head) => ({ wolf: head.name, head })),
+    ...parts.main.map((group) => ({ wolf: group.wolf, group })),
+    ...mainHeaders.map((head) => ({ wolf: head.name, head })),
+  ];
+  const linkOf = (m: SidebarMachine): WolfLink => {
+    if (m.online) return "online";
+    const updating = m.wolves.some((name) => {
+      const w = wolfByName.get(name);
+      return w !== undefined && wolfLink(w, Date.now()) === "updating";
+    });
+    return updating ? "updating" : "offline";
   };
+  const byMachine =
+    machinesOn && machines !== null && !isFiltering && !onlyWolf
+      ? groupByMachine(
+          machines.map((m) => ({ ...m, updating: linkOf(m) === "updating" })),
+          listed,
+          (i) => i.wolf,
+        )
+      : null;
+  const machineFolded = (m: SidebarMachine | null) => m !== null && foldedMachines.includes(m.id);
+  const listedGroups = byMachine
+    ? byMachine.filter((b) => !machineFolded(b.machine)).flatMap((b) => b.items.flatMap((i) => (i.group ? [i.group] : [])))
+    : [...parts.pinned, ...parts.main];
+  const walk = [...listedGroups, ...(denOpen ? parts.hidden : [])].flatMap((g) => onScreen(g).flatMap((r) => [r.t, ...r.kids]));
+  const flip = (key: string, set: Dispatch<SetStateAction<string[]>>, id: string) =>
+    set((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      writeCollapsed(storage(), key, next);
+      return next;
+    });
 
   const menuFor = (wolf: string): WolfMenuProps => ({
     wolf,
@@ -270,12 +310,17 @@ export function Sidebar({
 
   const boundProgress = useBoundProgress(useMemo(() => (all ?? []).flatMap((t) => (t.boundWorkItem ? [t.boundWorkItem] : [])), [all]));
   const wolfOf = (name: string): FrameWolf | undefined => wolfByName.get(name);
+  /** With machines on a wolf shows its own figures; off, its machine's load ring. */
+  const wolfExtras = (wolf: string): { figures?: ReactNode; ring?: ReactNode } => {
+    if (!WolfSlot) return {};
+    return machinesOn ? { figures: <WolfSlot wolf={wolf} show="meta" /> } : { ring: <WolfSlot wolf={wolf} show="ring" /> };
+  };
   const renderGroup = (g: Group): ReactNode[] => {
     const w = wolfOf(g.wolf);
     const hasHome = g.rows.some((r) => r.t.kind === "home");
     const under = g.rows.some((r) => r.t.kind !== "home" || r.kids.length > 0);
     const fold: WolfFold | undefined =
-      isFiltering || onlyWolf || !under ? undefined : { expanded: !wolfFolded(g.wolf), onToggle: () => flip(COLLAPSED_KEY, collapsed, setCollapsed, g.wolf) };
+      isFiltering || onlyWolf || !under ? undefined : { expanded: !wolfFolded(g.wolf), onToggle: () => flip(COLLAPSED_KEY, setCollapsed, g.wolf) };
     const active = (x: AnyThreadSummary) => focusedPath === THREADS_PATH && focusedThread === x.id;
     const shownRows = onScreen(g);
     const visible = new Set(shownRows.flatMap((r) => [r.t, ...r.kids]).map((x) => x.id));
@@ -292,6 +337,7 @@ export function Sidebar({
           menu={isFiltering ? undefined : menuFor(g.wolf)}
           fold={fold}
           below={belowWolf(g)}
+          {...wolfExtras(g.wolf)}
           holds={g.rows.some((r) => isHidden(r.t) || hides(r))}
         />
       ) : null;
@@ -304,7 +350,7 @@ export function Sidebar({
         const threadFold: WolfFold | undefined =
           isFiltering || helpers === 0
             ? undefined
-            : { expanded: !foldedThreads.includes(t.id), onToggle: () => flip(COLLAPSED_THREADS_KEY, foldedThreads, setFoldedThreads, t.id) };
+            : { expanded: !foldedThreads.includes(t.id), onToggle: () => flip(COLLAPSED_THREADS_KEY, setFoldedThreads, t.id) };
         return [
           <Row
             key={t.id}
@@ -321,6 +367,7 @@ export function Sidebar({
             fold={t.kind === "home" ? fold : threadFold}
             running={t.kind === "home" ? 0 : running}
             line={lineOf(t)}
+            {...(t.kind === "home" ? wolfExtras(g.wolf) : {})}
             below={
               t.kind === "home"
                 ? belowWolf(g)
@@ -353,10 +400,44 @@ export function Sidebar({
       }),
     ];
   };
-  const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} />;
+  const header = (w: FrameWolf) => (
+    <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} {...wolfExtras(w.name)} />
+  );
+  const renderItem = (i: (typeof listed)[number]): ReactNode[] => (i.group ? renderGroup(i.group) : i.head ? [header(i.head)] : []);
+  const renderMachine = ({ machine, items }: NonNullable<typeof byMachine>[number]): ReactNode => {
+    const rows = items.map((i) => <div key={i.wolf}>{renderItem(i)}</div>);
+    if (!machine)
+      return (
+        <div key="no-machine" className="mt-3">
+          {rows}
+        </div>
+      );
+    const folded = machineFolded(machine);
+    const link = linkOf(machine);
+    const total = sumAttention(items.map((i) => wolfAttention(i.group, wolfByName.get(i.wolf), needs, errored)));
+    return (
+      <div key={machine.id}>
+        <MachineRow
+          machine={machine}
+          link={link}
+          folded={folded}
+          onToggle={() => flip(COLLAPSED_MACHINES_KEY, setFoldedMachines, machine.id)}
+          holds={folded && focusedPath === THREADS_PATH && items.some((i) => i.group?.rows.some((r) => [r.t, ...r.kids].some((t) => t.id === focusedThread)))}
+          // The machine's own Offline label already covers its wolves.
+          below={folded ? { ...total, offline: link === "offline" ? 0 : total.offline } : undefined}
+          Meters={Meters}
+        />
+        {folded ? null : <div className="ml-2.5">{rows}</div>}
+      </div>
+    );
+  };
 
   // A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
   const shown = phone || page || (open && !narrow);
+  // The machine list is reported only while its feed is mounted: drop it with the feed rather than show it stale.
+  useEffect(() => {
+    if (!shown) setMachines(null);
+  }, [shown]);
   const openSidebar = () => {
     setOpen(true);
     if (narrow) expandWindow();
@@ -393,7 +474,8 @@ export function Sidebar({
   }
   // Phone Threads page: <main> scrolls it, so the aside grows with its content and keeps the tab bar clear itself.
   const phonePage = page && !wide;
-  const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
+  const wolvesOnline = wolves.filter((w) => w.online).length;
+  const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0 && !byMachine?.length;
   return (
     <aside
       aria-label="Sessions"
@@ -408,6 +490,7 @@ export function Sidebar({
             : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
       }
     >
+      {MachinesFeed ? <MachinesFeed watch={machinesOn && !isFiltering && !onlyWolf} onChange={setMachines} /> : null}
       {page ? null : phone ? (
         <div className="flex items-center gap-2 border-b border-border px-2 py-1">
           <button
@@ -454,7 +537,7 @@ export function Sidebar({
           ))}
         </nav>
       )}
-      <div className={cn("mx-3 mb-2 mt-2 items-center gap-2 text-xs", packOpen ? "hidden" : "flex")}>
+      <div className="mx-3 mb-2 mt-2 flex items-center gap-2 text-xs">
         <span className="uppercase tracking-widest text-muted-foreground/70">Sessions</span>
         <label className="relative min-w-0 grow">
           <input
@@ -473,11 +556,24 @@ export function Sidebar({
           />
           <Search aria-hidden="true" className="pointer-events-none absolute left-1.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
         </label>
+        {MachinesFeed ? (
+          <Hint label="Show machines">
+            <button
+              type="button"
+              aria-label="Show machines"
+              aria-pressed={machinesOn}
+              onClick={toggleMachines}
+              className="flex size-[34px] shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary max-md:size-11"
+            >
+              <Server className="size-4" aria-hidden="true" />
+            </button>
+          </Hint>
+        ) : null}
       </div>
       <div
         ref={listBox}
         id="session-list"
-        className={packOpen ? "hidden" : cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
+        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
         onDragStart={(e) => {
           // A layout change inside dragstart can cancel the drag, so the Den appears a tick later.
           if (!dragsWolf(e)) return;
@@ -508,17 +604,23 @@ export function Sidebar({
         ) : (
           <>
             {isFiltering ? null : <NeedsYouSection />}
-            {parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
+            {byMachine ? (
+              byMachine.map(renderMachine)
+            ) : (
               <>
-                <div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">
-                  Pinned
-                </div>
-                {parts.pinned.flatMap(renderGroup)}
-                {pinnedHeaders.map(header)}
+                {parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
+                  <>
+                    <div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">
+                      Pinned
+                    </div>
+                    {parts.pinned.flatMap(renderGroup)}
+                    {pinnedHeaders.map(header)}
+                  </>
+                ) : null}
+                {parts.main.flatMap(renderGroup)}
+                {mainHeaders.map(header)}
               </>
-            ) : null}
-            {parts.main.flatMap(renderGroup)}
-            {mainHeaders.map(header)}
+            )}
           </>
         )}
         {!isFiltering && all !== null && (dragging || denCount > 0) ? (
@@ -538,13 +640,10 @@ export function Sidebar({
           </Den>
         ) : null}
       </div>
-      {page && !wide ? (
-        // Folded, the row is stuck above the floating chat icon: main scrolls (and a banner makes even a short list scroll), so in flow it would pass under it.
-        <div
-          className={cn("p-2", packOpen ? "flex min-h-0 grow flex-col" : "sticky bottom-0 z-10 bg-background")}
-          style={{ paddingBottom: PHONE_ICON_RESERVE }}
-        >
-          <PackPanel state={packState} fill />
+      {page && !wide && Footer ? (
+        // Stuck above the floating chat icon: main scrolls (and a banner makes even a short list scroll), so in flow it would pass under it.
+        <div className="sticky bottom-0 z-10 bg-background p-2" style={{ paddingBottom: PHONE_ICON_RESERVE }}>
+          <Footer online={wolvesOnline} total={wolves.length} />
         </div>
       ) : null}
       {sheetWolf !== null ? (
@@ -580,10 +679,10 @@ export function Sidebar({
         </div>
       ) : null}
       {page ? null : (
-        <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
+        <div className="shrink-0 px-3 pb-3 pt-2">
           <AppUpdateRow />
           <NotifyToggle onOpen={phone ? onClose : undefined} />
-          <PackPanel state={packState} fill />
+          {Footer ? <Footer online={wolvesOnline} total={wolves.length} /> : null}
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
               <SectionLink path={settings.path} label={settings.label} icon={Settings} current={isActive(activeGroup, "settings")} go={go}>

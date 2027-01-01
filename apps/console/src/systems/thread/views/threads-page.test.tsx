@@ -21,6 +21,16 @@ const systems = [{ id: "thread", required: true, links: {}, nav: [], routes: [{ 
 
 const { ThreadsRoute } = await import("./index.ts");
 const { PaneProvider } = await import("../../../shared/panes/pane-context.tsx");
+const { SystemsContext } = await import("../../../shared/slots.tsx");
+const { SidebarFooter } = await import("../../pack/views/sidebar-footer.tsx");
+const packSystems = [{ id: "pack", required: true, slots: { "sidebar.footer": SidebarFooter } }] as never;
+const withFooter = (
+  <SystemsContext.Provider value={packSystems}>
+    <PaneProvider systems={systems}>
+      <ThreadsRoute api={{} as never} hash="#/threads" />
+    </PaneProvider>
+  </SystemsContext.Provider>
+);
 
 const rows = [
   { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle" },
@@ -60,25 +70,15 @@ describe("Threads page", () => {
     assert.ok(!titles.some((r) => /Old branch/.test(r)));
   });
 
-  it("shows the Pack panel once at the end of the list", async () => {
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ThreadsRoute api={{} as never} hash="#/threads" />
-      </PaneProvider>,
-      { hash: "#/threads", api },
-    );
-    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+  it("shows the pack footer once at the end of the list", async () => {
+    const m = await mountView(withFooter, { hash: "#/threads", api });
+    assert.equal(m.host.querySelectorAll("[data-testid=sidebar-footer]").length, 1);
   });
 
-  it("leaves the Pack panel to the side sidebar at desktop width", async () => {
+  it("leaves the pack footer to the side sidebar at desktop width", async () => {
     setWide(true);
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <ThreadsRoute api={{} as never} hash="#/threads" />
-      </PaneProvider>,
-      { hash: "#/threads", api },
-    );
-    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 0);
+    const m = await mountView(withFooter, { hash: "#/threads", api });
+    assert.equal(m.host.querySelectorAll("[data-testid=sidebar-footer]").length, 0);
   });
 
   it("fills the page width instead of a narrow centred column", async () => {

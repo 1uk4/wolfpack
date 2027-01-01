@@ -25,7 +25,6 @@ import {
   recordLive,
   recordReadings,
   subscribeHistory,
-  type LoadHistory,
   type LoadPoint,
 } from "../../shared/pack/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
@@ -79,11 +78,6 @@ function packSampleOn(): boolean {
     return false;
   }
 }
-export function usePackLoad(): QueryShape<LoadMachine[]> {
-  const q = usePackLoadRead();
-  usePackPoll(q);
-  return q;
-}
 export function usePackLoadRead(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
@@ -91,12 +85,7 @@ export function usePackLoadRead(): QueryShape<LoadMachine[]> {
 export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): void {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
 }
-/** Each machine's last 3 min of load from the shared store: filled from the hub after a reload, then by the live stream. Sample mode supplies a made-up one. */
-export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
-  const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
-  usePackFeed(machines);
-  return useMemo(() => (packSampleOn() ? sampleHistory(hubNow()) : history), [history]);
-}
+/** One machine's last 3 min of load: filled from the hub after a reload, then by the live stream. Sample mode supplies a made-up one. */
 export function useMachineHistory(id: string): LoadPoint[] | undefined {
   const sample = useMemo(() => (packSampleOn() ? sampleHistory(hubNow()) : null), []);
   const mine = () => (sample ?? getHistory())[id];
@@ -124,7 +113,7 @@ export function usePackFeed(machines: LoadMachine[] | undefined): void {
     recordLive(row.id, point);
   });
 }
-/** Asks the hub for 1 s machine load while the caller is mounted and the tab is visible (the Pack panel, the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
+/** Asks the hub for 1 s machine load while the caller is mounted and the tab is visible (the sidebar machine list): a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
 export function usePackWatch(): void {
   const api = useApi();
   useEffect(() => {

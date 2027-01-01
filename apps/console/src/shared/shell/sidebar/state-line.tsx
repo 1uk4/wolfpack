@@ -14,23 +14,57 @@ export function FailedLabel(): ReactNode {
   return <span className={`${label} border-status-error text-status-error`}>Failed</span>;
 }
 
-const ROLLED = [
-  { key: "needsYou", Icon: Hand, look: "border-transparent bg-status-attention text-black", one: "Needs you", many: "need you", spoken: "needs you" },
-  { key: "failed", Icon: CircleX, look: "border-status-error text-status-error", one: "Failed", many: "failed", spoken: "failed" },
-  { key: "offline", Icon: PowerOff, look: "border-status-error text-status-error", one: "Offline", many: "offline", spoken: "offline" },
-] as const;
+const ATTENTION_LOOK = "border-transparent bg-status-attention text-black";
+const ERROR_LOOK = "border-status-error text-status-error";
+
+interface Rolled {
+  key: string;
+  Icon: typeof Hand;
+  look: string;
+  n: number;
+  text: string;
+  name: string;
+  /** The visible text alone doesn't say what was counted. */
+  named: boolean;
+}
+
+function rolled(a: Attention): Rolled[] {
+  const { needsYou, failed, errored, offline } = a;
+  const broken = failed + errored;
+  const brokenName = [failed ? `${failed} failed` : "", errored ? `${errored} stopped with an error` : ""].filter(Boolean).join(", ");
+  const brokenText = errored === 0 ? (broken > 1 ? `${broken} failed` : "Failed") : broken > 1 ? `${broken} errors` : "Error";
+  return [
+    {
+      key: "needsYou",
+      Icon: Hand,
+      look: ATTENTION_LOOK,
+      n: needsYou,
+      text: needsYou > 1 ? `${needsYou} need you` : "Needs you",
+      name: `${needsYou} ${needsYou > 1 ? "need you" : "needs you"}`,
+      named: false,
+    },
+    { key: "failed", Icon: CircleX, look: ERROR_LOOK, n: broken, text: brokenText, name: brokenName, named: errored > 0 },
+    {
+      key: "offline",
+      Icon: PowerOff,
+      look: ERROR_LOOK,
+      n: offline,
+      text: offline > 1 ? `${offline} offline` : "Offline",
+      name: `${offline} offline`,
+      named: false,
+    },
+  ].filter((k) => k.n > 0);
+}
 
 export function RolledUp({ attention }: { attention: Attention | undefined }): ReactNode {
-  const shown = ROLLED.filter((k) => (attention?.[k.key] ?? 0) > 0);
-  return shown.map(({ key, Icon, look, one, many, spoken }) => {
-    const n = attention![key];
+  const shown = attention ? rolled(attention) : [];
+  return shown.map(({ key, Icon, look, n, text, name, named }) => {
     if (shown.length === 1)
       return (
-        <span key={key} className={`${label} ${look}`}>
-          {n > 1 ? `${n} ${many}` : one}
+        <span key={key} {...(named ? { role: "img", "aria-label": name, title: name } : {})} className={`${label} ${look}`}>
+          {text}
         </span>
       );
-    const name = `${n} ${n > 1 ? many : spoken}`;
     return (
       <span key={key} role="img" aria-label={name} title={name} className={`${label} ${look}`}>
         <Icon className="size-3" aria-hidden="true" />

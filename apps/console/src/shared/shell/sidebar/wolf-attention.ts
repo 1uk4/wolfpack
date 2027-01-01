@@ -10,8 +10,9 @@ export function wolfAttention(
   group: Group | undefined,
   wolf: FrameWolf | undefined,
   needs: (t: AnyThreadSummary) => boolean,
+  errored: (t: AnyThreadSummary) => boolean = () => false,
 ): Attention {
   const rows: Entry[] = group?.rows ?? [];
   const offline = wolf && wolfLink(wolf, Date.now()) === "offline" ? 1 : 0;
-  return sumAttention([...rows.flatMap((r) => [{ needsYou: needs(r.t) ? 1 : 0 }, failedOf(r.kids)]), { offline }]);
+  return sumAttention([...rows.flatMap((r) => [{ needsYou: needs(r.t) ? 1 : 0, errored: errored(r.t) ? 1 : 0 }, failedOf(r.kids)]), { offline }]);
 }

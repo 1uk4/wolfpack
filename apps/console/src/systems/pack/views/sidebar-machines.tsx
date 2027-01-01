@@ -11,9 +11,8 @@ import { compactMb, type LoadMachine } from "../model/pack-load";
 import { machineFailed, usePackUpdate } from "./pack-update";
 
 function sidebarMachines(machines: LoadMachine[]): SidebarMachine[] {
-  // TODO(work-wolfpack-3hv4rLc): take `updating` from the machine's wolfLink once it is on this branch.
-  const updating = false;
-  return machines.map((m) => ({ id: m.id, name: m.name, online: m.online, updating, wolves: m.wolves.map((w) => w.name) }));
+  // The shell sets `updating`: it follows from the wolves it already reads.
+  return machines.map((m) => ({ id: m.id, name: m.name, online: m.online, updating: false, wolves: m.wolves.map((w) => w.name) }));
 }
 
 function Watch(): null {
@@ -39,9 +38,12 @@ function OnlineMeters({ m }: { m: LoadMachine }): ReactNode {
   const points = useMachineHistory(m.id);
   if (m.loadPct === undefined) return null;
   const fresh = m.at === undefined ? undefined : newerPoint(points, m.at);
-  const mem = graphSegments(points ?? [], "mem", hubNow())
-    .at(-1)
-    ?.at(-1)?.y; // the reading the memory graph ends on
+  // The reading the memory graph ends on, unless the poll is newer than the stream.
+  const mem = fresh
+    ? graphSegments(points ?? [], "mem", hubNow())
+        .at(-1)
+        ?.at(-1)?.y
+    : undefined;
   const ring = (key: "cpu" | "mem", name: string, value: number) => (
     <LoadRing
       label={`${m.name} ${name} ${Math.round(value)}%`}

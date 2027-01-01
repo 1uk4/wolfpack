@@ -25,7 +25,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
   return (
     <>
       {failed.length > 0 ? (
-        <span className="flex items-center gap-1 px-3 text-destructive">
+        <span data-testid="pack-machine-update-failed" className="flex items-center gap-1 px-3 text-destructive">
           {m.name}: update failed
           {retryable.length > 0 ? (
             <button
@@ -41,7 +41,7 @@ function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
         </span>
       ) : null}
       {errors.map((e) => (
-        <span key={e} className="px-3 text-destructive">
+        <span key={e} data-testid="pack-machine-error" className="px-3 text-destructive">
           {m.name}: {e}
         </span>
       ))}
@@ -63,7 +63,7 @@ export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): R
     </button>
   );
   return (
-    <div className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground">
+    <div data-testid="sidebar-footer" className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground">
       <div className="flex min-h-11 shrink-0 items-center gap-2 px-3">
         <span className="grow">
           {online} of {total} online

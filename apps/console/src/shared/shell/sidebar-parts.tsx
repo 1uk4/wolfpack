@@ -225,7 +225,7 @@ export function WolfBadge({ wolf, counts, bare = false }: { wolf: FrameWolf; cou
       data-online={wolf.online}
       className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
     >
-      {link !== "online" ? <AwayLabel link={link} /> : bare ? null : <span aria-hidden="true" className="size-2 rounded-full bg-emerald-500" />}
+      {link !== "online" ? <AwayLabel link={link} /> : null}
       {shown ? (
         <>
           <Hint label={counted(shown.threads, "thread")}>
@@ -255,10 +255,16 @@ export function WolfRowBody({
   subtitle,
   working = false,
   below,
+  figures,
+  ring,
 }: {
   wolf: FrameWolf;
   counts?: WolfCounts | undefined;
   subtitle?: ReactNode;
+  /** The wolf's own figures, shown while there is no state or last-seen line. */
+  figures?: ReactNode;
+  /** Its machine's load ring. */
+  ring?: ReactNode;
   working?: boolean;
   below?: Attention | undefined;
 }): ReactNode {
@@ -276,10 +282,13 @@ export function WolfRowBody({
           <span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">
             {second}
           </span>
+        ) : figures ? (
+          <span className="block truncate text-xs text-muted-foreground empty:hidden">{figures}</span>
         ) : null}
       </span>
       <RolledUp attention={below} />
       <WolfBadge wolf={wolf} counts={counts} bare={hasAttention(below)} />
+      {ring}
     </>
   );
 }
@@ -325,7 +334,11 @@ export function WolfHeaderRow({
   fold,
   holds = false,
   below,
+  figures,
+  ring,
 }: {
+  figures?: ReactNode;
+  ring?: ReactNode;
   below?: Attention | undefined;
   holds?: boolean;
   wolf: FrameWolf;
@@ -347,7 +360,7 @@ export function WolfHeaderRow({
     >
       {fold ? <FoldButton testid="wolf-fold" wolf={wolf.name} label={wolf.name} fold={fold} /> : null}
       <div className="flex min-w-0 grow items-center gap-2" {...handle}>
-        <WolfRowBody wolf={wolf} counts={counts} below={below} />
+        <WolfRowBody wolf={wolf} counts={counts} below={below} figures={figures} ring={ring} />
       </div>
       {menu ? <WolfPrefsMenu {...menu} /> : null}
     </div>

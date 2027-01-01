@@ -51,6 +51,16 @@ describe("pack skills cache", () => {
     expect(existsSync(join(deploy!.path, "..", "..", "notes"))).toBe(false);
   });
 
+  it("writes nothing once closed", async () => {
+    const { hub, make, names } = boot();
+    const cache = make();
+    hub.skills = [skill("deploy")];
+    const out = cache.refresh();
+    cache.close();
+    await out;
+    expect(names()).toEqual([]);
+  });
+
   it("keeps refreshing the other skills when one cannot be written, and warns once", async () => {
     const { den, hub, make, names, logs } = boot();
     const cache = make();
@@ -205,6 +215,33 @@ describe("pack skills cache", () => {
 });
 
 describe("pack skills changed events", () => {
+  it("does not reject a caller that joins a fetch which then cannot write the cache", async () => {
+    const { den, logs } = boot();
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => (answer = r));
+    let asked = 0;
+    const skillsList = async () => (asked++, await gate, { skills: [skill("deploy")] });
+    const cache = new PackSkills({ client: { pack: { skillsList } }, den, log: (l) => logs.push(l) });
+    // A file where cache/ belongs: the write fails.
+    writeFileSync(join(den, "cache"), "");
+    const first = cache.refresh();
+    await expect.poll(() => asked).toBe(1);
+    const joined = cache.refresh();
+    answer();
+    await expect(Promise.all([first, joined])).resolves.toBeDefined();
+    expect(logs).toHaveLength(1);
+  });
+
+  it("is not fetched again for a caller that asks while the announced fetch is out", async () => {
+    const { den } = boot();
+    let fetches = 0;
+    const cache = new PackSkills({ den, client: { pack: { skillsList: async () => (fetches++, { skills: [] }) } } });
+    cache.onChanged();
+    await Promise.resolve();
+    await cache.refresh();
+    expect(fetches).toBe(1);
+  });
+
   it("fetches at most twice for a burst: the one running and one after it", async () => {
     const { den } = boot();
     const answers: (() => void)[] = [];

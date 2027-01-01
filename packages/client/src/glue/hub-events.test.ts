@@ -38,6 +38,24 @@ async function hubScripted(...conns: ({ status: number } | { frame: unknown })[]
   return { target: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, times };
 }
 
+describe("watchApprovals stream liveness", () => {
+  it("reports the stream alive on a keepalive and not alive once the connection ends", async () => {
+    server = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end(": ka\n\n");
+    });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    const seen: boolean[] = [];
+    stop = watchApprovals(
+      { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" },
+      () => {},
+      () => {},
+      { onAlive: (a) => seen.push(a) },
+    );
+    await vi.waitFor(() => expect(seen.slice(0, 2)).toEqual([true, false]));
+  });
+});
+
 describe("watchApprovals reconnect loop", () => {
   it("waits twice, then four times, then eight times the base between failed connections", async () => {
     const { target, times } = await hubScripted({ status: 400 });
@@ -145,6 +163,20 @@ describe("events missed while away", () => {
     const changed = vi.fn();
     stop = watchApprovals(target, () => {}, undefined, { onPackSkillsChanged: changed });
     await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 3000 });
+  });
+
+  it("asks for a resync when it has no resume point, and reports it", async () => {
+    const cursors: (string | undefined)[] = [];
+    server = createServer((req, res) => {
+      cursors.push(req.headers["last-event-id"] as string | undefined);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(`data: ${JSON.stringify({ type: "resync", id: 7, at: "2026-12-01T10:00:00.000Z" })}\n\n`);
+    });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    const missed = vi.fn();
+    stop = watchApprovals({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, () => {}, undefined, { onResync: missed });
+    await vi.waitFor(() => expect(missed).toHaveBeenCalled(), { timeout: 3000 });
+    expect(cursors[0]).toBe("0:0");
   });
 
   it("keeps its resume point when the stream is started again", async () => {

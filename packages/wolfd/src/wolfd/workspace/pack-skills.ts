@@ -32,6 +32,9 @@ export class PackSkills {
   /** The warnings already logged; a good refresh forgets them. */
   private readonly warned = new Set<string>();
   private running: Promise<void> = Promise.resolve();
+  /** The fetch that is out, and how many changes it was asked with. */
+  private out: { seen: number; result: Promise<void> } | undefined;
+  private closed = false;
 
   constructor(private readonly opts: { client: PackSkillsClient; den: string; log?: (line: string) => void; timeoutMs?: number }) {}
 
@@ -45,15 +48,23 @@ export class PackSkills {
     void this.refresh();
   }
 
+  close(): void {
+    this.closed = true;
+  }
+
   /** Never rejects. Refreshes run one after another, so an older answer never lands on top of a newer one. */
   refresh(): Promise<void> {
     if (this.queued) return this.queued;
-    this.queued = this.running
-      .then(() => {
-        this.queued = undefined;
-        return this.fetch();
-      })
-      .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err));
+    if (this.out && this.out.seen >= this.changes) return this.out.result;
+    this.queued = this.running.then(() => {
+      this.queued = undefined;
+      // Caught here: a caller that joins the running fetch gets this promise too.
+      const result: Promise<void> = this.fetch()
+        .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err))
+        .finally(() => (this.out = undefined));
+      this.out = { seen: this.changes, result };
+      return result;
+    });
     this.running = this.queued;
     return this.running;
   }
@@ -85,6 +96,7 @@ export class PackSkills {
         return;
       }
     }
+    if (this.closed) return;
     // Writing or removing through a linked cache/ would touch whatever it points at.
     if (lstat(dirname(dir))?.isSymbolicLink()) return this.warn("link", "pack skills not refreshed: the den's cache folder is a symlink");
     unlinkNonDirectory(dir);

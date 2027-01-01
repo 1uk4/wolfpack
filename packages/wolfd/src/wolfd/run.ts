@@ -11,7 +11,7 @@
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
  * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
- * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); the next turn then runs with the new text.
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); see workspace/hub-refresh.ts for which turn gets the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
@@ -72,6 +72,7 @@ import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { PackSkills } from "./workspace/pack-skills.js";
+import { startHubRefresh } from "./workspace/hub-refresh.js";
 import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
@@ -438,17 +439,7 @@ async function startConfigured(
         log,
       })
     : undefined;
-  const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
-  await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
-  /** Last refresh time: a thread turn refreshes when the hub event marked the workspace dirty or this is older than a minute (a cheap revision check that also covers a missed event). */
-  let lastRefresh = Date.now();
-  const refreshNow = async (ms: number) => {
-    await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), ms);
-    lastRefresh = Date.now();
-  };
-  const refreshIfDue = async (ms: number) => {
-    if (wi?.isDirty(wsId) || packSkills?.isDirty() || (hubTarget && Date.now() - lastRefresh > 60_000)) await refreshNow(ms);
-  };
+  const hubRefresh = await startHubRefresh({ wi, packSkills, wsId, hasHub: !!hubTarget, log });
   /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
   const rootCache = new Map<string, string>();
   const rootFor = (at: string): string => {
@@ -686,7 +677,7 @@ async function startConfigured(
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
-              beforeSpawn: () => refreshIfDue(1500),
+              beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),
         workspacesRoot: wsSettings.root,
@@ -728,17 +719,12 @@ async function startConfigured(
       },
       work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
-      ...(wi
-        ? {
-            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => {
-              if (ev.workspace === wsId) wi.onChanged(ev);
-            },
-          }
-        : {}),
-      ...(packSkills ? { onPackSkillsChanged: () => packSkills.onChanged() } : {}),
+      ...(wi ? { onInstructionsChanged: hubRefresh.onInstructionsChanged, onHubResync: hubRefresh.onResync } : {}),
+      ...(packSkills ? { onPackSkillsChanged: hubRefresh.onPackSkillsChanged } : {}),
+      onHubAlive: hubRefresh.onAlive,
       // Also without a hub: the wolf's own skills change while it runs.
       beforeSubmit: async (threadId: string) => {
-        await refreshIfDue(2000);
+        await hubRefresh.forTurn();
         const thread = server.threads.get(threadId);
         // A running turn keeps its prompt; the next idle one picks the change up.
         if (thread && !thread.isRunning) await prompts.apply(thread.conv);
@@ -770,6 +756,8 @@ async function startConfigured(
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
         ingester.stop();
+        wi?.close();
+        packSkills?.close();
         await (asks ?? connections)?.stop();
         await server.close();
         await engine.close();

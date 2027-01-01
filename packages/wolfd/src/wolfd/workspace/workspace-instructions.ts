@@ -41,10 +41,21 @@ export interface InstructionsChanged {
   deleted: boolean;
 }
 
+const OVERTAKEN = "overtaken";
+
 export class WorkspaceInstructions {
   private readonly state = new Map<string, WorkspaceInstructionsState>();
-  private readonly dirty = new Set<string>();
+  /** Changes heard of per workspace, and how many of them the last refresh had: behind means dirty. */
+  private readonly changes = new Map<string, number>();
+  private readonly applied = new Map<string, number>();
+  /** A refresh that has not started: whoever asks meanwhile gets this one. */
+  private readonly queued = new Map<string, Promise<WorkspaceInstructionsState>>();
+  private running: Promise<unknown> = Promise.resolve();
+  /** The fetch that is out, and how many changes it was asked with. */
+  private readonly out = new Map<string, { seen: number; result: Promise<WorkspaceInstructionsState> }>();
   private readonly warned = new Set<string>();
+  private readonly aborts = new Map<string, AbortController>();
+  private closed = false;
 
   constructor(private readonly opts: { client: InstructionsClient; cacheDir: string; log?: (line: string) => void; timeoutMs?: number }) {}
 
@@ -54,17 +65,46 @@ export class WorkspaceInstructions {
   }
 
   isDirty(ws: string): boolean {
-    return this.dirty.has(ws);
+    return (this.changes.get(ws) ?? 0) > (this.applied.get(ws) ?? 0);
   }
 
   onChanged(ev: InstructionsChanged): void {
-    this.dirty.add(ev.workspace);
+    this.changes.set(ev.workspace, (this.changes.get(ev.workspace) ?? 0) + 1);
+    // The fetch that is out may hang and would hold the new one back: give it up and ask again.
+    this.aborts.get(ev.workspace)?.abort(OVERTAKEN);
   }
 
-  async refresh(ws: string): Promise<WorkspaceInstructionsState> {
+  /** Nothing is written from here on: the den may be gone. */
+  close(): void {
+    this.closed = true;
+    for (const c of this.aborts.values()) c.abort();
+  }
+
+  /** Refreshes run one after another, so an older answer never lands on top of a newer one. */
+  refresh(ws: string): Promise<WorkspaceInstructionsState> {
+    const waiting = this.queued.get(ws);
+    if (waiting) return waiting;
+    const out = this.out.get(ws);
+    if (out && out.seen >= (this.changes.get(ws) ?? 0)) return out.result;
+    const next: Promise<WorkspaceInstructionsState> = this.running.then(() => {
+      this.queued.delete(ws);
+      const result = this.fetch(ws).finally(() => this.out.delete(ws));
+      this.out.set(ws, { seen: this.changes.get(ws) ?? 0, result });
+      return result;
+    });
+    this.queued.set(ws, next);
+    this.running = next.catch(() => {});
+    return next;
+  }
+
+  private async fetch(ws: string): Promise<WorkspaceInstructionsState> {
+    const seen = this.changes.get(ws) ?? 0;
     let next: WorkspaceInstructionsState;
+    /** Whether the hub answered: a failed fetch leaves the change unapplied, for the next turn to ask again. */
+    let answered = true;
+    const ctl = new AbortController();
+    this.aborts.set(ws, ctl);
     try {
-      const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), this.opts.timeoutMs ?? 5000);
       timer.unref?.();
       let m: Awaited<ReturnType<InstructionsClient["workspaces"]["instructionsList"]>>;
@@ -83,6 +123,7 @@ export class WorkspaceInstructions {
       } finally {
         clearTimeout(timer);
       }
+      if (this.closed) return this.snapshot(ws);
       const standards: Record<string, string> = {};
       for (const s of m.standards) if (!s.deleted && s.text !== undefined) standards[s.name.toLowerCase()] = s.text;
       const i = m.instructions;
@@ -96,7 +137,14 @@ export class WorkspaceInstructions {
       this.writeCache(ws, next);
       this.warned.delete(ws);
     } catch (err) {
+      if (this.closed) return this.snapshot(ws);
+      if (ctl.signal.reason === OVERTAKEN) {
+        const out = this.out.get(ws);
+        if (out) out.seen = this.changes.get(ws) ?? 0;
+        return this.fetch(ws);
+      }
       const gone = (err as { code?: string } | null)?.code === "not_found";
+      answered = gone;
       if (gone) {
         try {
           rmSync(this.file(ws), { force: true });
@@ -120,7 +168,7 @@ export class WorkspaceInstructions {
         }
       }
     }
-    this.dirty.delete(ws);
+    if (answered) this.applied.set(ws, seen);
     this.state.set(ws, next);
     return next;
   }

@@ -7,7 +7,6 @@ import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import {
   CompactionEntry,
   ConversationBusy,
@@ -32,6 +31,7 @@ import { engineVersion } from "./version.js";
 import { steerConversation, stopConversation } from "./interrupt.js";
 import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
+import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
 const ctx = BACKGROUND_CONTEXT;
 /** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
@@ -536,6 +536,6 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
 function defaultModels(): Models {
   const models = createModels();
-  models.setProvider(anthropicProvider());
+  models.setProvider(anthropicWithAddedModels());
   return models;
 }

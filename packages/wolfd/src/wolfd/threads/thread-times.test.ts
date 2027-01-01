@@ -120,7 +120,6 @@ describe("thread summary times", () => {
     await status(stopped.rt, "busy");
     await stopped.rt.abort({ fromOwner: true });
     expect(stopped.rt.threadSummary().erroredAt).toBeUndefined();
-    // An owner steer cuts the turn from inside the engine: it ends "aborted" with no stall before it.
     stopped.start();
     await status(stopped.rt, "busy");
     stopped.end("unanswered", "aborted");

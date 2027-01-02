@@ -31,10 +31,10 @@ async function through(faults: unknown[]) {
   const hub = await listen(http.createServer((_q, r) => (r.writeHead(200, { "content-type": "text/event-stream" }), r.end(stream))));
   const tap = await createEventTap({ port: await freePort(), upstream: `http://127.0.0.1:${hub}`, faults });
   closing.push(tap.close);
-  const read = async () => {
+  const read = async (signal?: AbortSignal) => {
     const got: number[] = [];
     try {
-      const res = await fetch(`http://127.0.0.1:${tap.port}/v1/threads/t/stream`);
+      const res = await fetch(`http://127.0.0.1:${tap.port}/v1/threads/t/stream`, { signal: signal ?? null });
       let text = "";
       for await (const chunk of res.body!) text += Buffer.from(chunk).toString();
       got.push(...[...text.matchAll(/"n":(\d+)/g)].map((m) => Number(m[1])));
@@ -144,4 +144,14 @@ it("keeps pinging a stalled stream after the hub has ended it, when pings are to
   })().catch(() => {});
   expect(text).toContain(`${sse("text-delta", 2)}: ping\n\n: ping\n\n`);
   expect(fault.applied()).toBeUndefined();
+});
+
+it("stalls one connection only: what a new one is sent passes", async () => {
+  const fault = stallStream.make("2");
+  const read = await through([fault]);
+  const first = new AbortController();
+  void read(first.signal);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(await read(AbortSignal.timeout(300))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  first.abort();
 });

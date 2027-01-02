@@ -13,16 +13,29 @@ export const stallStream = {
     let stalled;
     let withheld = 0;
     let pings = 0;
+    let since;
+    const after_s = () => ((Date.now() - since) / 1000).toFixed(1);
     return {
       name: `fault-stream-stall-after-${after}-events${mode ? "-pings-pass" : ""}`,
       mayHideText: true,
       event(block, send) {
-        if (stalled) return void withheld++;
+        if (send.to === stalled) return void withheld++;
         send(block);
-        if (++seen < after) return;
+        if (stalled || ++seen < after) return;
+        since = Date.now();
         stalled = send.to;
         stalled.muted = true;
         if (mode) stalled.onPing = () => pings++;
+      },
+      opened() {
+        if (stalled) console.error(`stall: the stream was opened again ${after_s()} s after the stall`);
+      },
+      replied({ full }) {
+        if (!stalled) return;
+        const s = full && ((full - since) / 1000).toFixed(1);
+        console.error(
+          full ? `stall: the full reply was shown ${s} s after the stall` : `stall: the full reply had not returned ${after_s()} s after the stall`,
+        );
       },
       async end() {
         const until = Date.now() + PING_WAIT;

@@ -18,9 +18,7 @@ async function watch(stack, name) {
   stack.mark({ t, kind: "span", name: `window.${name}`, ms: WINDOWS[name] });
 }
 
-const STOP_WAIT = 8000;
-
-async function waitForReply({ page, stack }, { tag, words, limit, tolerant }) {
+async function waitForReply({ page, stack }, { tag, words, limit, tolerant, waitMs }) {
   let over = false;
   const shown = page.evaluate(
     ({ tag, words, limit }) =>
@@ -44,7 +42,8 @@ async function waitForReply({ page, stack }, { tag, words, limit, tolerant }) {
       if (!busy && messages.some((m) => m.role === "assistant" && m.text.includes(`${tag}-${words}`))) break;
       await pause(500);
     }
-    await pause(STOP_WAIT);
+    const until = Date.now() + waitMs;
+    while (!over && Date.now() < until) await pause(500);
     if (!over) await page.evaluate(() => (window.wpStop = true));
   };
   if (tolerant) recorded().catch(() => {});
@@ -69,7 +68,7 @@ function joinedRead(records) {
   }
 }
 
-export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond }) {
+export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond, waitMs = 8000 }) {
   if (faults.length) assertThrowaway(stack);
   const { chromium } = await import("playwright-core");
   const { timelines, turns } = await import("../../../debug/dist/index.js");
@@ -92,7 +91,7 @@ export async function check(stack, { words, messages, queued, recording, save, f
     const box = page.getByRole("textbox", { name: "Message" });
     const replies = [];
     const tolerant = faults.some((f) => f.mayHideText);
-    const limit = Math.max(WAIT, (words * 200 * 40) / Math.max(40, tokensPerSecond));
+    const limit = Math.max(WAIT, (words * 200 * 40) / Math.max(40, tokensPerSecond)) + waitMs;
     const on = async (moment, more = {}) => {
       for (const fault of faults) await fault[moment]?.({ page, stack, ...more });
     };
@@ -113,7 +112,7 @@ export async function check(stack, { words, messages, queued, recording, save, f
       await box.fill(`!say ${words} ${tag}`);
       const from = Date.now();
       await box.press("Enter");
-      const reply = waitForReply({ page, stack }, { tag, words, limit, tolerant });
+      const reply = waitForReply({ page, stack }, { tag, words, limit, tolerant, waitMs });
       reply.catch(() => {});
       if (!streamed && faults.some((f) => f.streaming)) {
         streamed = true;
@@ -121,7 +120,7 @@ export async function check(stack, { words, messages, queued, recording, save, f
         await on("streaming");
       }
       const end = await reply;
-      await on("replied", { tag });
+      await on("replied", { tag, full: end.shown === words ? end.at : undefined });
       replies.push({
         firstMs: end.steps[0] && end.steps[0].at - from,
         doneMs: end.shown === words ? end.at - from : null,
@@ -139,7 +138,7 @@ export async function check(stack, { words, messages, queued, recording, save, f
       }
       await new Promise((r) => setTimeout(r, 500));
       await page.getByRole("button", { name: "Stop" }).first().click();
-      await waitForReply({ page, stack }, { tag: "queued2x", words, limit, tolerant });
+      await waitForReply({ page, stack }, { tag: "queued2x", words, limit, tolerant, waitMs });
       tags.push(...Array.from({ length: queued }, (_, i) => `queued${i + 1}x`));
     }
     await stack.idle("w1/home");

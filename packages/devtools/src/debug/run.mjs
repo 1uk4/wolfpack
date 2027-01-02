@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import * as conditionFiles from "./conditions/index.mjs";
+import { wholeNumber } from "./conditions/value.mjs";
 import { ensureExport } from "./console-export.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -16,6 +17,7 @@ const { values, positionals } = parseArgs({
     messages: { type: "string", default: "1" },
     recording: { type: "string", default: "on" },
     queued: { type: "string", default: "0" },
+    wait: { type: "string", default: "8" },
     size: { type: "string" },
     save: { type: "string" },
     after: { type: "string", multiple: true },
@@ -28,6 +30,8 @@ if (values.size && !["1x", "10x"].includes(values.size)) throw new Error(`unknow
 
 const faults = known.filter(({ option }) => values[option] !== undefined).map((condition) => condition.make(values[condition.option]));
 if (faults.length && action !== "check") throw new Error("a condition needs check: only there is it confirmed to have been applied");
+
+const waitSeconds = wholeNumber("wait", values.wait, 1, 600);
 
 if (action === "rules" || action === "page") {
   execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", "--filter=@wolfpack/debug"], { cwd: ROOT, stdio: ["ignore", 2, 2] });
@@ -58,7 +62,8 @@ process.env.HOME = home;
 const { startDebugStack } = await import("./stack.mjs");
 const words = faults.find((f) => f.words)?.words;
 const workload = ["words", "tokens-per-second", "messages", "queued"].filter((name) => name !== "words" || !words).map((name) => `${name}-${values[name]}`);
-const conditions = [...workload, ...(values.save ? ["idle-windows", "unseen-emulated"] : [])];
+const waited = waitSeconds === 8 ? [] : [`wait-${waitSeconds}`];
+const conditions = [...workload, ...waited, ...(values.save ? ["idle-windows", "unseen-emulated"] : [])];
 const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, faults, settle: Boolean(values.save) };
 const stack = await startDebugStack(options).catch((e) => {
   fs.rmSync(home, { recursive: true, force: true });
@@ -79,6 +84,7 @@ else
           words: words ?? Number(values.words),
           tokensPerSecond: Number(values["tokens-per-second"]),
           faults,
+          waitMs: waitSeconds * 1000,
           messages: Number(values.messages),
           queued: Number(values.queued),
           recording,

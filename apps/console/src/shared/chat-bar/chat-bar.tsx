@@ -68,7 +68,7 @@ import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
-import { barCardClass, barReserve, clearReserve, floatingBottom, fullHeightRoute, paneSections, reservedPanes } from "./bar-reserve";
+import { barCardClass, barReserve, clearReserve, floatingBottom, fullHeightRoute, FLOATING_MAX_HEIGHT, paneSections, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
 import { setVizMode, useVizActive } from "./viz-mode";
@@ -1023,13 +1023,14 @@ function Bar({
             sheet
               ? cn("border-t bg-card", BAR_Z.chatSheet, "rounded-t-2xl", dropping && "ring-2 ring-inset ring-(color:--thread-accent)")
               : docked
-                ? "relative w-full px-2 pb-2"
+                ? "relative min-h-0 w-full px-2 pb-2"
                 : cn("fixed inset-x-2", BAR_Z.chatBar),
           )}
           // A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
           style={
             {
               ...(docked && !sheet ? {} : { bottom: floatingBottom(inset, sheet) }),
+              ...(sheet || docked ? {} : { maxHeight: FLOATING_MAX_HEIGHT }),
               ...(sheet
                 ? {
                     paddingBottom: bottomPad,
@@ -1057,7 +1058,7 @@ function Bar({
           {!sheet && phoneTree}
           <div data-testid="chat-bar-card" className={barCardClass(sheet, docked, dropping)}>
             {!sheet && hasPaged && (
-              <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 empty:hidden max-h-[calc(var(--dvh)-13rem)]">
+              <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto overscroll-contain pb-1 pt-2 empty:hidden">
                 <BarAsk wolf={target.wolf} threadId={target.threadId} />
               </div>
             )}

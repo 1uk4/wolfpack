@@ -40,6 +40,9 @@ export function floatingBottom(inset: number, sheet: boolean): number | string {
   return inset > 0 ? `calc(${inset}px + 0.5rem)` : "calc(max(var(--tab-bar-h, 0px), var(--safe-bottom, 0px)) + 0.5rem)";
 }
 
+/** The floating phone bar's tallest size, so a long questionnaire scrolls inside it below the status bar. A docked bar shrinks with the thread page instead. */
+export const FLOATING_MAX_HEIGHT = "calc(var(--dvh) - var(--safe-top, 0px) - var(--tab-bar-h, 0px) - 1rem)";
+
 /** The bar card's class: a sheet's card is transparent (contents); a docked bar is bare; a floating bar is a bordered card, ringed while a drop hovers. */
 export function barCardClass(sheet: boolean, docked: boolean, dropping: boolean): string {
   if (sheet) return "contents";

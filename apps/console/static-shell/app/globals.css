@@ -569,6 +569,14 @@ html[data-motion="off"] *::after {
   :root[data-keyboard] nav[aria-label="Phone"] {
     display: none;
   }
+  /* A questionnaire's buttons stay in view while a long question scrolls; on a short screen or above the keyboard they would cover the question. */
+  @media (min-height: 700px) {
+    :root:not([data-keyboard]) [data-testid="ask-footer"] {
+      position: sticky;
+      bottom: 0;
+      z-index: 10;
+    }
+  }
   [data-testid="thread-chat"] {
     height: 100%;
     padding-bottom: var(--wp-safe-bottom, var(--safe-bottom));

@@ -125,7 +125,9 @@ function Watch({ w, api, threadApi }: { w: WantedCard; api: AttachedThreadApi; t
         } else if (seen.current.listed) back();
         else wantedRefused(w.callId);
       },
-      () => undefined,
+      () => {
+        if (first && wanted?.seq === w.seq && !seen.current.had) wantedRefused(w.callId, "Could not load this question");
+      },
     );
 
   const start = useEffectEvent(() => {

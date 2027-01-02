@@ -6,6 +6,7 @@ import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { Api, ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView, WorkItemView, WorkRecordView, WorkRow } from "../../shared/sdk";
 import { itemFields } from "./model";
+import { requestKeys, requestMutations, requestQueries, type DecideManyResult } from "../../shared/query/requests-service";
 
 const PAGE = 200;
 /** A list follows the hub's cursor page by page; this many pages is the cap (4000 items). */
@@ -37,8 +38,6 @@ export interface WorkDetail {
 }
 
 /** Every key starts with "work", so `keys.all` invalidates the whole system. */
-import { requestKeys, requestMutations, requestQueries, type DecideManyResult } from "../../shared/query/requests-service";
-
 export type { DecideManyResult };
 
 export const keys = {

@@ -275,14 +275,16 @@ describe("needs-you of a computer that is offline", () => {
     });
     const { ny, state, tick } = setup({
       answers: { a: { cards: [offer("pick", ["work-wolfpack-AAA"]), offer("other", ["work-wolfpack-BBB"])], threads: [] } },
-      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", at)],
+      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:05Z")],
     });
     await ny.read(owner, {});
     offlineFor(state);
     tick(2_000);
+    expect((await ny.read(owner, { held: "1" })).items.map((i) => i.key)).toEqual(["card:a:t1:other", "card:a:t1:pick"]);
+    tick(60_000);
     const out = await ny.read(owner, { held: "1" });
-    expect(out.items.map((i) => i.key)).toEqual(["approval:r1", "card:a:t1:other"]);
-    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["card:a:t1:other", "card:a:t1:pick"]);
+    expect(out.items.map((i) => i.key)).toEqual(["card:a:t1:other", "approval:r1"]);
+    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["approval:r1"]);
   });
 });
 
@@ -353,9 +355,18 @@ describe("needs-you approval rows and their threads", () => {
   });
   const ids = ["work-wolfpack-AAA", "work-wolfpack-BBB", "work-wolfpack-CCC"];
 
+  it("keeps a graduate request filed less than 5 s after the card that offers its item, which answering that card would not approve", async () => {
+    const requests = [
+      { ...filed("r1", "graduate", ids[0]!), requestedAt: "2026-12-01T08:00:00Z" },
+      { ...filed("r2", "graduate", ids[1]!), requestedAt: "2026-12-01T09:00:04Z" },
+    ];
+    const { ny } = setup({ answers: { a: { cards: [picker(ids)], threads } }, requests });
+    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["approval:r1", "card:a:a/t1:pick", "approval:r2"]);
+  });
+
   it("hides a graduate request only while a card offering its item is listed for the caller", async () => {
     let now = 1_000_000;
-    const requests = [filed("r1", "graduate", ids[0]!), filed("r2", "archive", ids[1]!)];
+    const requests = [{ ...filed("r1", "graduate", ids[0]!), requestedAt: "2026-12-01T09:00:05Z" }, filed("r2", "archive", ids[1]!)];
     const { ny, state } = setup({ answers: { a: { cards: [picker(ids)], threads } }, requests, now: () => now });
     const keys = async (caller: Parameters<typeof ny.read>[0] = owner) => {
       now += 10_000;
@@ -364,18 +375,18 @@ describe("needs-you approval rows and their threads", () => {
       return out.items.map((i) => i.key);
     };
     expect(await keys()).toEqual(["approval:r2", "card:a:a/t1:pick"]);
-    expect(await keys({ all: false, wolf: () => false, domain: () => true })).toEqual(["approval:r1", "approval:r2"]);
+    expect(await keys({ all: false, wolf: () => false, domain: () => true })).toEqual(["approval:r2", "approval:r1"]);
     for (const done of [{ heldSkip: true }, { heldAnswer: { picked: { value: [] } } }]) {
       state.answers = { a: { cards: [picker(ids, done)], threads } };
       expect(await keys()).toContain("approval:r1");
     }
     state.answers = { a: { cards: [], threads } };
-    expect(await keys()).toEqual(["approval:r1", "approval:r2"]);
+    expect(await keys()).toEqual(["approval:r2", "approval:r1"]);
     state.answers = { a: { cards: [picker(ids)], threads } };
     await keys();
     state.answers = {};
     state.unavailable = ["a"];
     now += 120_000;
-    expect(await keys()).toEqual(["approval:r1", "approval:r2"]);
+    expect(await keys()).toEqual(["approval:r2", "approval:r1"]);
   });
 });

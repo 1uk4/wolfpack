@@ -43,6 +43,7 @@ export function Frame({
   leading,
   badge,
   title,
+  titleHref,
   detail,
   open,
   onOpen,
@@ -54,6 +55,7 @@ export function Frame({
   leading?: ReactNode;
   badge: ReactNode;
   title: ReactNode;
+  titleHref?: string | undefined;
   detail: ReactNode;
   open: OpenTarget | null;
   onOpen?: (() => void) | undefined;
@@ -64,6 +66,7 @@ export function Frame({
   const hold = (e: { currentTarget: HTMLElement }): void => {
     if (!state.busy && !done) holdSize(e.currentTarget);
   };
+  const clamped = <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{title}</span>;
   const outcome = done ? (
     <p role="status" data-testid="row-outcome" className="text-sm text-muted-foreground">
       {state.outcome}
@@ -76,7 +79,13 @@ export function Frame({
         <div className={`min-w-[min(12rem,100%)] flex-1 ${away ? GREYED : ""}`}>
           <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
             {badge}
-            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{title}</span>
+            {titleHref ? (
+              <a href={titleHref} className="relative -my-3.5 min-w-0 py-3.5 underline underline-offset-2">
+                {clamped}
+              </a>
+            ) : (
+              clamped
+            )}
           </div>
           <div className="text-xs text-muted-foreground">{detail}</div>
         </div>
@@ -183,8 +192,15 @@ function Answerable({
   label,
   unread,
   extra,
+  titleHref,
   ...p
-}: AnswerProps & { title: ReactNode; label: string; /** Nothing to approve yet: the text has not loaded. */ unread?: boolean; extra?: ReactNode }): ReactNode {
+}: AnswerProps & {
+  title: ReactNode;
+  label: string;
+  titleHref?: string | undefined;
+  /** Nothing to approve yet: the text has not loaded. */ unread?: boolean;
+  extra?: ReactNode;
+}): ReactNode {
   const off = p.off || p.state.busy !== undefined || unread === true;
   const wolf = p.request?.requestedBy.wolf ?? p.item.wolf;
   return (
@@ -203,6 +219,7 @@ function Answerable({
       }
       badge={<KindBadge kind={p.item.approvalKind ?? p.item.kind} />}
       title={title}
+      titleHref={titleHref}
       detail={
         <>
           <span className="flex min-w-0 items-center gap-1.5">
@@ -232,12 +249,13 @@ function Answerable({
   );
 }
 
-export function RequestRow(p: AnswerProps): ReactNode {
+export function RequestRow(p: AnswerProps & { itemHref?: string | undefined }): ReactNode {
   const id = p.item.workId;
   const title = p.item.title ?? (id ? shortWorkId(id) : p.item.headline);
   return (
     <Answerable
       {...p}
+      titleHref={p.itemHref}
       label={`Select request ${id ? shortWorkId(id) : p.item.headline}`}
       title={
         <span data-testid="request-title" title={id}>

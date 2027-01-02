@@ -931,6 +931,28 @@ describe("the floating chat bar in the shell", () => {
     assert.ok(calls.includes("submit open a normal PR"), calls.join());
   });
 
+  it("says a wanted question could not be loaded when its first read fails, unless the live thread already shows it", async () => {
+    const want = async (cards: unknown[]) => {
+      resetWantedCard();
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work", cards);
+      await settle();
+      readById = async () => {
+        await tick(20);
+        throw new Error("hub down");
+      };
+      await act(async () => requestCard("howler", THREAD_A, "c1"));
+      await settle();
+      await settle();
+      readById = null;
+      return el("wanted-gone")?.textContent ?? "";
+    };
+    assert.match(await want([]), /Could not load this question.*Back/);
+    await unmountView();
+    assert.equal(await want([questionnaire]), "");
+    resetWantedCard();
+  });
+
   it("opening a run moves the chat to it, with one tap back to the thread it was on", async () => {
     subRows = [runRow(RUN), runRow("howler/loop-two")];
     mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));

@@ -46,7 +46,7 @@ export async function pollGraduations(
 }
 
 /** The graduation approvals still running per api client, by card: their picks and what stops the poller. */
-const approvals = new WeakMap<ThreadApi, Map<string, { ids: string; ctl: AbortController }>>();
+const approvals = new WeakMap<ThreadApi, Map<string, { callId: string; wolf: string; raisedAt: string; ids: string[]; ctl: AbortController }>>();
 
 export const hasApprovals = (api: ThreadApi): boolean => !!approvals.get(api)?.size;
 
@@ -55,6 +55,11 @@ function pickedIds(answers: CardAnswers): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
+const offeredIds = (card: PendingCard["card"]): Set<string> => {
+  const field = card.fields.find((f) => f.id === "picked");
+  return new Set(field?.kind === "multi" ? field.options.map((o) => o.value) : []);
+};
+
 /** Called once the wolf has taken an answer (a skip: `{}`). The offered, picked items graduate; a later answer of the card replaces it. */
 export function approvePicks(api: ThreadApi, threadId: string, pending: Pick<PendingCard, "callId" | "card" | "raisedAt">, answers: CardAnswers): void {
   const { card, callId, raisedAt } = pending;
@@ -62,21 +67,33 @@ export function approvePicks(api: ThreadApi, threadId: string, pending: Pick<Pen
   if (card.tool !== "task_graduate" || typeof wolf !== "string" || !api.approveGraduations) return;
   let byCard = approvals.get(api);
   if (!byCard) approvals.set(api, (byCard = new Map()));
-  const field = card.fields.find((f) => f.id === "picked");
-  const offered = new Set(field?.kind === "multi" ? field.options.map((o) => o.value) : []);
+  const offered = offeredIds(card);
   const ids = pickedIds(answers).filter((id) => offered.has(id));
   const key = `${threadId}/${callId}`;
-  if (byCard.get(key)?.ids === ids.join()) return;
+  if (byCard.get(key)?.ids.join() === ids.join()) return;
   cancelApproval(api, threadId, callId);
   if (!ids.length) return;
   const ctl = new AbortController();
-  byCard.set(key, { ids: ids.join(), ctl });
+  byCard.set(key, { callId, wolf, raisedAt, ids, ctl });
   void api
     .approveGraduations(ids, wolf, raisedAt, ctl.signal)
     .catch(() => console.warn("approveGraduations failed"))
     .finally(() => {
       if (byCard.get(key)?.ctl === ctl) byCard.delete(key);
     });
+}
+
+export function cancelSuperseded(api: ThreadApi, cards: readonly Pick<PendingCard, "callId" | "card" | "raisedAt">[]): void {
+  const byCard = approvals.get(api);
+  for (const [key, poll] of byCard ?? []) {
+    const newer = cards.some(({ callId, card, raisedAt }) => {
+      if (card.tool !== "task_graduate" || card.meta?.["wolf"] !== poll.wolf) return false;
+      return callId !== poll.callId && Date.parse(raisedAt) > Date.parse(poll.raisedAt) && poll.ids.some((id) => offeredIds(card).has(id));
+    });
+    if (!newer) continue;
+    poll.ctl.abort();
+    byCard!.delete(key);
+  }
 }
 
 export function cancelApproval(api: ThreadApi, threadId: string, callId: string): void {

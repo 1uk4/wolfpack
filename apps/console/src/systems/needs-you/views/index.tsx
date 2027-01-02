@@ -1,8 +1,8 @@
 "use client";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CardAnswers, NeedsYouItem, PendingCard } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { approvePicks } from "../../../shared/needs-you/approve-graduations";
+import { approvePicks, cancelSuperseded } from "../../../shared/needs-you/approve-graduations";
 import { ConfirmRow, GraduationRow, HandoffCardRow, rowCardKind, WolfMessageCardRow } from "../../../shared/needs-you/card-rows";
 import { DEMO_OFFLINE, isDemoItem, needsYouDemo } from "../../../shared/needs-you/demo";
 import { answerCode, answerRefusal } from "../../../shared/needs-you/refusal";
@@ -27,6 +27,7 @@ import { useHeldRows } from "../model/held-rows";
 const toolIdOf = (i: NeedsYouItem): string | null => (i.approvalKind === "tool_call" ? (i.requestId ?? null) : toolAskIdOf(i.card));
 const batchable = (i: NeedsYouItem): boolean => !!i.requestId && i.kind !== "card" && !toolIdOf(i);
 const DONE = { approve: "Approved", reject: "Rejected" } as const;
+const AGE_TICK_MS = 30_000;
 
 /** Everything waiting for the owner, oldest first, answered in the row. */
 export function NeedsYouPage(): ReactNode {
@@ -82,6 +83,20 @@ export function NeedsYouPage(): ReactNode {
   };
 
   const threadApi = useFrameThreadApi();
+  useEffect(() => {
+    if (!threadApi || !data) return;
+    cancelSuperseded(
+      threadApi,
+      data.items.flatMap((i) =>
+        i.kind === "card" && i.card && i.callId ? [{ callId: i.callId, raisedAt: i.raisedAt, card: i.card as PendingCard["card"] }] : [],
+      ),
+    );
+  }, [threadApi, data]);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), AGE_TICK_MS);
+    return () => clearInterval(t);
+  }, []);
   const message = useMessageDecision();
   /** What a hand-off row says once the hub drops it, by what was pressed. */
   const handedOff = useRef(new Map<string, string>()).current;
@@ -132,7 +147,8 @@ export function NeedsYouPage(): ReactNode {
   const decideMany = async (action: "approve" | "reject") => {
     const real = chosen.filter((i) => !isDemoItem(i));
     set(chosen, (i) => (isDemoItem(i) ? { outcome: DONE[action] } : { busy: action }));
-    setPicked(new Set());
+    const unpick = (done: readonly NeedsYouItem[]) => setPicked((p) => new Set([...p].filter((k) => !done.some((i) => noticeKey(i) === k))));
+    unpick(chosen.filter(isDemoItem));
     if (real.length === 0) return;
     const r = await many.run({ decisions: real.map((i) => ({ id: i.requestId!, action })) });
     set(real, (i) => {
@@ -140,6 +156,7 @@ export function NeedsYouPage(): ReactNode {
       const res = r.data.results.find((x) => x.id === i.requestId);
       return res?.ok ? { outcome: DONE[action] } : { error: res?.error.message ?? "Not decided." };
     });
+    if (r.ok) unpick(real.filter((i) => r.data.results.some((x) => x.id === i.requestId && x.ok)));
   };
 
   const eachToolCallOnce = held.rows.filter((i, n, every) => !toolIdOf(i) || every.findIndex((x) => toolIdOf(x) === toolIdOf(i)) === n);
@@ -183,7 +200,7 @@ export function NeedsYouPage(): ReactNode {
     if (item.kind === "card") {
       const { callId, wolf } = item;
       const thread = open?.threadId;
-      const answer = wolf && callId && thread && !common.state.outcome ? () => requestCard(wolf, thread, callId) : undefined;
+      const answer = wolf && callId && (thread || away) && !common.state.outcome ? () => void (thread && requestCard(wolf, thread, callId)) : undefined;
       return <CardRow key={key} {...common} onAnswer={answer} />;
     }
     if (item.kind === "loop") return <LoopRow key={key} {...common} onClear={() => void clearLoop(item)} />;
@@ -201,7 +218,8 @@ export function NeedsYouPage(): ReactNode {
         }),
       onDecide: (d: "approve" | "reject") => void decide(item, d),
     };
-    return item.approvalKind === "message" ? <MessageRow key={key} {...answer} /> : <RequestRow key={key} {...answer} />;
+    if (item.approvalKind === "message") return <MessageRow key={key} {...answer} />;
+    return <RequestRow key={key} {...answer} itemHref={item.workId ? itemLink(item.workId) : undefined} />;
   };
 
   const requestsLoad = loadOf(requests);

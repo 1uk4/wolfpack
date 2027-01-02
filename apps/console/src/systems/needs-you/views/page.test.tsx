@@ -114,7 +114,7 @@ describe("Needs you page", () => {
     assert.match(m.host.querySelector('[data-testid="tool-args"]')!.textContent!, /"text": "hello"/);
     assert.equal(
       rowOf(m.host, /Title apr-1/)
-        .querySelector("a")!
+        .querySelector("[data-answer] a")!
         .getAttribute("href"),
       "#/work?id=work-demo-abc1234",
     );
@@ -131,7 +131,8 @@ describe("Needs you page", () => {
     f.api.threads.list = async () => ({ items: [thread("open"), thread("shut", { closed: true })] as never, next: null });
     const m = await mount(f.api);
     await act(async () => void (await tick()));
-    const links = rows(m.host).map((r) => r.querySelector("a")!.getAttribute("href"));
+    const links = rows(m.host).map((r) => r.querySelector("[data-answer] a")!.getAttribute("href"));
+    assert.equal(rows(m.host)[0]!.querySelector('[data-testid="request-title"]')!.closest("a")!.getAttribute("href"), "#/work?id=work-demo-abc1234");
     assert.deepEqual(links, ["#/threads?id=open", "#/work?id=work-demo-abc1234", "#/work?id=work-demo-abc1234"]);
   });
 
@@ -167,7 +168,7 @@ describe("Needs you page", () => {
       [rows(m.host)[0]!, /^Approve$/],
       [rows(m.host)[1]!, /^Clear$/],
     ] as const) {
-      const link = row.querySelector("a")!;
+      const link = row.querySelector("[data-answer] a")!;
       const [area, next] = [link.parentElement!, link.nextElementSibling];
       const pressed = button(row, name)!;
       await press(pressed);
@@ -218,6 +219,54 @@ describe("Needs you page", () => {
     assert.equal(rows(m.host).filter((r) => /Approved/.test(text(r))).length, 2);
   });
 
+  it("adds a late older row at the end while the pointer is on the list or a touch is recent, then sorts it", async () => {
+    const f = fake([approval("apr-2", "archive", 2)]);
+    const m = await mount(f.api);
+    const list = m.host.querySelector('ul[aria-label="Needs you"]')!;
+    const point = (type: string, pointerType: string) =>
+      act(async () => {
+        const e = new window.Event(type, { bubbles: true });
+        Object.assign(e, { pointerType });
+        list.dispatchEvent(e);
+      });
+    const arrive = (n: number) =>
+      act(async () => {
+        f.state.items = [approval(`apr-${n}`, "archive", n), ...f.state.items];
+        m.hub.emit("needs-you", "needs-you.changed");
+        await tick();
+      });
+    const shown = () => rows(m.host).map((r) => /apr-\d/.exec(text(r))![0]);
+    await point("pointerover", "mouse");
+    await arrive(1);
+    assert.deepEqual(shown(), ["apr-2", "apr-1"]);
+    await point("pointerout", "mouse");
+    assert.deepEqual(shown(), ["apr-1", "apr-2"]);
+    await point("pointerdown", "touch");
+    await arrive(0);
+    assert.deepEqual(shown(), ["apr-1", "apr-2", "apr-0"]);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 4300))));
+    assert.deepEqual(shown(), ["apr-0", "apr-1", "apr-2"]);
+  });
+
+  it("keeps the ticks of rows a batch did not decide, whether one row or the whole call failed", async () => {
+    const f = fake([approval("apr-1", "archive", 1), approval("apr-2", "archive", 2)]);
+    f.api.work.decideRequests = async () => {
+      throw new V1ClientError("unavailable", "hub down", undefined, undefined, 503);
+    };
+    const m = await mount(f.api);
+    await press(m.host.querySelector('input[type="checkbox"]')!);
+    await press(button(m.host, /^Approve 2$/)!);
+    assert.ok(button(m.host, /^Approve 2$/));
+    f.api.work.decideRequests = async () => ({
+      results: [
+        { id: "apr-1", ok: true },
+        { id: "apr-2", ok: false, error: { message: "no" } },
+      ] as never,
+    });
+    await press(button(m.host, /^Approve 2$/)!);
+    assert.ok(button(m.host, /^Approve 1$/));
+  });
+
   it("clears a loop entry", async () => {
     const f = fake([item("loop:work-demo-loop", "loop", 1, "Nightly: failed", { workId: "work-demo-loop" })]);
     const m = await mount(f.api);
@@ -234,6 +283,7 @@ describe("Needs you page", () => {
         approval("apr-3", "archive", 3),
         item("loop:work-demo-loop", "loop", 4, "Nightly: failed", { workId: "work-demo-loop", wolf: "gone" }),
         approval("ask-1", "tool_call", 5, { wolf: "gone", workId: undefined }),
+        item("card:gone:t:c", "card", 6, "Which colour?", { wolf: "gone", threadId: "gone/t", callId: "c" }),
       ],
       [request("apr-3", "archive", { requestedBy: { wolf: "gone" } })],
     );
@@ -246,8 +296,9 @@ describe("Needs you page", () => {
     await act(async () => void (await tick()));
     assert.deepEqual(
       rows(m.host).map((r) => /computer offline/.test(text(r))),
-      [true, false, true, true, true],
+      [true, false, true, true, true, true],
     );
+    assert.equal(button(m.host, /^Answer$/)?.disabled, true, "also when the thread list no longer has its thread");
     for (const name of [/^Approve$/, /^Clear$/, /^Allow once$/]) assert.equal(button(m.host, name)!.disabled, false);
   });
 

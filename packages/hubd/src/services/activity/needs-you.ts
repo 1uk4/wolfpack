@@ -37,6 +37,7 @@ const NEEDS_YOU_CACHE_MS = 60_000;
 /** One fan-out answers every read inside this window (and every read that arrives while it runs). */
 const NEEDS_YOU_SHARE_MS = 1_500;
 const DEFAULT_LIMIT = 50;
+const CLOCK_SKEW_MS = 5_000;
 const MAX_PARENT_HOPS = 64;
 
 interface Cached {
@@ -152,14 +153,14 @@ export function createNeedsYou(deps: {
   }
 
   /** `requested` (an offline wolf only): a graduation card offering one of these is left out, so its requests are listed and can be decided. */
-  function cardItems(wolf: string, a: WolfAnswer, offered: Set<string>, requested?: Set<string>): NeedsYouItem[] {
+  function cardItems(wolf: string, a: WolfAnswer, offered: Map<string, number>, requested?: Set<string>): NeedsYouItem[] {
     const threads = threadsById(a);
     const out: NeedsYouItem[] = [];
     for (const { row: r, threadId, callId, raisedAt } of listedCards(a, threads)) {
       const card = asRow(r.card);
       const offers = offeredBy(r, card);
       if (offers.some((id) => requested?.has(id))) continue;
-      for (const id of offers) offered.add(id);
+      for (const id of offers) offered.set(id, Math.max(ms(raisedAt), offered.get(id) ?? 0));
       out.push({
         key: `card:${wolf}:${threadId}:${callId}`,
         kind: "card",
@@ -295,7 +296,7 @@ export function createNeedsYou(deps: {
       let items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
       const served = new Map<string, WolfAnswer>();
-      const offered = new Set<string>();
+      const offered = new Map<string, number>();
       // A message request has no work item, so no domain: only a caller who reads everything sees it.
       const pendingAll = deps
         .pendingRequests()
@@ -316,7 +317,7 @@ export function createNeedsYou(deps: {
         const recent = fresh || t - c.at <= NEEDS_YOU_CACHE_MS;
         if (!recent && !q.held) continue; // older than this is sent only to a client that can show it as offline
         if (recent) served.set(name, c.answer);
-        items.push(...cardItems(name, c.answer, offered, fresh || !q.held ? undefined : requested));
+        items.push(...cardItems(name, c.answer, offered, recent ? undefined : requested));
       }
       // A promoted message is both a card on the sender's thread and a request: keep the request, and only one this caller sees.
       const hidden = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
@@ -327,7 +328,8 @@ export function createNeedsYou(deps: {
         items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(`${i.wolf}:${String(i.card.meta["askId"])}`)));
       }
       for (const r of visible) {
-        if (r.kind === "graduate" && offered.has(r.workId)) continue;
+        const card = r.kind === "graduate" ? offered.get(r.workId) : undefined;
+        if (card !== undefined && ms(r.requestedAt) >= card + CLOCK_SKEW_MS) continue;
         items.push({ ...requestItem(r, r.workId ? titles?.get(r.workId) : undefined), ...originOf(r, served) });
       }
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);

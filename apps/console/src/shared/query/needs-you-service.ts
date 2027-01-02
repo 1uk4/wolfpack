@@ -1,6 +1,6 @@
 // The needs-you service (decision 0105): what waits for the owner (GET /v1/needs-you) and clearing a loop's entry. It lives with the
-// shared query layer, not in a system, because the bell is the shell's and works with any system switched off. The list keeps a device copy, so the
-// bell can show what was waiting while the hub is out of reach (the bell turns the actions off on a stored copy). Nothing here reads the route.
+// shared query layer, not in a system: the shell's count and the chat read it with any system switched off. The list keeps a device copy, so
+// what was waiting can be shown while the hub is out of reach. Nothing here reads the route.
 import type { QueryKey } from "@tanstack/react-query";
 import type { Answer, Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";

@@ -20,6 +20,8 @@ export function useHeldRows(live: readonly NeedsYouItem[] | null) {
   const [over, setOver] = useState(false);
   const [touch, setTouch] = useState(false);
   const [clicks, setClicks] = useState(0);
+  const [touched, setTouched] = useState(false);
+  const shown = useRef<string[]>([]);
   const listed = new Set<string>();
   for (const i of live ?? []) {
     listed.add(noticeKey(i));
@@ -38,14 +40,27 @@ export function useHeldRows(live: readonly NeedsYouItem[] | null) {
     );
     return () => clearTimeout(t);
   }, [waiting, over, touch, clicks, store]);
+  useEffect(() => {
+    if (!touched) return;
+    const t = setTimeout(() => setTouched(false), PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [touched, clicks]);
+  let rows = [...store.values()].sort(order);
+  if (over || touched) {
+    const at = new Map(shown.current.map((k, n) => [k, n]));
+    rows = rows.sort((a, b) => (at.get(noticeKey(a)) ?? at.size) - (at.get(noticeKey(b)) ?? at.size));
+  }
+  shown.current = rows.map(noticeKey);
   return {
-    rows: [...store.values()].sort(order),
+    rows,
     gone,
     props: {
       onPointerEnter: (e: PointerEvent) => setOver(e.pointerType === "mouse"),
       onPointerLeave: () => setOver(false),
       onPointerDown: (e: PointerEvent) => {
-        setTouch(e.pointerType === "touch" || e.pointerType === "pen");
+        const finger = e.pointerType === "touch" || e.pointerType === "pen";
+        setTouch(finger);
+        setTouched(finger);
         setClicks((n) => n + 1);
       },
       onClick: () => setClicks((n) => n + 1),

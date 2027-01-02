@@ -412,6 +412,7 @@ export class ThreadSession {
     this.view = this.withoutClosed(next);
     this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
     this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+    this.cancelClosedApprovals(detail);
     this.change();
   };
 
@@ -421,6 +422,7 @@ export class ThreadSession {
       this.view = this.withoutClosed(reduceThread(this.view, event));
       this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
       this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+      this.cancelClosedApprovals(event.thread);
       this.change();
       return;
     }
@@ -430,8 +432,10 @@ export class ThreadSession {
       return;
     }
     const prev = this.view;
-    if (event.type === "card-settled") this.closedLocal.delete(event.callId);
-    else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
+    if (event.type === "card-settled") {
+      this.closedLocal.delete(event.callId);
+      if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
+    } else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
     const next = reduceThread(prev, event);
     // Objects (and any kind this build does not fold) show on the record: read it again soon.
     if (event.type === "object-upsert" || event.type === "object-pin" || !KNOWN_EVENTS.has(event.type)) this.scheduleRefetch();
@@ -453,7 +457,6 @@ export class ThreadSession {
         break;
       case "card-settled":
         if (event.closed === "superseded") this.sendPending = false;
-        if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
         break;
       case "message":
@@ -479,6 +482,7 @@ export class ThreadSession {
       const loaded = [...this.older, ...this.view.messages];
       this.swapBase(loaded, d.messages, hasMoreOf(d));
       this.view = { ...this.view, messages: d.messages };
+      this.cancelClosedApprovals(d);
       // The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
       this.echoes = this.echoes.filter((e) => !ackedBefore.has(e.id));
       this.change();
@@ -618,6 +622,17 @@ export class ThreadSession {
     const key = `${this.id}/${callId}`;
     byCard?.get(key)?.ctl.abort();
     byCard?.delete(key);
+  }
+
+  /** Stops the polls of cards the record shows superseded or skipped. An answered card, or one the record does not hold, keeps polling. */
+  private cancelClosedApprovals(record: Pick<ThreadDetail, "messages" | "pendingCards">): void {
+    if (!approvals.get(this.api)?.size) return;
+    const { calls, pending } = cardsOfThread(record);
+    const waiting = new Set(pending.map((p) => p.callId));
+    for (const [callId, call] of Object.entries(calls)) {
+      const closed = closedOf(call);
+      if (!waiting.has(callId) && (closed === "superseded" || closed === "skipped")) this.cancelApproval(callId);
+    }
   }
 
   /** Answers a pending card. A held answer replaces a held skip. */

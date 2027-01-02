@@ -758,13 +758,12 @@ describe("ThreadSession cards", () => {
   });
 
   describe("graduation approval polls", () => {
-    const grad = pending("g1", {
-      card: {
-        tool: "task_graduate",
-        meta: { wolf: "howler" },
-        fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }, { value: "work-x-b" }] }],
-      },
-    });
+    const card = {
+      tool: "task_graduate",
+      meta: { wolf: "howler" },
+      fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }, { value: "work-x-b" }] }],
+    };
+    const grad = pending("g1", { card });
     const picks = (...value: string[]) => ({ picked: { value } });
     function polls() {
       const f = fake();
@@ -778,7 +777,7 @@ describe("ThreadSession cards", () => {
       f.answer = async () => ({ disposition: "queued" });
       const s = session(f);
       s.applyDetail(withCards(grad, pending("c2")));
-      return { s, started };
+      return { s, f, started };
     }
 
     it("does not start again for the same picks while the poll runs, and does once it has ended", async () => {
@@ -812,6 +811,53 @@ describe("ThreadSession cards", () => {
       const { s, started } = polls();
       await s.answerCard("g1", picks("work-x-a"));
       s.applyEvent(ev(7, { type: "card-settled", callId: "g1", outcome: "dismissed", closed: "superseded" }));
+      assert.equal(started[0]!.signal.aborted, true);
+    });
+
+    const record = (closed: "superseded" | "answered" | "skipped") =>
+      detail([{ ...msg("m1", "assistant", ""), tools: [{ callId: "g1", name: "task_graduate", card, closed }] } as never]);
+
+    it("a snapshot or a read that shows the card superseded cancels its poll", async () => {
+      for (const deliver of [
+        (s: ThreadSession) => s.applyEvent(ev(7, { type: "snapshot", thread: record("superseded") })),
+        (s: ThreadSession) => s.applyDetail(record("superseded")),
+      ]) {
+        const { s, started } = polls();
+        await s.answerCard("g1", picks("work-x-a"));
+        deliver(s);
+        assert.equal(started[0]!.signal.aborted, true);
+      }
+    });
+
+    it("an answered card keeps polling", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      s.applyDetail(record("answered"));
+      s.applyEvent(ev(7, { type: "snapshot", thread: record("answered") }));
+      assert.equal(started[0]!.signal.aborted, false);
+    });
+
+    it("the read after a turn ends cancels a superseded card's poll", async () => {
+      const { s, f, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      f.getResult = () => record("superseded");
+      s.applyEvent(ev(7, { type: "turn-end", turnId: "t1" }));
+      await flush();
+      assert.equal(started[0]!.signal.aborted, true);
+    });
+
+    it("a record that shows the card skipped cancels its poll", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      s.applyDetail(record("skipped"));
+      assert.equal(started[0]!.signal.aborted, true);
+    });
+
+    it("a live dismissal cancels the poll of a card no longer in view", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      s.applyDetail(withCards(pending("c2")));
+      s.applyEvent(ev(7, { type: "card-settled", callId: "g1", outcome: "dismissed" }));
       assert.equal(started[0]!.signal.aborted, true);
     });
 

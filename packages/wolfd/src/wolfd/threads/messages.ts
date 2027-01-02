@@ -197,8 +197,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       .filter((b) => b.type === "text")
       .map((b) => b.text ?? "")
       .join("");
-    // A call is skipped only as a REPLAY of its own round (same callId, same round timestamp), never because the
-    // id appeared in an earlier round or turn.
+    // A call is skipped only as a REPLAY of its own round (same callId and round timestamp), not because an earlier round or turn used the id.
     const round = typeof msg.timestamp === "number" ? msg.timestamp : undefined;
     const isReplay = (id: string): boolean => round !== undefined && roundHasCall(list, round, id);
     const all = blocks.filter((b) => b.type === "toolCall" && b.id);
@@ -231,8 +230,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     const msg = entry.model?.[0] as { toolCallId?: string; isError?: boolean } | undefined;
     if (!msg?.toolCallId) return;
     for (let i = list.length - 1; i >= 0; i--) {
-      // The most recent UNRESOLVED call with this id (reused ids pair each result to its own call); a result for an
-      // already-resolved call (a replay) lands on the most recent one.
+      // The newest UNRESOLVED call with this id (ids get reused); a replayed result for a resolved call lands on the newest one.
       const matches = (list[i].tools ?? []).filter((c) => c.callId === msg.toolCallId);
       const call = [...matches].reverse().find((c) => c.result === undefined) ?? matches.at(-1);
       if (!call) continue;

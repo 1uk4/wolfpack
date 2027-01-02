@@ -17,12 +17,14 @@ const entryId = (messageId: string | undefined): number | undefined => {
 async function readOlder(conv: EngineConversation, before: number, want: number): Promise<{ messages: ThreadMessage[]; more: boolean }> {
   for (let count = Math.max(200, want * 8); ; count *= 2) {
     const { entries, more } = await conv.recentEntries!(before, count);
+    // The first message of a partial read lacks what precedes it: it is left for the next page.
     const found = messagesFromEntries(entries)
       .slice(more ? 1 : 0)
       .filter((m) => entryId(m.id)! < before);
     if (found.length < want && more) continue;
     const messages = found.slice(-want);
     // A partial read cannot count revisions or see a later unpin: these objects must lose to any showing held in memory.
+    // A partial read cannot count revisions or see a later unpin: lowest rev, so that a showing in memory wins.
     for (const o of messages.flatMap((m) => m.objects ?? [])) {
       Object.assign(o, { rev: 1, seq: 1 });
       delete o.pinned;

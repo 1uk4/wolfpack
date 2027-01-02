@@ -41,7 +41,7 @@ try {
     const changed = git("status", "--porcelain");
     return { commit: git("rev-parse", "--short=12", "HEAD"), dirty: changed === null ? null : changed !== "" };
   };
-  debug = createDebugCollector({ parse: shape.parseRecord, dir: path.join(home, ".wolfpack", "preview", "debug"), header });
+  debug = createDebugCollector({ parse: shape.parseRecord, render: shape.renderReport, dir: path.join(home, ".wolfpack", "preview", "debug"), header });
 } catch {}
 const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], {
   cwd: app,

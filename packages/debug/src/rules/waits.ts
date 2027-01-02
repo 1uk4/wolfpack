@@ -1,7 +1,8 @@
 import type { DebugRecord } from "../record.js";
+import { STARTING_LIMITS } from "./limits.js";
 import { named, notProven, type Rule, type Run, spread, sum } from "./rule.js";
 
-const LIMIT = 100;
+const LIMIT = STARTING_LIMITS["wait under no name, ms"];
 const endOf = (r: DebugRecord) => r.t + (r.ms ?? 0);
 
 function covered(spans: DebugRecord[], from: number, until: number): number {

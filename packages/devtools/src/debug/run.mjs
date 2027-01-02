@@ -23,14 +23,21 @@ const { values, positionals } = parseArgs({
   },
 });
 const [action = "check", ...paths] = positionals;
-if (!["check", "serve", "rules"].includes(action)) throw new Error(`unknown action "${action}"`);
+if (!["check", "serve", "rules", "page"].includes(action)) throw new Error(`unknown action "${action}"`);
 if (values.size && !["1x", "10x"].includes(values.size)) throw new Error(`unknown size "${values.size}": use 1x or 10x`);
 
 const faults = known.filter(({ option }) => values[option] !== undefined).map((condition) => condition.make(values[condition.option]));
 if (faults.length && action !== "check") throw new Error("a condition needs check: only there is it confirmed to have been applied");
 
-if (action === "rules") {
+if (action === "rules" || action === "page") {
   execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", "--filter=@wolfpack/debug"], { cwd: ROOT, stdio: ["ignore", 2, 2] });
+}
+if (action === "page") {
+  const { servePage } = await import("./page.mjs");
+  console.log(`page: ${await servePage(paths)}/__debug/page (the same as text: /__debug/report)   Ctrl-C stops`);
+  await new Promise(() => {});
+}
+if (action === "rules") {
   const { printVerdicts } = await import("./rules.mjs");
   printVerdicts(paths, values.after);
   process.exit(0);

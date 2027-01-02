@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DebugRecord } from "@wolfpack/debug";
+import type { DebugRecord } from "./record.js";
 import { timelines } from "./timeline.js";
 
 const record = (src: DebugRecord["src"], name: string, t: number, rest: Partial<DebugRecord> = {}): DebugRecord => ({

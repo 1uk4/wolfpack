@@ -1,4 +1,4 @@
-import type { DebugRecord } from "@wolfpack/debug";
+import type { DebugRecord } from "./record.js";
 
 interface Stage {
   stage: string;
@@ -8,7 +8,7 @@ interface Stage {
   overlaps?: string[];
   match?: "id" | "order";
 }
-interface Timeline {
+export interface Timeline {
   msg: string;
   reply?: string;
   ended?: string;
@@ -16,7 +16,7 @@ interface Timeline {
   unsure: string[];
   stages: Stage[];
 }
-interface Turn {
+export interface Turn {
   thread: string;
   turn: string;
   msgs: string[];

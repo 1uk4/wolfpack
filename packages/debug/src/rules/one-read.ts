@@ -1,6 +1,7 @@
+import { STARTING_LIMITS } from "./limits.js";
 import { named, notProven, type Rule, type Run, spread } from "./rule.js";
 
-const TAIL = 1000;
+const TAIL = STARTING_LIMITS["one action: ms counted after its turn ends"];
 const NAMED = /^(\/v1\/threads\/:id)?[^:]*$/;
 
 function repeats(run: Run): { actions: number; worst: number; routes: Map<string, number> } {
@@ -37,7 +38,7 @@ export const oneRead: Rule = {
     if (found.some((f) => !f.actions)) return notProven("no send with a recorded end of turn and no other send in between, in every run");
     const routes = [...new Set(found.flatMap((f) => [...f.routes.keys()]))];
     const measured = [
-      `most reads of one thing between a send and 1 s after its turn ended: ${spread(found.map((f) => f.worst))}`,
+      `most reads of one thing between a send and ${TAIL / 1000} s after its turn ended: ${spread(found.map((f) => f.worst))}`,
       ...routes.map((key) => `reads of ${key}: ${spread(found.map((f) => f.routes.get(key) ?? 1))}`),
       "only sends count as actions; routes naming something other than a thread are left out",
     ];

@@ -1,9 +1,10 @@
 import type { DebugRecord } from "../record.js";
+import { STARTING_LIMITS } from "./limits.js";
 import { median, named, notProven, type Rule, type Run, spread } from "./rule.js";
 
 const MB = 1024 * 1024;
-const RATIO = 1.1;
-const FLOOR = 10;
+const RATIO = STARTING_LIMITS["memory: times as high as before work"];
+const FLOOR = STARTING_LIMITS["memory: and more than this many MB"];
 
 function heap(run: Run, src: DebugRecord["src"], window: string): number | undefined {
   const mark = run.records.find((r) => r.name === `window.${window}`);

@@ -1,7 +1,8 @@
+import { STARTING_LIMITS } from "./limits.js";
 import { type Finding, median, notProven, type Run, spread } from "./rule.js";
 
-const RATIO = 1.5;
-const FLOOR = { ms: 2, bytes: 1024 };
+const RATIO = STARTING_LIMITS["growth: times as much at the larger size"];
+const FLOOR = { ms: STARTING_LIMITS["growth: and more than this many ms"], bytes: STARTING_LIMITS["growth: and more than this many bytes"] };
 
 function workOf(run: Run): Map<string, number> {
   const seen = new Set(run.records.filter((r) => r.src === "console" && r.name === "request").map((r) => r.trace));

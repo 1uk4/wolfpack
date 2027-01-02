@@ -1,9 +1,10 @@
 import { parseRecord, type RunHeader } from "../record.js";
 import { growth, growthName } from "./growth.js";
 import { rules } from "./index.js";
+import { STARTING_LIMITS } from "./limits.js";
 import { type Finding, named, notProven, type Run, spread, sum, type Verdict } from "./rule.js";
 
-const NEEDED = 3;
+const NEEDED = STARTING_LIMITS["runs needed for a verdict"];
 
 export function parseRun(text: string): Run {
   const [first, ...lines] = text.split("\n").filter(Boolean);

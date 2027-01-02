@@ -72,7 +72,7 @@ function joinedRead(records) {
 export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond }) {
   if (faults.length) assertThrowaway(stack);
   const { chromium } = await import("playwright-core");
-  const { timelines, turns } = await import("../../dist/debug/timeline.js");
+  const { timelines, turns } = await import("../../../debug/dist/index.js");
   const system = "/usr/bin/chromium";
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined),

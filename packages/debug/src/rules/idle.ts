@@ -1,7 +1,14 @@
 import type { DebugRecord } from "../record.js";
+import { STARTING_LIMITS } from "./limits.js";
 import { named, notProven, type Rule, type Run, sum, within } from "./rule.js";
 
-const LIMITS = { requests: 0.1, cpu: 20, events: 0.1, tasks: 0, models: 0 };
+const LIMITS = {
+  requests: STARTING_LIMITS["idle: console requests per second"],
+  cpu: STARTING_LIMITS["idle: wolf CPU ms per second"],
+  events: STARTING_LIMITS["idle: events applied per second"],
+  tasks: STARTING_LIMITS["idle: console long tasks"],
+  models: STARTING_LIMITS["idle: model requests"],
+};
 
 function asked(run: Run, window: string): string[] {
   const mark = run.records.find((r) => r.name === `window.${window}`)!;

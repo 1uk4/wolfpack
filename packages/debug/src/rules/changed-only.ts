@@ -1,6 +1,7 @@
+import { STARTING_LIMITS } from "./limits.js";
 import { named, notProven, type Rule, spread, sum } from "./rule.js";
 
-const SMALL = 1024;
+const SMALL = STARTING_LIMITS["unchanged answers are counted above, bytes"];
 
 export const changedOnly: Rule = {
   name: "send only what changed",

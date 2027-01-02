@@ -4,8 +4,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseRecord, type DebugRecord } from "@wolfpack/debug";
-import { timelines, turns } from "../timeline.js";
+import { parseRecord, type DebugRecord, timelines, turns } from "@wolfpack/debug";
 import { wolfProbes } from "./probes/index.js";
 import { startRecording } from "./start.js";
 

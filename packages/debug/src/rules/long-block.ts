@@ -1,6 +1,7 @@
+import { STARTING_LIMITS } from "./limits.js";
 import { named, type Rule, type Run, within } from "./rule.js";
 
-const LIMIT = 200;
+const LIMIT = STARTING_LIMITS["long block, ms"];
 
 const longestTask = (run: Run) =>
   named(run, "console", "recorder.cost").length ? Math.max(0, ...named(run, "console", "long-task").map((r) => r.ms!)) : undefined;

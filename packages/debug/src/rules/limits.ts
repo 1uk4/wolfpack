@@ -1,0 +1,17 @@
+export const STARTING_LIMITS = {
+  "runs needed for a verdict": 3,
+  "long block, ms": 200,
+  "idle: console requests per second": 0.1,
+  "idle: events applied per second": 0.1,
+  "idle: wolf CPU ms per second": 20,
+  "idle: console long tasks": 0,
+  "idle: model requests": 0,
+  "growth: times as much at the larger size": 1.5,
+  "growth: and more than this many ms": 2,
+  "growth: and more than this many bytes": 1024,
+  "wait under no name, ms": 100,
+  "memory: times as high as before work": 1.1,
+  "memory: and more than this many MB": 10,
+  "unchanged answers are counted above, bytes": 1024,
+  "one action: ms counted after its turn ends": 1000,
+};

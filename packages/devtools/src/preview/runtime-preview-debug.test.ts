@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseRecord } from "@wolfpack/debug";
+import { parseRecord, renderReport } from "@wolfpack/debug";
 // @ts-expect-error plain .mjs script
 import { createDebugCollector } from "./runtime-preview-debug.mjs";
 // @ts-expect-error plain .mjs script
@@ -72,6 +72,18 @@ describe("preview debug collector", () => {
     ]);
     const [, ...records] = await lines(base);
     expect(records).toEqual([record, { ...record, src: "hub" }]);
+  });
+
+  it("serves the run as a page and as text, only to this machine's own names", async () => {
+    const debug = createDebugCollector({ parse: parseRecord, render: renderReport, dir: tmp(), header: () => ({ commit: "abc123" }), now: () => NOW });
+    const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: "http://127.0.0.1:1" }, debug }));
+    const base = `http://127.0.0.1:${port}/__debug`;
+    await send(base, [record]);
+    const page = await fetch(`${base}/page`);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(await page.text()).toContain("abc123");
+    expect(await (await fetch(`${base}/report`)).text()).toContain("abc123");
+    expect((await fetch(`${base}/page`, { headers: { origin: "https://example.com" } })).status).toBe(403);
   });
 
   it("names the build the header source gives instead of the slot's dev server", async () => {

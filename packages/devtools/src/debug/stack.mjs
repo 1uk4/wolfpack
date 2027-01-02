@@ -19,7 +19,7 @@ async function quiet() {
 }
 
 export async function startDebugStack({ build, tokensPerSecond, recording, size, conditions = [], faults = [], settle = false }) {
-  const { parseRecord } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
+  const { parseRecord, renderReport } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
   const { startRecording } = await import(pathToFileURL(path.join(ROOT, "packages/devtools/dist/debug/recorder/start.js")).href);
   let idLog;
   let wolfLog;
@@ -57,7 +57,7 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
         conditions: ["throwaway-hub", "scripted-model", ...conditions],
         dataSize,
       });
-      const debug = createDebugCollector({ parse: parseRecord, dir: `${dir}/debug`, header });
+      const debug = createDebugCollector({ parse: parseRecord, render: renderReport, dir: `${dir}/debug`, header });
       const upstream = hubDelayMs ? `http://127.0.0.1:${await delayed("consoleHub", Number(new URL(hubUrl).port), { delayMs: hubDelayMs })}` : hubUrl;
       const server = createSlotProxy({ staticDir: build.dir, hub: { url: upstream }, debug });
       const port = await freePort();

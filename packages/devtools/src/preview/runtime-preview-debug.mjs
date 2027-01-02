@@ -26,7 +26,14 @@ const jsonOf = (line) => {
   }
 };
 
-export function createDebugCollector({ parse, dir, header, now = Date.now }) {
+const VIEWS = { "GET /__debug/page": ["html", "text/html"], "GET /__debug/report": ["text", "text/plain"] };
+const PAGE_HEADERS = {
+  "cache-control": "no-store",
+  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+};
+
+export function createDebugCollector({ parse, render, saved, dir, header, now = Date.now }) {
   let file;
   let size = 0;
   const append = (text) => {
@@ -62,8 +69,19 @@ export function createDebugCollector({ parse, dir, header, now = Date.now }) {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(JSON.stringify(body));
   };
+  const show = (res, [format, type]) => {
+    if (!render) return answer(res, 404, { error: "this worktree's debug package cannot render a page: build it" });
+    try {
+      const body = render(saved ? saved() : file ? [fs.readFileSync(file, "utf8")] : [], format);
+      res.writeHead(200, { ...PAGE_HEADERS, "content-type": `${type}; charset=utf-8` });
+      res.end(body);
+    } catch {
+      answer(res, 500, { error: "the run cannot be shown" });
+    }
+  };
   const handle = (req, res) => {
     const route = `${req.method} ${(req.url ?? "").split("?")[0]}`;
+    if (Object.hasOwn(VIEWS, route)) return show(res, VIEWS[route]);
     if (route === "GET /__debug/run") {
       if (!file) return answer(res, 404, { error: "no records yet: open the console of this slot" });
       res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });

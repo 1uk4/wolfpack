@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareRuns, judgeRuns, parseRun } from "../../../debug/dist/index.js";
 
-const filesOf = (from) =>
+export const filesOf = (from) =>
   fs.statSync(from).isDirectory()
     ? fs
         .readdirSync(from)

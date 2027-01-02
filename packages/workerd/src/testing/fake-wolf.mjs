@@ -18,7 +18,8 @@ let openStreams = 0;
 /** A typed thread event as real wolfd emits it: `id: <boot>:<seq>` plus an enveloped event. */
 const sse = (n, text) =>
   `id: b1:${n}\ndata: ${JSON.stringify({ type: "text-delta", id: n, threadId: "x", at: "2026-01-01T00:00:00.000Z", actor: { id: name, kind: "wolf" }, text })}\n\n`;
-const server = createServer((req, res) => {
+const answerDelayMs = Number(process.env.FAKE_ANSWER_DELAY_MS ?? 0);
+const handle = (req, res) => {
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
   if (p === "/crash") process.exit(1);
@@ -189,7 +190,8 @@ const server = createServer((req, res) => {
     return;
   }
   json(res, 404, { code: "not_found", message: "fake", retryable: false });
-});
+};
+const server = createServer((req, res) => void setTimeout(handle, answerDelayMs, req, res));
 
 if (args.includes("--socket")) {
   const sock = arg("--socket");

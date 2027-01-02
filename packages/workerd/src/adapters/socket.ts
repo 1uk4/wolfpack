@@ -4,15 +4,15 @@ import { request } from "node:http";
 export const UNIX_PREFIX = "unix:";
 export const socketOf = (upstream: string): string | undefined => (upstream.startsWith(UNIX_PREFIX) ? upstream.slice(UNIX_PREFIX.length) : undefined);
 
-/** True when a live /v1 server answers GET /v1/wolves on the unix socket at `path`. */
-export function probeSocket(path: string, timeoutMs = 1000): Promise<boolean> {
+/** GET /v1/wolves on the unix socket at `path`. Only "gone" (nobody listening) makes the socket safe to remove; "silent" may be a busy wolfd. */
+export function probeSocket(path: string, timeoutMs = 1000): Promise<"live" | "gone" | "silent"> {
   return new Promise((resolve) => {
     const req = request({ socketPath: path, path: "/v1/wolves", method: "GET", timeout: timeoutMs }, (res) => {
       res.resume();
-      resolve(res.statusCode === 200);
+      resolve(res.statusCode === 200 ? "live" : "silent");
     });
     req.on("timeout", () => req.destroy());
-    req.on("error", () => resolve(false));
+    req.on("error", (e: NodeJS.ErrnoException) => resolve(["ENOENT", "ECONNREFUSED", "ENOTSOCK"].includes(e.code ?? "") ? "gone" : "silent"));
     req.end();
   });
 }

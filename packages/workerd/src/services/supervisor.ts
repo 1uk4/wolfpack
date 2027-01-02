@@ -95,6 +95,7 @@ export interface ChildStatus {
 
 const SERVING = /serving (https?:\/\/\S+|unix:\S+)/;
 const ADOPT_POLL_MS = 1000;
+const ADOPT_ANSWER_MS = 10_000;
 const SAVED_MARGIN_MS = 1000;
 
 /**
@@ -337,19 +338,20 @@ export class Supervisor implements WolfRegistry {
   }
 
   /**
-   * Socket mode: a live wolfd already answering on the wolf's socket is an orphan of a previous workerd — adopt it
-   * (never a second wolfd on the same den). A socket file nobody answers on is stale: remove it, then spawn.
+   * Socket mode: a wolfd already listening on the wolf's socket is an orphan of a previous workerd — adopt it
+   * (never a second wolfd on the same den), offline until it answers. A socket file nobody listens on is stale: remove it, then spawn.
    */
   private async adoptOrSpawn(c: Child, launch: number): Promise<void> {
     const sock = c.config.serve.socket;
-    const live = await probeSocket(sock);
+    const probe = await probeSocket(sock);
     if (this.stopping || c.launches !== launch || c.state !== "starting") return;
-    if (live) {
+    if (probe !== "gone") {
       c.adopted = true;
       c.url = UNIX_PREFIX + sock;
-      c.state = "online";
-      this.line(c, `supervisor: adopted orphan wolfd on ${sock}`);
-      this.watchAdopted(c, sock);
+      if (probe === "live") c.state = "online";
+      const silent = probe === "silent" ? "; it did not answer: offline until it does, socket kept, no second wolfd" : "";
+      this.line(c, `supervisor: adopted orphan wolfd on ${sock}${silent}`);
+      this.watchAdopted(c, sock, probe === "silent");
       return;
     }
     if (existsSync(sock)) {
@@ -364,20 +366,34 @@ export class Supervisor implements WolfRegistry {
     this.launch(c, ["--socket", sock]);
   }
 
-  /** An adopted wolfd has no process handle; poll it and fall back to the restart path if it stops answering. */
-  private watchAdopted(c: Child, sock: string): void {
-    c.adoptTimer = setInterval(() => {
-      void probeSocket(sock).then((alive) => {
-        if (alive || !c.adoptTimer || this.stopping) return;
-        clearInterval(c.adoptTimer);
-        c.adoptTimer = null;
-        c.url = null;
-        c.adopted = false;
-        this.line(c, "supervisor: adopted wolfd stopped answering");
-        this.scheduleRestart(c);
+  /** An adopted wolfd has no process handle; poll it and fall back to the restart path only once nothing listens on its socket. */
+  private watchAdopted(c: Child, sock: string, silent: boolean): void {
+    let probing = false;
+    const timer = setInterval(() => {
+      if (probing) return;
+      probing = true;
+      void probeSocket(sock, ADOPT_ANSWER_MS).then((probe) => {
+        probing = false;
+        if (c.adoptTimer !== timer || this.stopping) return;
+        if (probe === "live") {
+          if (silent) this.line(c, "supervisor: adopted wolfd answers");
+          silent = false;
+          c.state = "online";
+        } else if (probe === "silent") {
+          if (!silent) this.line(c, "supervisor: adopted wolfd did not answer; left running, not restarted");
+          silent = true;
+        } else {
+          clearInterval(timer);
+          c.adoptTimer = null;
+          c.url = null;
+          c.adopted = false;
+          this.line(c, "supervisor: adopted wolfd stopped answering");
+          this.scheduleRestart(c);
+        }
       });
     }, ADOPT_POLL_MS);
-    c.adoptTimer.unref();
+    c.adoptTimer = timer;
+    timer.unref();
   }
 
   /**

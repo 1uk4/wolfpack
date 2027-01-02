@@ -513,7 +513,7 @@ export function createEventBus(opts: EventBusOptions = {}) {
       const sub: Sub = { res, send };
       // Subscribed in the same tick as the replay was written: no event falls between.
       subs.add(sub);
-      res.write(": connected\n\n");
+      res.write(from === undefined ? `: connected\nid: ${boot}:${seq}\n\n` : ": connected\n\n");
       let unsubActivity: () => void = () => {};
       if (activity) {
         // Activity is lossy and unsequenced: no `id:` line (the Last-Event-ID cursor is untouched) and no replay; a client that

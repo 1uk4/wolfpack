@@ -519,6 +519,13 @@ export class StubServer {
         // The stub emits no memory events: an open, empty stream.
         res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
         res.write(": connected\n\n");
+        res.once(
+          "close",
+          clearInterval.bind(
+            null,
+            setInterval(() => res.write(": ka\n\n"), 25_000),
+          ),
+        );
         return;
       }
       default: {

@@ -14,6 +14,8 @@ export interface V1ClientOptions {
   requestTimeoutMs?: number;
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
+  /** Longest wait (ms) for a stream's headers, then for its next bytes (pings count); keep above server pings and the hub relay's 30 s head timeout. Default 70000; <= 0 is off. */
+  streamSilenceMs?: number;
   /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb-read/client). The SDK does not depend on the KB package. */
   mirror?: (req: KbSearchBody) => KbSearchHit[];
   /**
@@ -92,6 +94,23 @@ export function onePage(data: unknown, schema?: unknown): unknown {
   return data;
 }
 
+class StreamSilent extends Error {}
+const limited = (ms: number) => ms > 0 && Number.isFinite(ms);
+
+async function readWithin<T>(read: Promise<T>, ms: number): Promise<T> {
+  if (!limited(ms)) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silent = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StreamSilent(`stream received nothing for ${ms} ms`)), ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+  try {
+    return await Promise.race([read, silent]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function newKey(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (c?.randomUUID) return c.randomUUID();
@@ -141,6 +160,10 @@ export class V1Core {
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
   }
 
+  private get silenceMs(): number {
+    return this.opts.streamSilenceMs ?? 70_000;
+  }
+
   /** Validate the v1 request against the route's schemas and build the request to send. */
   private plan(method: string, path: string, args: CallArgs): { route: V1Route; call: Call; args: CallArgs } {
     const route = findV1Route(method, path);
@@ -177,14 +200,15 @@ export class V1Core {
     if (args.signal?.aborted) ctl.abort();
     else args.signal?.addEventListener("abort", onAbort, { once: true });
     // A machine command waits 30 s: the hub's own 504 (past its 25 s wait for the machine) must be able to arrive before we give up.
-    const ms = this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000);
+    const ms = stream ? this.silenceMs : (this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000));
     let timedOut = false;
-    const handle = stream
-      ? undefined
-      : setTimeout(() => {
-          timedOut = true;
-          ctl.abort();
-        }, ms);
+    const handle =
+      stream && !limited(ms)
+        ? undefined
+        : setTimeout(() => {
+            timedOut = true;
+            ctl.abort();
+          }, ms);
     let res: Response;
     try {
       res = await this.fetchFn(url, {
@@ -321,13 +345,14 @@ export class V1Core {
     const base = this.opts.streamRetryBaseMs ?? 500;
     let lastId = args0.lastEventId;
     let failures = 0;
+    let silences = 0;
     for (;;) {
       if (args.signal?.aborted) return;
       let got = 0;
       try {
         const fresh = args0.freshQuery?.();
         const attempt = { ...args0, ...(fresh ? { query: { ...args0.query, ...fresh } } : {}), ...(lastId !== undefined ? { lastEventId: lastId } : {}) };
-        for await (const f of this.frames(method, path, attempt)) {
+        for await (const f of this.frames(method, path, attempt, () => (silences = 0))) {
           got++;
           failures = 0;
           if (f.id !== undefined) {
@@ -347,11 +372,12 @@ export class V1Core {
       } catch (e) {
         if (args.signal?.aborted) return;
         const transient = !(e instanceof V1ClientError) || (e.status ?? 0) >= 500 || e.code === "timeout" || e.code === "rate_limited";
-        if (!transient || ++failures > 8) throw e;
+        if (e instanceof StreamSilent) silences++;
+        else if (!transient || ++failures > 8) throw e;
       }
       if (args.signal?.aborted) return;
       await new Promise<void>((done) => {
-        const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures - 1)));
+        const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures + silences - 1)));
         args.signal?.addEventListener(
           "abort",
           () => {
@@ -364,8 +390,8 @@ export class V1Core {
     }
   }
 
-  /** One SSE route: the raw frames (`data` is the frame payload). */
-  async *frames(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<{ id?: string; data: string }> {
+  /** One SSE route: the raw frames (`data` is the frame payload); throws when the stream goes silent. */
+  async *frames(method: string, path: string, args0: CallArgs = {}, onBytes?: () => void): AsyncGenerator<{ id?: string; data: string }> {
     const { route, call, args } = this.plan(method, path, args0);
     const hook: { close?: () => void } = {};
     const res = await this.send(route, call, args, true, hook);
@@ -378,8 +404,9 @@ export class V1Core {
     let buf = "";
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await readWithin(reader.read(), this.silenceMs);
         if (done) break;
+        onBytes?.();
         buf += dec.decode(value, { stream: true });
         let i: number;
         while ((i = buf.indexOf("\n\n")) >= 0) {
@@ -398,13 +425,9 @@ export class V1Core {
         }
       }
     } finally {
-      // A consumer that stops early (break, return, throw) must not leave the body open or the abort listener attached.
-      try {
-        await reader.cancel?.();
-      } catch {
-        /* already closed */
-      }
+      // Abort first and don't await the cancel: on a dead connection it may never settle.
       hook.close?.();
+      reader.cancel?.()?.catch(() => {});
       args0.onDisconnect?.();
     }
   }

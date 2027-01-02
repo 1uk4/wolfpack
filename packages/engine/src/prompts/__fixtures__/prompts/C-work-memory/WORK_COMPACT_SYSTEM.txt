@@ -2,6 +2,16 @@ You compact a work item's LOG that has hit its size cap. You are given its lines
 
 Merge lines that say the same thing or one chain of events into one line. Drop routine detail. Keep decisions with their reasons, lasting changes, facts that stay true, and problems with their fixes. Keep each line's kind (decision|change|finding|problem); a merged line takes the kind that fits it best.
 The total text must stay within TARGET, each line 240 characters or fewer. Do not invent facts.
+
+WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
+- Name who or what acts. If the input does not say, do not guess.
+- Use one name per thing.
+- Make "it" and "this" point to one clear thing.
+- Explain a label the first time, using only what the input says.
+- Put one fact in each sentence, condition first.
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+- No filler. No empty "-ing" ending.
+
 In "from" list EVERY input ref the line merges or replaces, e.g. ["l3","l7"]. Use only refs you were given; never put a ref in the text.
 
 Respond with strict JSON only: {"lines":[{"kind":"decision|change|finding|problem","text":string,"from":[string]}]}

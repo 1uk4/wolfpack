@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
+  CLARITY_BLOCK,
   CRAWL_CONSOLIDATE_SYSTEM,
   CRAWL_JOURNEY_SYSTEM,
   CRAWL_OBSERVER_SYSTEM,
@@ -115,6 +116,7 @@ export function partsByHeading(text: string): CatalogPart[] | undefined {
 }
 
 const PIPELINE_FRAGMENTS: Record<string, string> = {
+  "pipeline.clarity-block": "the memory and KB prompts",
   "pipeline.distill-graduation": "pipeline.distill",
   "pipeline.distill-graduation-standing": "pipeline.distill",
   "pipeline.observer-user": "pipeline.observer",
@@ -157,7 +159,7 @@ function withShape(e: CatalogEntry): CatalogEntry {
           ...base,
           shape: "fragment",
           partOf: parent,
-          position: e.id.endsWith("-user") ? "user message" : "appended to the system prompt",
+          position: e.id.endsWith("-user") ? "user message" : e.id === "pipeline.clarity-block" ? "inside the system prompt" : "appended to the system prompt",
           sentWhen: "each pipeline run",
         };
       return { ...base, shape: "complete", sentWhen: "each pipeline run" };
@@ -262,6 +264,15 @@ function pipelineEntries(): CatalogEntry[] {
     ),
   );
   return [
+    pipeline(
+      "clarity-block",
+      "Shared writing rules",
+      "Clarity block (in the memory and KB prompts; observer and work log get only who acts and certainty)",
+      "Memory and KB prompts that write prose",
+      "packages/work/src/clarity.ts",
+      CLARITY_BLOCK,
+      { constants: ["CLARITY_BLOCK", "CLARITY_SHORT"] },
+    ),
     pipeline("observer", "Memory observation", "Observer system prompt (live conversations)", OBS, MEMORY_PROMPTS, OBSERVER_SYSTEM, {
       schema: ObserverResultSchema,
       constants: ["OBSERVER_SYSTEM", "OBSERVER_GENERAL_FLAG"],

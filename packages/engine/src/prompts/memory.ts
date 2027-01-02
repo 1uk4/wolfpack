@@ -5,6 +5,8 @@
  * while prompt bodies are separated from orchestration code.
  */
 
+import { CLARITY_BLOCK, CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
+
 export const OBSERVER_SYSTEM = `You are the observation agent for a coding assistant.
 
 These records are the ONLY information the assistant will have about this slice of the conversation once the raw messages are compacted out of context. Anything you do not capture here will be forgotten. Anything you distort here will be remembered wrong. Take this seriously.
@@ -47,6 +49,8 @@ Preserve distinguishing details:
 - File paths, line numbers, function names, package names, error codes — verbatim.
 - Numerical results: exact values, units, direction.
 
+${CLARITY_SHORT}
+
 Respond with valid JSON matching the schema.`;
 
 /** Inserted into OBSERVER_SYSTEM only when `memory.generalToDen` is on. */
@@ -80,6 +84,8 @@ Rules:
 - Strip session-specific context (timestamps, "today we", "just now"). This is permanent memory.
 - One subject per topic. When a topic passes about 8,000 characters, split it by subject (a new topic for the second subject) rather than appending to it.
 - Prefer MERGE into an existing topic over creating a near-duplicate. Only reference ids that appear in the input; NEVER invent ids.
+
+${CLARITY_BLOCK}
 
 Respond with valid JSON matching the schema.`;
 

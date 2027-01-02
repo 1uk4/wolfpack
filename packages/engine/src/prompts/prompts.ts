@@ -118,7 +118,9 @@
 
 import { ENTRY_KINDS } from "../config/vocab.js";
 import { KB_TITLE_MAX } from "@wolfpack/kb-core";
+import { CLARITY_BLOCK, CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
 export { KB_TITLE_MAX };
+export { CLARITY_BLOCK, CLARITY_SHORT };
 export { OBSERVER_SYSTEM, OBSERVER_GENERAL_FLAG, CONSOLIDATE_SYSTEM, CRAWL_OBSERVER_SYSTEM, CRAWL_CONSOLIDATE_SYSTEM, CRAWL_JOURNEY_SYSTEM } from "./memory.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -328,9 +330,11 @@ CONVERT, DO NOT LOG:
   - Until <YYYY-MM-DD>: <old fact>. Now <new fact>, because <why, if the topic says>.
   Use the date the topic gives for the change; if it gives none, use the TOPIC DATE. Each line at most two sentences, dated, with a reason only when known. A line keeps the dated substance (what the old fact was, when, why it changed), never a vague "updated". When History would pass about 15 lines, fold the oldest lines into one summary line saying the full earlier text is in versions/, for example "- Earlier history (before <YYYY-MM-DD>): <summary>; see versions/ for prior text." Omit the section when nothing changed.
 - Never write that anything was deployed, shipped, live or verified, even when the source says so. Keep the fact itself. Do not invent status.
-- LEAVE OUT, entirely: ${KB_NO_NOISE}; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" notes, who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
+- LEAVE OUT, entirely: ${KB_NO_NOISE}; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" deployment notes (doubt about a fact stays: an untested cause still reads as not tested), who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
 - Never put a date in a heading or in the body outside History. Never put a hash or id in History (the graduation citation excepted).
 - Do not add facts the topic does not state.
+
+${CLARITY_BLOCK}
 
 ONE SUBJECT EACH. If the topic covers clearly different subjects (for example a design AND a separate incident, or two unrelated systems), return one contribution per subject, at most 4, the main subject first. Otherwise return exactly one. Do not split a single subject into parts.
 
@@ -397,6 +401,8 @@ REWRITE, DO NOT APPEND:
 LEAVE OUT: session narrative ("we then", "the user asked"), test counts and "N tests pass", build/deploy/verified status, who did what, next-step lists, dates (except where a decision's timing is what matters), and anything the plan already says. A commit hash may be kept sparingly, only on a change that is hard to find otherwise.
 Do not invent facts that neither the current record nor the observations state. If nothing in the new observations is worth recording, return the current record unchanged.
 
+${CLARITY_BLOCK}
+
 SOURCES: the CURRENT RECORD lines are numbered [r1], [r2]… and the NEW OBSERVATIONS [o1], [o2]…. For every item, list in "from" the observations it rests on and, when you keep or fold an existing line, that line: e.g. ["o2", "r3"]. An unchanged line keeps its own ref. Use only refs you were given; never put a ref in the text itself.
 
 Respond with valid JSON: {"decisions": [{"decision": string, "why": string, "from": [string]}], "changes": [{"text": string, "from": [string]}], "findings": [{"text": string, "from": [string]}], "problems": [{"text": string, "from": [string]}]}. An empty group is an empty array.`;
@@ -417,6 +423,9 @@ Keep ONLY:
 DROP tool-step narration ("ran a browser check", "read the file", "started the build"), session narrative, test counts, build/deploy status, and anything not worth knowing later.
 NEVER repeat what the recent log lines already say, even in other words.
 At most 6 lines, each 240 characters or fewer. Do not invent facts. An empty array is fine when nothing is worth logging.
+
+${CLARITY_SHORT}
+
 In "from" list the observation refs the line rests on, e.g. ["o2"]. Use only refs you were given; never put a ref in the text.
 
 Respond with strict JSON only: {"lines":[{"kind":"decision|change|finding|problem","text":string,"from":[string]}]}`;
@@ -428,6 +437,9 @@ export const WORK_COMPACT_SYSTEM = `You compact a work item's LOG that has hit i
 
 Merge lines that say the same thing or one chain of events into one line. Drop routine detail. Keep decisions with their reasons, lasting changes, facts that stay true, and problems with their fixes. Keep each line's kind (decision|change|finding|problem); a merged line takes the kind that fits it best.
 The total text must stay within TARGET, each line 240 characters or fewer. Do not invent facts.
+
+${CLARITY_BLOCK}
+
 In "from" list EVERY input ref the line merges or replaces, e.g. ["l3","l7"]. Use only refs you were given; never put a ref in the text.
 
 Respond with strict JSON only: {"lines":[{"kind":"decision|change|finding|problem","text":string,"from":[string]}]}`;
@@ -439,6 +451,8 @@ export const WORK_DISTILL_SYSTEM = `You distill a SHIPPED task's log into lines 
 
 Return at most 5 lines. Each line must be useful to someone reading the feature later: a decision with its reason, a lasting change, a finding that stays true, or a problem with its fix. Skip what the Outcomes or the Record bullets already say, and anything routine.
 No ${KB_NO_NOISE}. Do not invent facts.
+
+${CLARITY_BLOCK}
 
 Respond with strict JSON only: {"lines":[{"group":"Decisions|Changes|Findings|Problems & fixes","text":string}]}`;
 
@@ -526,6 +540,8 @@ WRITING RULES:
 - Be concise: aim for at most ~6,000 characters in the body; the History
   section does not count towards that. Cut redundancy and detail that does not
   help someone using the subject.
+
+${CLARITY_BLOCK}
 
 FRONTMATTER RULES (the entry is machine-read — be disciplined):
 - type MUST be exactly one of: ${[...ENTRY_KINDS, "other"].join(", ")}.

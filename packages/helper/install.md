@@ -297,9 +297,13 @@ This is about the hub, not the helper's own `rollback`. 0.2.1 does not know the 
    Only if it never will again: revoke each key at its service and, if you can still get to that computer, remove the services there with `confirm disconnect`. Then run `helper revoke <id>` on the hub (see below). This cuts off the helper for every wolf on that computer. The console now offers **I removed it there: take it off this list** for each disconnected service. If the service is still listed afterwards, choose it once more.
 4. Only then go back.
 
-**If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. A key or sign-in of that wolf that was still on its way then has to be entered again, and waiting Ask first calls may have expired. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.
+**If you forget this, all services of that wolf stop working**, also those whose key the wolf keeps, until the hub is updated again. Waiting Ask first calls may have expired by then. Other wolves are not affected. Do not delete the hub's files to get around it: update the hub instead.
 
-After the next update, connect the services to the helper again by typing their keys.
+A key or sign-in of that wolf that was still on its way may be lost. **If you had just replaced a key, the old one then stays in use**: enter the new key again after the update. If someone else may know the old key, do not wait for that: revoke it at the service right away.
+
+While the hub runs 0.2.1, `status` on the helper's computer says `The hub refuses this helper. Run enrol with a new code.` That is expected, and 0.2.1 cannot make a code. Leave the helper as it is: after the hub's next update it connects again by itself, normally within about 5 minutes.
+
+After that update, connect the services you disconnected in step 2 to the helper again by typing their keys.
 
 ### The hub's commands and backup
 
@@ -330,7 +334,7 @@ A hub restored from an older copy may show an old connection as connected, or fo
 
 `status` on the computer is the first thing to look at. The helper's log is in `journalctl -u wolfpack-helper`.
 
-- **The hub refuses the helper.** Run `enrol` with a new code. Until then the helper tries again every 5 minutes. Keys are still stored here; to take a service away, use `confirm disconnect` and revoke the key at the service.
+- **The hub refuses the helper.** If the hub was taken back to 0.2.1, do nothing here, see [Before you take Wolfpack back to 0.2.1](#before-you-take-wolfpack-back-to-021). Otherwise run `enrol` with a new code. Until then the helper tries again every 5 minutes. Keys are still stored here; to take a service away, use `confirm disconnect` and revoke the key at the service.
 - **The hub may have been behind this computer**, as after a restore from an older copy or after an answer was lost. `status` lists the connections whose keys are stored here. Check that the console lists them all. The message stays until you enrol again.
 - **An enrolment says that a record on the hub cannot be read.** Run `helper revoke <id>` on the hub; the hub's log names the ID. Revoking that record cannot name the keys that helper's computer still holds: `status` there lists them.
 - **The helper's state is damaged or missing.** `status` says `Not working: the helper does not answer` and that the key fingerprint could not be read. The log has a line that starts `helper refuses everything:`. The stored keys are lost. Note in the console what is connected, and revoke each of those keys at its service. Then uninstall **without** `--keep-state` (section 8), run `helper revoke <id>` on the hub, install again (section 4) and enrol (section 5).

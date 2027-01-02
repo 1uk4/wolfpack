@@ -13,8 +13,14 @@ One JSON line per fact. The first line is the run header, every later line a rec
 - record: `{v, t, src, kind, name, ms?, bytes?, trace?, ids?{thread,msg,seq,item}, tags?{route,stage}}`
 
 `t` is epoch milliseconds, `src` is `console`, `hub` or `wolf`, `kind` is `span`, `count`, `event` or `sample`.
-`parseRecord` refuses any other field, and any value that could carry text: names, ids and stages are short tokens, and
-`route` is a pattern (`/v1/threads/:id`), never a URL. Message text, prompts, keys, environment and file contents are never recorded.
+`parseRecord` refuses any other field and any value outside these shapes: `name` and `tags.stage` are up to 64 letters,
+digits, `.`, `_` or `-`; `trace`, `ids.thread`, `ids.msg` and `ids.item` are up to 80 of those, `:`, `~` or `/`, starting with a
+letter or digit; `route` is a pattern (`/v1/threads/:id`), never a URL. The shapes keep out prose and absolute paths, not every
+short word: writers put only ids there. Message text, prompts, keys, environment and file contents are never recorded.
+
+The header's `commit` and `dirty` describe the whole tree at run time; `tree` is a hash of the uncommitted changes, and runs
+whose code differs, or cannot be told, are never judged together. `consoleExportCommit` and `consoleExportDirty` name what a
+reused console export was built from. A run that fills 20 MB, or whose file was removed, says `recorder.dropped`: its verdicts are `not proven`.
 
 ## Hub records (throwaway stack only)
 
@@ -67,7 +73,8 @@ node packages/devtools/src/debug/run.mjs rules <before> --after <after>   # both
 
 The limits are starting limits, all in `src/rules/limits.ts`: change a number there. Runs are grouped by data size; runs of one call must share build type, conditions and commit. Seven rules are judged per size; the
 growth rule needs two sizes, which may differ in nothing else. A verdict is `pass`, `fail` or `not proven`: fewer than 3 runs, a
-1-minute load at start or end of at least the CPU count, dropped records or missing data are always `not proven`. There is no
+1-minute load at start or end of at least the CPU count, dropped records or missing data are always `not proven`, and so is
+a pass of "no long block" or "idle" where a source's regular samples stop for longer than recorded blocks explain. There is no
 overall score. `--save` adds three quiet windows (before work, idle, page told it is hidden) and waits for a quiet host.
 
 A rule is a file in `packages/debug/src/rules/` plus one line in its `index.ts`. Today "send only what changed" and "waits are
@@ -85,6 +92,7 @@ An agent slot (`wolfpack run preview -- slot get <worktree>`) records its consol
 curl -s http://127.0.0.1:<port>/__debug/run
 ```
 
-The run lasts as long as the slot process. Run files stay on this machine, in `preview/debug/` of the wolfpack home directory:
-at most 20, none older than 7 days. The console side (`apps/console/src/shared/debug`) exists only under
+The run lasts as long as the slot process. Run files stay on this machine, in `preview/debug/` of the wolfpack home directory.
+Retention is applied only when a new run starts: it then removes runs older than 7 days and all but the newest 20, except those
+of a process still running. Until then older files stay. The console side (`apps/console/src/shared/debug`) exists only under
 `NEXT_PUBLIC_PREVIEW_DEBUG=1`, which the slot runner sets; `pnpm build:static` fails if any of it is in the bundle.

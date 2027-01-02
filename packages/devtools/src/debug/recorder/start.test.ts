@@ -243,3 +243,17 @@ describe("wolf recorder across a retried request", () => {
     ).toEqual([]);
   });
 });
+
+describe("wolf recorder", () => {
+  it("never throws into the wolf on a message it cannot read", async () => {
+    const stop = startRecording({ src: "wolf", write: () => {}, probes: wolfProbes });
+    closers.push(stop);
+    const thrown: unknown[] = [];
+    const uncaught = (error: unknown) => thrown.push(error);
+    process.prependListener("uncaughtException", uncaught);
+    closers.push(() => process.off("uncaughtException", uncaught));
+    for (const name of ["submit", "resent", "model", "engine", "sent"]) channel(`wolfpack:wolf.${name}`).publish(undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(thrown).toEqual([]);
+  });
+});

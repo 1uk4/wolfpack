@@ -20,11 +20,17 @@ export function parseRun(text: string): Run {
 
 const sizeOf = (run: Run) => JSON.stringify(run.header.dataSize && Object.entries(run.header.dataSize).sort(([a], [b]) => a.localeCompare(b)));
 
-const SAME: Record<string, (run: Run) => string> = {
+function codeOf(run: Run): unknown {
+  const { commit, dirty, tree } = run.header;
+  if (commit && dirty === false) return commit;
+  return commit && tree ? `${commit} ${tree}` : run;
+}
+
+const SAME: Record<string, (run: Run) => unknown> = {
   "build type": (run) => run.header.build,
   conditions: (run) => JSON.stringify([...run.header.conditions].sort()),
   "data size": sizeOf,
-  commit: (run) => `${run.header.commit} ${run.header.dirty}`,
+  commit: codeOf,
 };
 
 function refuse(runs: Run[], fields: string[]) {

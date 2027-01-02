@@ -74,6 +74,7 @@ export async function startStack({
   prepare,
   received,
   front,
+  onStart,
 }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
@@ -88,7 +89,9 @@ export async function startStack({
     stopping = true;
     for (const step of steps.splice(keep ? 1 : 0).reverse()) await step();
   }
+  onStart?.(stop);
   const run = (name, cmd, args, options) => {
+    if (stopping) throw new Error("the stack is stopping");
     const out = fs.openSync(`${dir}/logs/${name}.log`, "a");
     const c = spawn(cmd, args, { ...options, detached: true, stdio: ["pipe", out, out] });
     fs.closeSync(out);
@@ -305,7 +308,7 @@ export async function startStack({
       },
     };
   } catch (e) {
-    console.error(`stack failed; folder kept at ${dir}`);
+    if (!stopping) console.error(`stack failed; folder kept at ${dir}`);
     await stop({ keep: true });
     throw e;
   }

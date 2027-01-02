@@ -31,6 +31,7 @@ writeFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "public/bu
 
 const nextConfig: NextConfig = {
   output: "export",
+  ...(process.env.WOLFPACK_EXPORT_DIR ? { distDir: process.env.WOLFPACK_EXPORT_DIR } : {}),
   // Always defined, so the bundler folds the design-catalogue flag to a constant and a product build carries no catalogue chunk.
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,

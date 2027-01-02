@@ -32,6 +32,12 @@ describe("the debug report", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("shows the commit of a reused console export beside the code's own", () => {
+    const text = renderReport([run(slow, { consoleExportCommit: "0ld456" })], "text");
+    expect(text).toContain("abc123");
+    expect(text).toContain("0ld456");
+  });
+
   it("says why runs cannot be judged together, and what to do with no run", () => {
     expect(renderReport([run(slow), run(slow, { commit: "def456" })], "text")).toContain("refused: runs differ in commit");
     expect(renderReport([], "text")).toContain("No records yet");

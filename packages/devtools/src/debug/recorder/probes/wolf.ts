@@ -2,8 +2,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Fact, Probe } from "../probe.js";
+import { quietly } from "../quietly.js";
 
-const ID = /^[A-Za-z0-9_.:~/-]{1,80}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_.:~/-]{0,79}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const TRACE = /trace;desc="([0-9a-f]{16})"/;
 const TURN_CONTEXT = Symbol.for("wolfpack.turnContext");
@@ -61,8 +62,9 @@ export const wolfTurns: Probe = (emit) => {
   const calls = new WeakMap<object, { fact: Fact; from: number }>();
   const subscriptions: [string, (message: never) => void][] = [];
   const on = <M>(channel: string, handle: (message: M) => void) => {
-    subscriptions.push([channel, handle as (message: never) => void]);
-    subscribe(channel, handle as (message: unknown) => void);
+    const safe = (message: unknown) => quietly(() => handle(message as M));
+    subscriptions.push([channel, safe]);
+    subscribe(channel, safe);
   };
   const idsOf = (thread: string, msg?: string) => ({ thread, ...(msg ? { msg } : {}) });
   const turnIds = (thread: string) => {
@@ -93,11 +95,13 @@ export const wolfTurns: Probe = (emit) => {
       const scope: Scope = { thread: m.thread, ...(typeof header === "string" && ID.test(header) ? { msg: header } : {}), done: false };
       submits.set(m.req, scope);
       scopes.enterWith(scope);
-      m.res.once("close", () => {
-        scope.done = true;
-        const stage = scope.disposition ?? "refused";
-        emit({ t, kind: "span", name: "submit", ms: performance.now() - from, ids: idsOf(scope.thread, scope.msg), tags: { stage } });
-      });
+      m.res.once("close", () =>
+        quietly(() => {
+          scope.done = true;
+          const stage = scope.disposition ?? "refused";
+          emit({ t, kind: "span", name: "submit", ms: performance.now() - from, ids: idsOf(scope.thread, scope.msg), tags: { stage } });
+        }),
+      );
       return;
     }
     const scope = submits.get(m.req);

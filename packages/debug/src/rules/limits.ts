@@ -1,6 +1,7 @@
 export const STARTING_LIMITS = {
   "runs needed for a verdict": 3,
   "long block, ms": 200,
+  "recording: longest gap between samples beyond recorded blocks, ms": 2000,
   "idle: console requests per second": 0.1,
   "idle: events applied per second": 0.1,
   "idle: wolf CPU ms per second": 20,

@@ -51,8 +51,11 @@ if (values.save && values.recording === "off") throw new Error("--save needs rec
 const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "usage", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
 execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
 const recording = values.recording !== "off";
-const build = await ensureExport({ root: ROOT, recording });
-console.log(`console export: commit ${build.commit}${build.dirty ? " (dirty)" : ""}, ${build.reused ? "reused" : "built now"}`);
+const build = await ensureExport({ root: ROOT, recording, save: values.save && path.resolve(values.save) });
+const named = (commit, dirty) => `${commit}${dirty ? " (dirty)" : ""}`;
+console.log(
+  `code: commit ${named(build.commit, build.dirty)}; console export from ${named(build.consoleExportCommit, build.consoleExportDirty)}, ${build.reused ? "reused" : "built now"}`,
+);
 
 if (values.size) process.env.TMPDIR ??= "/var/tmp";
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "debug-home-"));
@@ -64,15 +67,27 @@ const words = faults.find((f) => f.words)?.words;
 const workload = ["words", "tokens-per-second", "messages", "queued"].filter((name) => name !== "words" || !words).map((name) => `${name}-${values[name]}`);
 const waited = waitSeconds === 8 ? [] : [`wait-${waitSeconds}`];
 const conditions = [...workload, ...waited, ...(values.save ? ["idle-windows", "unseen-emulated"] : [])];
+let stopStack = async () => {};
+let closeBrowser = async () => {};
+let stopping;
+const stop = () =>
+  (stopping ??= closeBrowser()
+    .catch(() => {})
+    .then(() => stopStack())
+    .finally(() => fs.rmSync(home, { recursive: true, force: true })));
+let started = false;
+let interrupted;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(signal, () => (interrupted ??= stop().then(() => process.exit(started && action === "serve" ? 0 : 130))));
 const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, faults, settle: Boolean(values.save) };
-const stack = await startDebugStack(options).catch((e) => {
-  fs.rmSync(home, { recursive: true, force: true });
+const stack = await startDebugStack({ ...options, onStart: (early) => (stopStack = early) }).catch(async (e) => {
+  await interrupted;
+  await stop();
   throw e;
 });
+stopStack = stack.stop;
+started = true;
 if (stack.data) console.log(`made-up data ${values.size} (sizes taken from one pack): ${JSON.stringify(stack.data)}`);
-let stopping;
-const stop = () => (stopping ??= stack.stop().finally(() => fs.rmSync(home, { recursive: true, force: true })));
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => void stop().then(() => process.exit(0)));
 
 if (action === "serve") console.log(`console: ${stack.console}\nsign in: ${stack.pairUrl}\nchat line: !say <words> <tag>   Ctrl-C stops`);
 else
@@ -89,9 +104,14 @@ else
           queued: Number(values.queued),
           recording,
           save: values.save && path.resolve(values.save),
+          tmpDir: home,
+          onBrowser: (close) => (closeBrowser = close),
         }),
       ),
     );
+  } catch (e) {
+    await interrupted;
+    throw e;
   } finally {
     await stop();
   }

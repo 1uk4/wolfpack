@@ -68,7 +68,7 @@ function joinedRead(records) {
   }
 }
 
-export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond, waitMs = 8000 }) {
+export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond, waitMs = 8000, tmpDir, onBrowser }) {
   if (faults.length) assertThrowaway(stack);
   const { chromium } = await import("playwright-core");
   const { timelines, turns } = await import("../../../debug/dist/index.js");
@@ -76,7 +76,12 @@ export async function check(stack, { words, messages, queued, recording, save, f
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined),
     args: ["--enable-precise-memory-info"],
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+    env: { ...process.env, TMPDIR: tmpDir },
   });
+  onBrowser(() => browser.close());
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const sent = [];

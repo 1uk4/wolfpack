@@ -1,4 +1,5 @@
 import type { DebugRecord, RunHeader } from "../record.js";
+import { STARTING_LIMITS } from "./limits.js";
 
 export interface Run {
   header: RunHeader;
@@ -31,6 +32,15 @@ export const median = (values: number[]) => {
 export const spread = (values: number[]) => `median ${round(median(values))}, ${round(Math.min(...values))} to ${round(Math.max(...values))}`;
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export const named = (run: Run, src: DebugRecord["src"], name: string) => run.records.filter((r) => r.src === src && r.name === name);
+
+const SILENCE = STARTING_LIMITS["recording: longest gap between samples beyond recorded blocks, ms"];
+
+export function recorded(run: Run, src: DebugRecord["src"], sample: string, from: number, until: number): boolean {
+  const samples = named(run, src, sample).filter((r) => r.t >= from && r.t <= until);
+  const blocks = run.records.filter((r) => r.src === src && (r.name === "long-task" || r.name === "loop.delay.max"));
+  const edges = [from, ...samples.map((r) => r.t).sort((a, b) => a - b), until];
+  return edges.slice(1).every((end, i) => end - edges[i]! - sum(blocks.filter((b) => b.t > edges[i]! && b.t <= end).map((b) => b.ms!)) <= SILENCE);
+}
 
 export const notProven = (why: string, measured: string[] = []): Finding => ({ result: "not proven", why, measured });
 

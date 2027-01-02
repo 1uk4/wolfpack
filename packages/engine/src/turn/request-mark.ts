@@ -9,9 +9,11 @@ export const requestMarkExtension = defineExtension({
     hook(GenerationTask, {
       beforeRequest: async (_request, api, context) => {
         if (!requests.hasSubscribers) return undefined;
-        const live = await api.snapshot(LiveDoc, api.conversationId, context);
-        const inputs = live?.run?.inputs.map(Number) ?? [];
-        requests.publish({ conversation: String(api.conversationId), inputs, attempt: live?.generation?.attempt ?? 1 });
+        try {
+          const live = await api.snapshot(LiveDoc, api.conversationId, context);
+          const inputs = live?.run?.inputs.map(Number) ?? [];
+          requests.publish({ conversation: String(api.conversationId), inputs, attempt: live?.generation?.attempt ?? 1 });
+        } catch {}
         return undefined;
       },
     }),

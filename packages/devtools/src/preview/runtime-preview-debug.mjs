@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +9,42 @@ const KEEP_MS = 7 * 86_400_000;
 const MAX_POST = 256 * 1024;
 const MAX_RUN = 20 * 1024 * 1024;
 
+export function codeAt(cwd, leaveOut) {
+  const git = (at, ...args) => execFileSync("git", args, { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
+  try {
+    const root = git(cwd, "rev-parse", "--show-toplevel").trim();
+    const inside = leaveOut && path.relative(root, fs.existsSync(leaveOut) ? fs.realpathSync(leaveOut) : path.resolve(leaveOut));
+    const paths = ["--", ".", ...(inside && !inside.startsWith("..") ? [`:(exclude)${inside}`] : [])];
+    const commit = git(root, "rev-parse", "--short=12", "HEAD").trim();
+    if (!git(root, "status", "--porcelain", ...paths)) return { commit, dirty: false };
+    const hash = createHash("sha256").update(git(root, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv", ...paths));
+    for (const name of git(root, "ls-files", "-z", "--others", "--exclude-standard", ...paths)
+      .split("\0")
+      .filter(Boolean)) {
+      const full = path.join(root, name);
+      const stat = fs.lstatSync(full);
+      const content = stat.isSymbolicLink() ? fs.readlinkSync(full) : stat.isFile() ? fs.readFileSync(full) : "";
+      hash.update(`\0${name}\0${content.length}\0`).update(content);
+    }
+    return { commit, dirty: true, tree: hash.digest("hex").slice(0, 16) };
+  } catch {
+    return { commit: null, dirty: null };
+  }
+}
+
+const running = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+};
+const heldByAnother = (file) => {
+  const pid = Number(/Z-(\d+)\.jsonl$/.exec(file)?.[1]);
+  return pid > 0 && pid !== process.pid && running(pid);
+};
+
 function prune(dir, now) {
   const runs = fs
     .readdirSync(dir)
@@ -14,7 +52,7 @@ function prune(dir, now) {
     .map((f) => ({ file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }))
     .sort((a, b) => b.at - a.at);
   runs.forEach((r, i) => {
-    if (i >= KEEP_RUNS - 1 || now - r.at > KEEP_MS) fs.rmSync(r.file, { force: true });
+    if ((i >= KEEP_RUNS - 1 || now - r.at > KEEP_MS) && !heldByAnother(r.file)) fs.rmSync(r.file, { force: true });
   });
 }
 
@@ -35,13 +73,15 @@ const PAGE_HEADERS = {
 
 export function createDebugCollector({ parse, render, saved, dir, header, now = Date.now }) {
   let file;
+  let first;
   let size = 0;
-  const append = (text) => {
-    if (!file) {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  let full = false;
+  const create = () => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!first) {
       prune(dir, now());
       const run = `${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${process.pid}`;
-      const first = {
+      first = {
         v: 1,
         run,
         build: "next-dev",
@@ -53,17 +93,41 @@ export function createDebugCollector({ parse, render, saved, dir, header, now = 
         repeat: 1,
       };
       file = path.join(dir, `${run}.jsonl`);
-      fs.writeFileSync(file, `${JSON.stringify(first)}\n`, { mode: 0o600 });
     }
-    if (size + text.length > MAX_RUN) return false;
+    fs.writeFileSync(file, `${JSON.stringify(first)}\n`, { mode: 0o600, flag: "wx" });
+    size = 0;
+    full = false;
+  };
+  const put = (text) => {
+    const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_APPEND);
+    try {
+      fs.writeFileSync(fd, text);
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+  const dropped = (src) => put(`${JSON.stringify({ v: 1, t: now(), src, kind: "count", name: "recorder.dropped" })}\n`);
+  const append = (records) => {
+    if (!first) create();
+    else if (!fs.existsSync(file)) {
+      create();
+      dropped(records[0].src);
+    }
+    if (full) return false;
+    const text = records.map((r) => `${JSON.stringify(r)}\n`).join("");
+    if (size + text.length > MAX_RUN) {
+      full = true;
+      dropped(records[0].src);
+      return false;
+    }
     size += text.length;
-    fs.appendFileSync(file, text);
+    put(text);
     return true;
   };
   const take = (values) => {
     const good = values.map((value) => parse(value)).filter(Boolean);
-    const full = good.length > 0 && !append(good.map((r) => `${JSON.stringify(r)}\n`).join(""));
-    return { accepted: good.length, full };
+    const refused = good.length > 0 && !append(good);
+    return { accepted: good.length, full: refused };
   };
   const answer = (res, status, body) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -84,8 +148,13 @@ export function createDebugCollector({ parse, render, saved, dir, header, now = 
     if (Object.hasOwn(VIEWS, route)) return show(res, VIEWS[route]);
     if (route === "GET /__debug/run") {
       if (!file) return answer(res, 404, { error: "no records yet: open the console of this slot" });
-      res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
-      return fs.createReadStream(file).pipe(res);
+      const stream = fs.createReadStream(file);
+      stream.once("error", () => (res.headersSent ? res.destroy() : answer(res, 404, { error: "the run file is gone" })));
+      stream.once("open", () => {
+        res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+        stream.pipe(res);
+      });
+      return;
     }
     if (route !== "POST /__debug/records") return answer(res, 404, { error: "not found" });
     const chunks = [];

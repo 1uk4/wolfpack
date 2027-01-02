@@ -1,6 +1,6 @@
 import type { DebugRecord } from "../record.js";
 import { STARTING_LIMITS } from "./limits.js";
-import { named, notProven, type Rule, type Run, sum, within } from "./rule.js";
+import { named, notProven, recorded, type Rule, type Run, sum, within } from "./rule.js";
 
 const LIMITS = {
   requests: STARTING_LIMITS["idle: console requests per second"],
@@ -23,13 +23,14 @@ function during(run: Run, window: string) {
   const count = (src: DebugRecord["src"], match: (name: string) => boolean) => run.records.filter((r) => r.src === src && match(r.name) && inside(r)).length;
   const cpu = named(run, "wolf", "cpu").filter((r) => inside(r) && r.t - 1000 >= mark.t);
   const seconds = mark.ms / 1000;
-  const seen = named(run, "console", "recorder.cost").length > 0;
+  const seen = recorded(run, "console", "recorder.cost", mark.t, mark.t + mark.ms);
+  const wolf = recorded(run, "wolf", "cpu", mark.t, mark.t + mark.ms);
   return {
     requests: seen ? count("console", (n) => n === "request") / seconds : undefined,
     events: seen ? count("console", (n) => n.startsWith("event.")) / seconds : undefined,
     tasks: seen ? count("console", (n) => n === "long-task") : undefined,
-    models: cpu.length ? count("wolf", (n) => n === "model.request") : undefined,
-    cpu: cpu.length ? sum(cpu.map((r) => r.ms!)) / cpu.length : undefined,
+    models: wolf && cpu.length ? count("wolf", (n) => n === "model.request") : undefined,
+    cpu: wolf && cpu.length ? sum(cpu.map((r) => r.ms!)) / cpu.length : undefined,
   };
 }
 

@@ -17,29 +17,39 @@ const write = (file: string, text: string) => {
 const commit = () => (git("add", "-A"), git("commit", "-qm", "c"), git("rev-parse", "--short=12", "HEAD").trim());
 
 describe("console export for debug runs", () => {
-  it("is reused, under the commit it was built from, until console code changes", async () => {
+  it("is reused until console code changes, while commit and tree describe the code at run time", async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "export-repo-"));
     git("init", "-q");
-    write(".gitignore", "node_modules/\nout/\n");
+    write(".gitignore", "node_modules/\nout/\nout-debug/\n");
     write("apps/console/page.ts", "one");
     const built = commit();
     let builds = 0;
-    const build = () => {
+    const build = ({ out = path.join(root!, "apps/console/static-shell/out") }) => {
       builds++;
-      write("apps/console/static-shell/out/index.html", `build ${builds}`);
+      fs.mkdirSync(out, { recursive: true });
+      fs.writeFileSync(path.join(out, "index.html"), `build ${builds}`);
     };
+    write("apps/console/static-shell/out/index.html", "served by a local preview");
     const first = await ensureExport({ root, recording: true, build });
     expect(first).toMatchObject({ build: "static-export", commit: built, dirty: false, reused: false });
 
     write("docs/note.md", "unrelated");
-    commit();
+    const head = commit();
     const again = await ensureExport({ root, recording: true, build });
-    expect(again).toMatchObject({ reused: true, commit: built, dirty: false });
+    expect(again).toMatchObject({ reused: true, commit: head, dirty: false, consoleExportCommit: built });
+    expect(fs.readFileSync(path.join(root, "apps/console/static-shell/out/index.html"), "utf8")).toBe("served by a local preview");
     expect(fs.readFileSync(path.join(again.dir, "index.html"), "utf8")).toBe("build 1");
 
     write("apps/console/page.ts", "two");
     const changed = await ensureExport({ root, recording: true, build });
     expect(changed).toMatchObject({ reused: false, dirty: true });
     expect(fs.readFileSync(path.join(changed.dir, "index.html"), "utf8")).toBe("build 2");
+
+    write("packages/hubd/new.ts", "one");
+    const hub = await ensureExport({ root, recording: true, build });
+    write("packages/hubd/new.ts", "two");
+    const other = await ensureExport({ root, recording: true, build });
+    expect(other).toMatchObject({ reused: true, dirty: true });
+    expect(other.tree).not.toBe(hub.tree);
   });
 });

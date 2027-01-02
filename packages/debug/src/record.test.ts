@@ -16,6 +16,7 @@ describe("parseRecord", () => {
     ["an unlisted tag", { tags: { url: "x" } }],
     ["free text as a name", { name: "please fix the bug" }],
     ["free text as an id", { ids: { msg: "two words" } }],
+    ["a file path as an id", { ids: { item: "/home/someone/notes.txt" } }],
     ["a URL with a query as a route", { tags: { route: "/v1/events?token=abc" } }],
     ["an id inside a route", { tags: { route: "/v1/threads/thr_9f2c41" } }],
     ["an unknown source", { src: "browser" }],

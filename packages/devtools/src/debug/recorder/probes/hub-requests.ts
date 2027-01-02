@@ -2,16 +2,11 @@ import { createHash, type Hash, randomBytes } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Probe } from "../probe.js";
+import { quietly } from "../quietly.js";
 
 const CHANNEL = "wolfpack:hub.request";
-const ID = /^[A-Za-z0-9_.:~/-]{1,80}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_.:~/-]{0,79}$/;
 const MAX_ANSWERS = 5000;
-
-function quietly(run: () => void): void {
-  try {
-    run();
-  } catch {}
-}
 
 interface Published {
   req: IncomingMessage;

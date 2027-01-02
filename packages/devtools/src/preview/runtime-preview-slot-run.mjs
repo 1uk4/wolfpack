@@ -4,12 +4,12 @@
  * that is what stops an idle slot when nobody runs a command. Stopping signals the whole group (next and its workers), then SIGKILLs it.
  * PREVIEW_SLOT_TICK_MS (default 30 s) sets how often it checks. Node builtins only.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createDebugCollector } from "./runtime-preview-debug.mjs";
+import { codeAt, createDebugCollector } from "./runtime-preview-debug.mjs";
 import { createSlotProxy } from "./runtime-preview-slot-proxy.mjs";
 
 const [home, port, next, app, idle] = process.argv.slice(2);
@@ -27,21 +27,15 @@ const freePort = () =>
     });
   });
 const inner = staticMode ? await freePort() : Number(port);
-const git = (...args) => {
-  try {
-    return execFileSync("git", args, { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return null;
-  }
-};
 let debug;
 try {
   const shape = await import(pathToFileURL(path.resolve(app, "../../packages/debug/dist/index.js")).href);
-  const header = () => {
-    const changed = git("status", "--porcelain");
-    return { commit: git("rev-parse", "--short=12", "HEAD"), dirty: changed === null ? null : changed !== "" };
-  };
-  debug = createDebugCollector({ parse: shape.parseRecord, render: shape.renderReport, dir: path.join(home, ".wolfpack", "preview", "debug"), header });
+  debug = createDebugCollector({
+    parse: shape.parseRecord,
+    render: shape.renderReport,
+    dir: path.join(home, ".wolfpack", "preview", "debug"),
+    header: () => codeAt(app),
+  });
 } catch {}
 const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], {
   cwd: app,

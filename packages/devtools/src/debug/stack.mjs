@@ -18,7 +18,7 @@ async function quiet() {
   while (os.loadavg()[0] >= os.availableParallelism() / 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 2000));
 }
 
-export async function startDebugStack({ build, tokensPerSecond, recording, size, conditions = [], faults = [], settle = false }) {
+export async function startDebugStack({ build, tokensPerSecond, recording, size, conditions = [], faults = [], settle = false, onStart }) {
   const { parseRecord, renderReport } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
   const { startRecording } = await import(pathToFileURL(path.join(ROOT, "packages/devtools/dist/debug/recorder/start.js")).href);
   let idLog;
@@ -39,6 +39,7 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
     return port;
   };
   const stack = await startStack({
+    onStart,
     keys: [],
     wolves: ["w1"],
     front: hubDelayMs ? (port) => delayed("wolfHub", port, { delayMs: hubDelayMs }) : undefined,
@@ -53,6 +54,9 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
       const header = () => ({
         commit: build.commit,
         dirty: build.dirty,
+        tree: build.tree,
+        consoleExportCommit: build.consoleExportCommit,
+        consoleExportDirty: build.consoleExportDirty,
         build: build.build,
         conditions: ["throwaway-hub", "scripted-model", ...conditions],
         dataSize,

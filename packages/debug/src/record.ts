@@ -16,6 +16,9 @@ export interface RunHeader {
   run: string;
   commit: string | null;
   dirty: boolean | null;
+  tree?: string;
+  consoleExportCommit?: string;
+  consoleExportDirty?: boolean;
   build: string;
   load: number;
   loadEnd?: number;
@@ -37,7 +40,7 @@ const oneOf =
     allowed.includes(v);
 const amount: Check = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const token = matching(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
-const id = matching(/^[A-Za-z0-9_.:~/-]{1,80}$/);
+const id = matching(/^[A-Za-z0-9][A-Za-z0-9_.:~/-]{0,79}$/);
 const route = matching(/^(\/(v1|:[A-Za-z]{1,32}|[a-z]+([.-][a-z]+)*))+$/);
 
 function only(value: unknown, fields: Record<string, Check>): value is Record<string, unknown> {

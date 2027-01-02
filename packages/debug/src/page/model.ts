@@ -44,7 +44,15 @@ function facts(runs: Run[]): [string, string][] {
   return [
     ["Runs", String(runs.length)],
     ["Build", unique(headers.map((h) => h.build))],
-    ["Commit", unique(headers.map((h) => `${h.commit ?? "unknown"}${h.dirty ? " with uncommitted changes" : ""}`))],
+    ["Commit", unique(headers.map((h) => `${h.commit ?? "unknown"}${h.dirty ? ` with uncommitted changes (tree ${h.tree ?? "not recorded"})` : ""}`))],
+    ...(headers.some((h) => h.consoleExportCommit)
+      ? [
+          [
+            "Console export built from",
+            unique(headers.map((h) => `${h.consoleExportCommit ?? "not recorded"}${h.consoleExportDirty ? " with uncommitted changes" : ""}`)),
+          ] as [string, string],
+        ]
+      : []),
     ["Data size", unique(sizes)],
     ["Load (1 minute), per run", `${loads.join(" / ")} on ${unique(headers.map((h) => h.cpus ?? "unknown"))} CPUs`],
     ["Records recorded over, per run", lasted.join(" / ")],

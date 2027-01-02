@@ -40,7 +40,7 @@ function agents(gates: Record<string, Promise<void>> = {}) {
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage(`ok:${last.toolName}`);
       const spawn = /^spawn\[(\w+)\]: (.*)$/s.exec(text);
-      if (spawn) return tool("subagent", { agent: "tester", task: spawn[2], name: spawn[1] });
+      if (spawn) return tool("subagent", { agent: "tester", task: spawn[2], name: spawn[1], cwd: "/" });
       const msg = /^message\[(\w+)\]: (.*)$/s.exec(text);
       if (msg) return tool("subagent_message", { name: msg[1], message: msg[2] });
       const stop = /^stop\[(\w+)\]$/.exec(text);
@@ -141,7 +141,7 @@ describe("a child's summary on the wire", () => {
     await settled(w, ["a:done", "b:running"]);
     expect(await views()).toEqual(
       JSON.parse(
-        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1379},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
+        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1418},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
       ),
     );
     g.b.open();

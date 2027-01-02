@@ -851,7 +851,7 @@ const PRE = String.raw`\bgit(?:[ \t]+(?:--(?:git-dir|work-tree|namespace|exec-pa
 const END = String.raw`(?![-\w])`;
 const SHARED =
   "branches and tags are shared by every worktree; create a branch with plain `git branch <name>` and leave tags and ref rewrites to the orchestrator";
-const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string }> = [
+const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string | ((cwd: string) => string) }> = [
   {
     re: new RegExp(`${PRE}(push|merge|fetch|pull)${END}`),
     what: "git push, merge, fetch and pull",
@@ -891,7 +891,7 @@ const HARD_BLOCKS: Array<{ re: RegExp; what: string; instead: string }> = [
   {
     re: /\bgit\b[^;&|\n]*?[ \t](?:-C|--git-dir|--work-tree)(?:=|[ \t]+)["']?(?:[/~$]|[^\s;&|]*\.\.)/,
     what: "git -C/--git-dir/--work-tree pointing outside the worktree",
-    instead: "stay in your worktree; a relative `git -C sub/dir` is fine",
+    instead: (cwd) => `your shell already starts in ${cwd}; a relative \`git -C sub/dir\` is fine`,
   },
   {
     re: /(?<!\w)(?:GIT_(?:DIR|WORK_TREE|INDEX_FILE|SSH_COMMAND|CONFIG\w*))=/,
@@ -957,7 +957,7 @@ function rmRecursiveOutside(src: string, cwd: string): boolean {
 
 function hardBlock(src: string, who: string, cwd: string): string | null {
   const msg = (what: string, instead: string) => `Blocked by ${who}: ${what} is not allowed here. Instead: ${instead}. Do not retry a variant of this command.`;
-  for (const h of HARD_BLOCKS) if (h.re.test(src)) return msg(h.what, h.instead);
+  for (const h of HARD_BLOCKS) if (h.re.test(src)) return msg(h.what, typeof h.instead === "string" ? h.instead : h.instead(cwd));
   if (PORT_3230.test(splitHeredocs(src).stripped))
     return msg("killing or binding port 3230 (the owner's preview)", "use `wolfpack preview slot get <worktree>` for your own port");
   if (gitConfigWrite(src))

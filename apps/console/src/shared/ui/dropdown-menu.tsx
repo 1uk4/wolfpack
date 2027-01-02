@@ -1,7 +1,7 @@
 "use client";
 // shadcn dropdown-menu (MIT) on radix-ui: portalled above panes, flips and shifts inside the viewport, height capped to the space left.
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 import { zClass } from "./z-layers";
@@ -54,10 +54,15 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
   return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(ITEM, className)} {...props} />;
 }
 
-export function DropdownMenuCheckboxItem({ className, children, ...props }: ComponentProps<typeof MenuPrimitive.CheckboxItem>): ReactNode {
+export function DropdownMenuCheckboxItem({
+  className,
+  children,
+  checkAtEnd,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.CheckboxItem> & { checkAtEnd?: boolean }): ReactNode {
   return (
     <MenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(ITEM, className)} {...props}>
-      <span className="flex size-4 shrink-0 items-center justify-center">
+      <span className={cn("flex size-4 shrink-0 items-center justify-center", checkAtEnd && "order-last ml-auto")}>
         <MenuPrimitive.ItemIndicator>
           <Check aria-hidden="true" className="size-4" />
         </MenuPrimitive.ItemIndicator>
@@ -89,8 +94,13 @@ export function DropdownMenuSeparator({ className, ...props }: ComponentProps<ty
   return <MenuPrimitive.Separator data-slot="dropdown-menu-separator" className={cn("my-1 h-px bg-border", className)} {...props} />;
 }
 
-export function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<typeof MenuPrimitive.SubTrigger>): ReactNode {
-  return <MenuPrimitive.SubTrigger data-slot="dropdown-menu-sub-trigger" className={cn(ITEM, "justify-between", className)} {...props} />;
+export function DropdownMenuSubTrigger({ className, children, ...props }: ComponentProps<typeof MenuPrimitive.SubTrigger>): ReactNode {
+  return (
+    <MenuPrimitive.SubTrigger data-slot="dropdown-menu-sub-trigger" className={cn(ITEM, className)} {...props}>
+      {children}
+      <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0" />
+    </MenuPrimitive.SubTrigger>
+  );
 }
 
 export function DropdownMenuSubContent({ className, collisionPadding = 8, ...props }: ComponentProps<typeof MenuPrimitive.SubContent>): ReactNode {

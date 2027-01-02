@@ -162,7 +162,7 @@ function ActionItem({ a }: { a: PaneAction }): ReactNode {
   }
   if (a.checked !== undefined)
     return (
-      <DropdownMenuCheckboxItem checked={a.checked} disabled={a.disabled} onCheckedChange={a.onSelect}>
+      <DropdownMenuCheckboxItem checkAtEnd checked={a.checked} disabled={a.disabled} onCheckedChange={a.onSelect}>
         <I className="size-4" />
         {a.label}
       </DropdownMenuCheckboxItem>

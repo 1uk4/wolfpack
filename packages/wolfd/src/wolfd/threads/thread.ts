@@ -43,7 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, newestActivity } from "./messages.js";
-import { olderDetail, recentMessages, watchWindow } from "./transcript/older-page.js";
+import { olderDetail, pageInfo, recentMessages, watchWindow } from "./transcript/older-page.js";
 import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
 import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
@@ -745,7 +745,7 @@ export class ThreadRuntime {
     const all = this.running ? withoutCut(this.messages) : this.messages;
     const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
     const messages = presented(all.slice(page.start, page.end), { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
-    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore || (this.hasOlder && page.start === 0), ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
+    const paged = opts.limit !== undefined || opts.since !== undefined ? pageInfo(page, this.hasOlder) : {};
     return {
       ...this.threadSummary(),
       messages,

@@ -318,7 +318,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
     for await (const { items, next } of entryPages(conv, upTo, "descending")) {
       for (const [i, e] of items.entries()) {
         out.push(e);
-        if (out.length >= count && e.id <= reach && e.kind === USER_ENTRY_KIND) return { entries: out.reverse(), more: i < items.length - 1 || next !== undefined };
+        if (out.length >= count && e.id <= reach && e.kind === USER_ENTRY_KIND)
+          return { entries: out.reverse(), more: i < items.length - 1 || next !== undefined };
       }
     }
     return { entries: out.reverse(), more: false };

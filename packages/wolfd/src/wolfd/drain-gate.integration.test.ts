@@ -305,21 +305,18 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     expect(r.calls.filter((c) => c.last.includes("CHILD-RESULT"))).toHaveLength(1);
   });
 
-  it("does not resume the sub-agent of a loop run that had ended when the restart came", async () => {
+  it.each(["clean", "kill"] as const)("continues the sub-agent a finished loop run left working (%s)", async (how) => {
     const r = await boot((call, restarted) => {
       if (call.first.includes("CHILDWORK")) return restarted ? { text: "CHILD-RESULT" } : { hang: true };
       if (!call.all.includes("LOOPJOB")) return { text: "HOME" };
       return call.all.includes("tool_result") ? { text: "SUMMARY: done" } : spawn("kid", "CHILDWORK");
     });
-    const home = await r.home();
+    await r.home();
     await runLoop(r);
     await until("the run's result", () => r.workPosts[0]);
     await until("the sub-agent's call", () => r.calls.some((c) => c.first.includes("CHILDWORK")));
-    await r.restart("clean");
-    await r.submit(home, "GO");
-    await until("the home reply", () => r.calls.some((c) => c.restarted && c.last.includes("GO")));
-    await finished(r, home);
-    expect(r.calls.filter((c) => c.restarted && c.first.includes("CHILDWORK"))).toEqual([]);
+    await r.restart(how);
+    await until("the sub-agent to continue", () => r.calls.some((c) => c.restarted && c.first.includes("CHILDWORK")));
   });
 
   it("holds the owner's reply in a finished run's thread like any chat", async () => {

@@ -34,7 +34,9 @@ export function mergeLimits(readings: readonly LimitReading[], keyOf: LimitKeyOf
         status: "ok",
         readAt,
         limits: [...limits.values()].map((l) =>
-          l.resetsAt !== null && Date.parse(l.resetsAt) <= now ? { ...l, usedPercent: null, startsAt: null, resetsAt: null } : l,
+          l.resetsAt !== null && Date.parse(l.resetsAt) <= now
+            ? { ...l, usedPercent: null, startsAt: null, resetsAt: null, ...(l.usedPercent === null ? {} : { justReset: true, resetAt: l.resetsAt }) }
+            : l,
         ),
       });
     }

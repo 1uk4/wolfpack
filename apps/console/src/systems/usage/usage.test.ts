@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   allWeeks,
   distinctColors,
   limitProviders,
+  stateOf,
   modelRows,
   monthDays,
   projectRows,
@@ -22,6 +23,7 @@ import {
   weekDays,
   wolfRows,
 } from "./model/usage-model.ts";
+import { queries } from "./service.ts";
 
 const m = { calls: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 };
 const g = (key: string, apiUsd: number, more: Partial<typeof m> & { title?: string | null } = {}) => ({ ...m, key, apiUsd, ...more });
@@ -230,6 +232,31 @@ describe("plan limits", () => {
         ["Weekly", null, null],
       ],
     );
+  });
+
+  it("says Just reset only for a limit the hub marked as reset, not for one that never had a value", () => {
+    const reset = { id: "week", label: "Week", usedPercent: null, startsAt: null, resetsAt: null, justReset: true };
+    const never = { id: "day", label: "Day", usedPercent: null, startsAt: null, resetsAt: null };
+    const [p] = limitProviders([entry("1", [], { limits: [reset, never] })], NOW);
+    assert.deepEqual(
+      p!.limits.map((l) => [l.label, stateOf(l.used, l.justReset).word]),
+      [
+        ["Week", "Just reset"],
+        ["Day", "Not available"],
+      ],
+    );
+  });
+
+  it("asks again every minute for five minutes after a reset, then every five minutes", () => {
+    mock.timers.enable({ apis: ["Date"], now: NOW });
+    const blank = { id: "week", label: "Week", usedPercent: null, startsAt: null, resetsAt: null, justReset: true, resetAt: NOW.toISOString() };
+    const pollMs = () => queries.limits({} as never).pollMs!({ entries: [entry("poll", [], { limits: [blank] })] });
+    assert.equal(pollMs(), 60_000);
+    mock.timers.setTime(NOW.getTime() + 4 * 60_000);
+    assert.equal(pollMs(), 60_000);
+    mock.timers.setTime(NOW.getTime() + 5 * 60_000);
+    assert.equal(pollMs(), 300_000);
+    mock.timers.reset();
   });
 
   it("puts the fullest provider first, numbers a second account and marks unavailable or empty readings", () => {

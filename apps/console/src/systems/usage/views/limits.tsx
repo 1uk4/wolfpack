@@ -7,8 +7,9 @@ import { useCountUp } from "./motion";
 
 const NOTE = "Value is an estimate at API prices, not a bill. Some work has no project.";
 const pct = (u: number | null) => (u === null ? "—" : `${Math.round(u)}%`);
+const WAITING = "Waiting for a new reading";
 const describe = (p: LimitProvider, l: Limit) =>
-  `${p.name} ${l.label}: ${l.used === null ? "not available" : `${Math.round(l.used)} percent used, ${stateOf(l.used).word}${l.passed === null ? "" : `, ${Math.round(l.passed)} percent of time passed`}`}`;
+  `${p.name} ${l.label}: ${l.used === null ? (l.justReset ? `just reset, ${WAITING.toLowerCase()}` : "not available") : `${Math.round(l.used)} percent used, ${stateOf(l.used).word}${l.passed === null ? "" : `, ${Math.round(l.passed)} percent of time passed`}`}`;
 
 function Tick({ c, r1, r2, turn, width, className }: { c: number; r1: number; r2: number; turn: number; width: number; className: string }) {
   const a = turn * 2 * Math.PI - Math.PI / 2;
@@ -60,7 +61,10 @@ function Ring({ p, l }: { p: LimitProvider; l: Limit }) {
   );
 }
 
-const Badge = ({ used }: { used: number | null }) => <span className={`us-state us-${stateOf(used).id}`}>{stateOf(used).word}</span>;
+function Badge({ used, justReset }: { used: number | null; justReset?: boolean }) {
+  const { id, word } = stateOf(used, justReset);
+  return <span className={`us-state us-${id}`}>{word}</span>;
+}
 
 function Dial({ p, l }: { p: LimitProvider; l: Limit }) {
   const shown = useCountUp(l.used ?? 0);
@@ -95,7 +99,7 @@ function Dial({ p, l }: { p: LimitProvider; l: Limit }) {
             </>
           )}
         </p>
-        <p className="hud-lab us-lab">{l.used === null ? "Not available" : `of ${l.label.toLowerCase()} plan`}</p>
+        <p className="hud-lab us-lab">{l.used === null ? stateOf(l.used, l.justReset).word : `of ${l.label.toLowerCase()} plan`}</p>
       </div>
     </div>
   );
@@ -120,8 +124,9 @@ function Hero({ p, now }: { p: LimitProvider; now: Date }) {
               <p className="hud-lab us-lab">{reset.left} left</p>
             </>
           ) : null}
+          {top!.justReset ? <p className="hud-lab us-lab">{WAITING}</p> : null}
         </div>
-        {id === "ok" ? null : <Badge used={top!.used} />}
+        {id === "ok" ? null : <Badge used={top!.used} justReset={top!.justReset} />}
         <p className="us-legend">
           <span>
             <i className="us-key-used" />
@@ -140,7 +145,7 @@ function Hero({ p, now }: { p: LimitProvider; now: Date }) {
           <div className="us-mini" key={l.id}>
             <Ring p={p} l={l} />
             <span className="hud-lab us-lab">{l.label}</span>
-            {stateOf(l.used).id === "ok" ? null : <Badge used={l.used} />}
+            {stateOf(l.used).id === "ok" ? null : <Badge used={l.used} justReset={l.justReset} />}
           </div>
         ))}
         <p className="hud-lab us-lab">Read {readText(p.readAt)}</p>
@@ -164,9 +169,9 @@ function Card({ p, now, first }: { p: LimitProvider; now: Date; first: boolean }
             <Ring p={p} l={top} />
             <p>
               <b>{top.label}</b>
-              <span>{reset ? `Resets ${reset.at} · ${reset.left}` : ""}</span>
+              <span>{reset ? `Resets ${reset.at} · ${reset.left}` : top.justReset ? WAITING : ""}</span>
             </p>
-            <Badge used={top.used} />
+            <Badge used={top.used} justReset={top.justReset} />
           </div>
           {rest.map((l) => {
             const r = resetText(l.resetsAt, now);
@@ -174,10 +179,10 @@ function Card({ p, now, first }: { p: LimitProvider; now: Date; first: boolean }
               <p className="us-sub" key={l.id}>
                 <span>
                   {l.label}
-                  {r ? ` · ${r.at}` : ""}
+                  {r ? ` · ${r.at}` : l.justReset ? ` · ${WAITING.toLowerCase()}` : ""}
                 </span>
                 <b>{pct(l.used)}</b>
-                {stateOf(l.used).id === "ok" ? null : <Badge used={l.used} />}
+                {stateOf(l.used).id === "ok" ? null : <Badge used={l.used} justReset={l.justReset} />}
               </p>
             );
           })}

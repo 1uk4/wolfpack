@@ -496,11 +496,57 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     ["times out", mac({ code: null }, "", "")],
     ["is missing", mac({ code: "ENOENT" }, "", "")],
     ["exits with another code", mac({ code: 2 }, "", "")],
+    ["exits 1 with a warning on stderr", mac({ code: 1 }, "", "lsof: WARNING: can't stat\n")],
+    ["exits 1 with text on stdout", mac({ code: 1 }, "4242\n", "")],
   ])("on macOS keeps a refusing socket when lsof %s, without claiming a process", async (_name, host) => {
     const { sock, lines } = await startOnDeadSocket(host);
     expect(lines.filter((l) => /spawned pid|removed stale socket/.test(l))).toEqual([]);
     expect(existsSync(sock)).toBe(true);
     expect(lines.join("\n")).toContain("unknown whether a process holds it");
+  });
+
+  it("escapes a quote in the socket path of the command to paste", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = join(root, "o'w.sock");
+    m.wolves[0].serve.socket = sock;
+    deadSocket(sock);
+    const lines: string[] = [];
+    const socketHost = mac({ code: 2 }, "", "");
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", socketHost, log: (l) => lines.push(l) });
+    sup.start();
+    await until(() => sup!.status()[0].adopted, 8000, "adopted");
+    expect(lines.join("\n")).toContain(`/usr/sbin/lsof -t '${root}/o'\\''w.sock'`);
+  });
+
+  it("logs each hang of an adopted wolfd once, with the status it answered", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    const server = `let status = 200;
+      process.on("SIGUSR2", () => (status = status === 200 ? 503 : 200));
+      require("http").createServer((q, r) => r.writeHead(status).end("{}")).listen(process.argv[1]);`;
+    orphan = spawn(process.execPath, ["-e", server, sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    const hangs = () => lines.filter((l) => l.includes("a process holds the socket"));
+    const polls = () => new Promise((r) => setTimeout(r, 2500));
+
+    orphan.kill("SIGUSR2");
+    await until(() => hangs().length === 1, 5000, "first hang");
+    await polls();
+    expect(hangs()).toHaveLength(1);
+    expect(hangs()[0]).toContain("but answered with status 503, not 200");
+    expect(hangs()[0]).not.toContain("does not answer");
+
+    orphan.kill("SIGUSR2");
+    await until(() => lines.some((l) => l.includes("adopted wolfd answers")), 5000, "recovery");
+    orphan.kill("SIGUSR2");
+    await polls();
+    expect(hangs()).toHaveLength(2);
   });
 
   it("on macOS removes a stale socket and spawns when lsof finds nothing", async () => {

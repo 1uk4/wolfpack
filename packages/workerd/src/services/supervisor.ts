@@ -125,16 +125,18 @@ function silentSocket(name: string, sock: string, reason: string, pids: string[]
   const state = online ? "still shown online but cannot be reached" : "offline";
   const held = reason === "timeout" ? ", and updates on this machine are held back until it answers or is stopped" : "";
   const kept = `so that two never write the same session. The wolf is ${state}${held}.`;
-  const find = platform === "darwin" ? `/usr/sbin/lsof -t '${sock}'` : `ss -xlp | grep -F '${sock}'`;
+  const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+  const find = platform === "darwin" ? `/usr/sbin/lsof -t ${quoted(sock)}` : `ss -xlp | grep -F ${quoted(sock)}`;
   const denied = reason === "EACCES" || reason === "EPERM";
   if (denied || (reason === "ECONNREFUSED" && pids.length === 0)) {
-    const check = denied ? `Check the permissions for the user workerd runs as: ls -ld '${dirname(sock)}' '${sock}'` : `Check with: ${find}`;
+    const check = denied ? `Check the permissions for the user workerd runs as: ls -ld ${quoted(dirname(sock))} ${quoted(sock)}` : `Check with: ${find}`;
     return `cannot connect to the socket ${sock} of wolf ${name} (${reason}), so it is unknown whether a process holds it. The socket is left in place ${kept} ${check}`;
   }
   const stop = pids.length
     ? `To stop it by hand, run \`kill ${pids.join(" ")}\` (the pid from lsof)`
     : `To stop it by hand, find its pid with \`${find}\` (as the user that process runs as), then run \`kill <pid>\``;
-  return `a process holds the socket ${sock} of wolf ${name} but does not answer (${reason}). It is left running ${kept} ${stop}, with \`kill -9\` if it stays.`;
+  const said = reason.startsWith("status ") ? `answered with ${reason}, not 200` : `does not answer (${reason})`;
+  return `a process holds the socket ${sock} of wolf ${name} but ${said}. It is left running ${kept} ${stop}, with \`kill -9\` if it stays.`;
 }
 
 class Child {
@@ -401,7 +403,7 @@ export class Supervisor implements WolfRegistry {
         if (c.adoptTimer !== timer || this.stopping) return;
         if (probe === "live") {
           if (silent) this.line(c, "supervisor: adopted wolfd answers");
-          silent = false;
+          silent = reported = false;
           c.state = "online";
         } else if (probe === "silent") {
           if (!reported) this.line(c, `supervisor: ${this.silentLine(c, sock, why, c.state === "online")}`);

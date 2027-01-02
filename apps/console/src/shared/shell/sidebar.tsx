@@ -1,7 +1,7 @@
 "use client";
 // The owner's left sidebar; a click navigates the focused pane, and data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
-import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Search, Server, Settings } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Search, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
@@ -90,19 +90,15 @@ function storage(): Pick<Storage, "getItem" | "setItem"> {
 /** Safety net for the wolves' online dots: presence.changed (and thread.changed) refresh them at once, so this only catches a missed event. Paused while the tab is hidden. */
 const ROSTER_POLL_MS = 60_000;
 
-/** `variant="phone"` is the full-screen sessions list the phone opens from More: a back button instead of the collapse control, no section links (the bottom bar has them), and it closes itself once a row opens in the visible pane. */
 export function Sidebar({
   systems,
   variant = "side",
-  onClose,
   onlyWolf,
 }: {
   systems: readonly SystemManifest[];
-  variant?: "side" | "phone" | "page";
-  onClose?: () => void;
+  variant?: "side" | "page";
   /** Threads page `?wolf=`: show just this wolf's group, expanded. */ onlyWolf?: string;
 }): ReactNode {
-  const phone = variant === "phone";
   /** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
   const page = variant === "page";
   /** The page copy of the footer shows on the phone only: at md+ the side sidebar already has one. */
@@ -172,12 +168,8 @@ export function Sidebar({
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     ctl.navigate(layout.focus, route);
-    if (phone) onClose?.();
   };
-  const navTo = (route: string) => {
-    ctl.navigate(layout.focus, route);
-    if (phone) onClose?.();
-  };
+  const navTo = (route: string) => ctl.navigate(layout.focus, route);
 
   const wolves = useMemo(() => (presence.status === "ready" ? [...presence.data, ...stateDemo().wolves] : []), [presence]);
   const wolfByName = useMemo(() => new Map(wolves.map((w) => [w.name, w] as const)), [wolves]);
@@ -369,20 +361,7 @@ export function Sidebar({
             onError={setActionError}
           />,
           ...kids.map((k) => (
-            <SubagentRow
-              key={k.id}
-              t={k}
-              route={threadRoute(k.id)}
-              active={active(k)}
-              selected={picked(k)}
-              offline={offline}
-              dot={own}
-              wolf={w}
-              dismissable
-              afterOpen={() => {
-                if (phone) onClose?.();
-              }}
-            />
+            <SubagentRow key={k.id} t={k} route={threadRoute(k.id)} active={active(k)} selected={picked(k)} offline={offline} dot={own} wolf={w} dismissable />
           )),
         ];
       }),
@@ -393,7 +372,7 @@ export function Sidebar({
   );
   const renderItem = (i: (typeof listed)[number]): ReactNode[] => (i.group ? renderGroup(i.group) : i.head ? [header(i.head)] : []);
   // A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
-  const shown = phone || page || (open && !narrow);
+  const shown = page || (open && !narrow);
   // The machine list is reported only while its feed is mounted: drop it with the feed rather than show it stale.
   useEffect(() => {
     if (!shown) setMachines(null);
@@ -402,16 +381,15 @@ export function Sidebar({
     setOpen(true);
     if (narrow) expandWindow();
   };
-  const phoneOrPage = phone || page;
   // Tell the pane headers when the desktop sidebar is collapsed (the macOS app hosts the open toggle in the first header).
   const openRef = useRef(openSidebar);
   openRef.current = openSidebar;
-  // Only the desktop instance publishes; its cleanup resets the share on unmount or when it turns into a phone/page variant.
+  // Only the desktop instance publishes; its cleanup resets the share on unmount or when it turns into the page variant.
   useEffect(() => {
-    if (phoneOrPage) return;
+    if (page) return;
     publishSidebar({ shown, open: () => openRef.current() });
     return () => publishSidebar({ shown: true, open: () => {} });
-  }, [shown, phoneOrPage]);
+  }, [shown, page]);
   if (!shown) {
     return (
       <>
@@ -432,40 +410,25 @@ export function Sidebar({
       </>
     );
   }
-  // Phone Threads page: <main> scrolls it, so the aside grows with its content and keeps the tab bar clear itself.
+  // Phone Threads page: <main> scrolls the aside past its pane, so it keeps the tab bar clear itself; the negative margin keeps a short list from counting it twice.
   const phonePage = page && !wide;
   const wolvesOnline = wolves.filter((w) => w.online).length;
   const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0 && !byMachine?.length;
   return (
     <aside
       aria-label="Sessions"
-      data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"}
+      data-testid={page ? "sidebar-page" : "sidebar"}
       data-open="true"
+      data-bar-room={phonePage ? "" : undefined}
       style={phonePage ? { paddingBottom: "max(var(--tab-bar-h), var(--chat-bar-reserve, 0px))" } : undefined}
       className={
         page
-          ? cn("flex min-h-full w-full min-w-0 flex-col", phonePage ? "flex-none" : "flex-1")
-          : phone
-            ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background pt-safe pb-safe md:hidden"
-            : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
+          ? cn("flex w-full min-w-0 flex-col", phonePage ? "-mb-(--tab-bar-h) shrink-0 grow" : "min-h-full flex-1")
+          : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
       }
     >
       {MachinesFeed ? <MachinesFeed watch={machinesOn && !isFiltering && !onlyWolf} onChange={setMachines} /> : null}
-      {page ? null : phone ? (
-        <div className="flex items-center gap-2 border-b border-border px-2 py-1">
-          <button
-            type="button"
-            data-testid="sessions-back"
-            aria-label="Back"
-            onClick={onClose}
-            className="flex min-h-11 items-center gap-1 rounded-md px-2 text-sm hover:bg-accent"
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-            Back
-          </button>
-          <span className="text-xs uppercase tracking-widest text-muted-foreground/70">Sessions</span>
-        </div>
-      ) : (
+      {page ? null : (
         <div className="wp-drag wp-lights-gutter flex items-center justify-between gap-2 px-4 py-3">
           <Hint label="Home" side="right">
             <a
@@ -490,7 +453,7 @@ export function Sidebar({
           </Hint>
         </div>
       )}
-      {phone || page ? null : (
+      {page ? null : (
         <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
           {sections.map((n) => (
             <SectionLink key={n.path} path={n.path} label={n.label} icon={n.icon} current={isActive(activeGroup, n.group)} go={go} />
@@ -533,7 +496,7 @@ export function Sidebar({
       <div
         ref={listBox}
         id="session-list"
-        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
+        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto", phonePage && "pb-[calc(var(--bar-icon-room,0px)+0.5rem)]")}
         onDragStart={(e) => {
           // A layout change inside dragstart can cancel the drag, so the Den appears a tick later.
           if (!dragsWolf(e)) return;
@@ -649,9 +612,9 @@ export function Sidebar({
       {page ? null : (
         <div className="shrink-0 px-3 pb-3 pt-2">
           <AppUpdateRow />
-          <NotifyToggle onOpen={phone ? onClose : undefined} />
+          <NotifyToggle />
           {Footer ? <Footer online={wolvesOnline} total={wolves.length} /> : null}
-          {settings && !phone ? (
+          {settings ? (
             <Hint label="Settings" side="right" block>
               <SectionLink path={settings.path} label={settings.label} icon={Settings} current={isActive(activeGroup, "settings")} go={go}>
                 <PackHealthBadge />

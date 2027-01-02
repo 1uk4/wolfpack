@@ -41,7 +41,8 @@ export interface AttachedThreadApi {
   loadState: "loading" | "error" | "ready";
   /** The quiet one-liner after a fallback to the home thread. */
   minimized: boolean;
-  setMinimized: (v: boolean) => void;
+  setMinimized: (v: boolean, save?: boolean) => void;
+  restoreMinimized: () => void;
   /** Attachments pending in a thread page's composer: the floating chat cannot send them and says so. */
   pageAttachments: { threadId: string; count: number } | null;
   setPageAttachments: (threadId: string, count: number) => void;
@@ -266,10 +267,11 @@ export function AttachedThreadState({
     } else if (loaded && wolves.every((w) => w.status === "offline" || threads[w.name])) autoDecided.current = true;
   }, [ready, candidate, wolves, threads, loaded, attach]);
 
-  const setMinimized = useCallback((v: boolean) => {
+  const setMinimized = useCallback((v: boolean, save = true) => {
     setMinimizedState(v);
-    saveMinimized(storeRef.current, v);
+    if (save) saveMinimized(storeRef.current, v);
   }, []);
+  const restoreMinimized = useCallback(() => setMinimizedState(loadMinimized(storeRef.current)), []);
   const markSent = useCallback(() => setSent(true), []);
   const clearSent = useCallback(() => setSent(false), []);
   const rowStatus = attachedThread?.status;
@@ -297,6 +299,7 @@ export function AttachedThreadState({
       loadState,
       minimized,
       setMinimized,
+      restoreMinimized,
       pageAttachments,
       setPageAttachments,
       wolves,
@@ -319,6 +322,7 @@ export function AttachedThreadState({
       loadState,
       minimized,
       setMinimized,
+      restoreMinimized,
       pageAttachments,
       setPageAttachments,
       wolves,

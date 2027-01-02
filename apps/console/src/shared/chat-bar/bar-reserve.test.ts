@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barCardClass, barReserve, floatingBottom } from "./bar-reserve";
+import { barCardClass, barReserve, floatingBottom, viewportBottom } from "./bar-reserve";
 
 test("wide: reserves the bar height plus 32px", () => {
   assert.equal(barReserve(100.2, 600, true, 800), "133px");
@@ -8,6 +8,14 @@ test("wide: reserves the bar height plus 32px", () => {
 
 test("phone with overflow: reserves from the bar's top edge to the viewport bottom", () => {
   assert.equal(barReserve(80, 500, false, 844), "344px");
+});
+
+test("the visible app ends at the shell's bottom edge, so the keyboard below it is not reserved", () => {
+  const shell = { getBoundingClientRect: () => ({ bottom: 500 }) };
+  Object.assign(globalThis, { window: { innerHeight: 844 }, document: { querySelector: () => shell } });
+  assert.equal(viewportBottom(), 500);
+  shell.getBoundingClientRect = () => ({ bottom: 0 });
+  assert.equal(viewportBottom(), 844);
 });
 
 test("sheet: bottom is the keyboard inset itself", () => {

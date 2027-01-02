@@ -703,16 +703,19 @@ describe("graduation tidy preview", () => {
     const done = await s.ready(id);
     expect(s.fake.state.steps[0]).toBe("workTidy");
     expect(s.fake.state.steps.length).toBe(2);
-    expect(s.fake.state.prompts[1]).toContain("Added the cache layer to the read path <!-- src:o1,o2,final-pass:");
+    expect(s.fake.state.prompts[1]).toContain("Added the cache layer to the read path");
+    expect(s.fake.state.prompts[1]).not.toContain("<!-- src");
     expect(done.preview.record).toMatchObject({ status: "tidied" });
     expect(done.preview.record.before).toContain(LONG_B);
     expect(done.preview.record.after).not.toContain(LONG_B);
+    expect(done.preview.record.after).not.toContain("<!-- src");
     expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number), tokens: { tidy: 120, total: 370 } });
     expect(await recordOf(s, id)).toBe(original);
     await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });
     const after = await recordOf(s, id);
-    expect(after).toContain("o1,o2");
     expect(after).not.toContain(LONG_B);
+    const stored = (await (await fetch(`${s.hub.url}/v1/work/${id}`, { headers: s.cast.operator })).json()) as { body: string };
+    expect(stored.body).toContain("<!-- src:o1,o2,final-pass:");
   });
 
   it("keeps lines appended after the preview: the confirm still graduates but the tidied Record is not applied", async () => {

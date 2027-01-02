@@ -11,10 +11,10 @@ import { bearer, mintOperatorToken, mintWorkerToken, seedTokens } from "../../te
 let dir = "";
 let hub: HubServer;
 let calls: string[] = [];
-let manifestMode: "ok" | "down" | "notes-down" | "notes-403" = "ok";
+let manifestMode: "ok" | "down" | "notes-down" | "notes-403" | "notes-404" = "ok";
 
-const manifest = {
-  schema: 1,
+const manifest: Record<string, unknown> & { components: { hubd: Record<string, string> } } = {
+  schema: 2,
   generatedAt: "2026-12-01T00:00:00Z",
   components: {
     hubd: {
@@ -33,6 +33,7 @@ const fakeFetch = (async (input: RequestInfo | URL) => {
   if (url.includes("manifest")) return new Response(JSON.stringify(manifest), { status: 200 });
   if (manifestMode === "notes-down") throw new TypeError("fetch failed");
   if (manifestMode === "notes-403") return new Response("{}", { status: 403 });
+  if (manifestMode === "notes-404") return new Response("{}", { status: 404 });
   return new Response(JSON.stringify({ body: "Fixed things", html_url: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0" }), { status: 200 });
 }) as typeof fetch;
 
@@ -92,10 +93,31 @@ describe("GET /v1/updates/notes", () => {
     expect(calls.filter((c) => c.includes("/releases/tags/"))).toHaveLength(1);
   });
 
+  it("gives no release link when GitHub fails for a testing version, which may have no release", async () => {
+    manifestMode = "notes-down";
+    manifest.components.hubd.version = "0.9.0-main.5";
+    const res = await fetch(hub.url + "/v1/updates/notes?component=hubd&version=0.9.0-main.5", { headers: op() });
+    manifest.components.hubd.version = "0.2.0";
+    expect(await res.json()).toEqual({ component: "hubd", version: "0.9.0-main.5", status: "unavailable" });
+  });
+
+  it("asks GitHub about the bundle version it offers a machine", async () => {
+    manifest.bundle = { version: "0.3.0", sha256: "a".repeat(64), url: "https://github.com/o/r/releases/download/x/b.tgz" };
+    const res = await fetch(hub.url + "/v1/updates/notes?component=workerd&version=0.3.0", { headers: op() });
+    delete manifest.bundle;
+    expect(await res.json()).toMatchObject({ status: "ok" });
+  });
+
   it("answers unavailable without calling GitHub for a version the hub does not know", async () => {
     const res = await fetch(hub.url + "/v1/updates/notes?component=hubd&version=9.9.9", { headers: op() });
     expect(await res.json()).toMatchObject({ status: "unavailable", url: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v9.9.9" });
     expect(calls.filter((c) => c.includes("/releases/tags/"))).toHaveLength(0);
+  });
+
+  it("answers none, with no link, for a version with no GitHub release, also from the cache", async () => {
+    manifestMode = "notes-404";
+    const url = hub.url + "/v1/updates/notes?component=hubd&version=0.2.0";
+    for (let i = 0; i < 2; i++) expect(await (await fetch(url, { headers: op() })).json()).toEqual({ component: "hubd", version: "0.2.0", status: "none" });
   });
 
   it("stops calling GitHub for every tag after a 403", async () => {
@@ -125,9 +147,9 @@ describe("release notes cache", () => {
       }) as typeof fetch,
       now: () => now,
     });
-    expect(await missing.get("hubd/v0.2.1")).toBeNull();
+    expect(await missing.get("hubd/v0.2.1")).toBe("none");
     now += 5 * 60_000;
-    expect(await missing.get("hubd/v0.2.1")).toBeNull(); // remembered: no second request
+    expect(await missing.get("hubd/v0.2.1")).toBe("none"); // remembered: no second request
     expect(missCalls).toBe(1);
   });
 

@@ -1,4 +1,4 @@
-/** Seam: the shell on a phone (src/shared/shell Shell). A thread page shows a floating "Back to list" that opens the full-screen sessions list, as the old console did; other pages and the desktop do not. */
+/** Seam: the shell on a phone (src/shared/shell Shell). A thread page has one Back, in the pane header, which opens the thread list; other pages and the desktop keep the history Back. */
 import { mountView, unmountView, tick, location } from "../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ const systems = [
     id: "thread",
     links: {},
     nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }],
-    routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }],
+    routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <a href="#/threads?id=a">thread</a> }],
   },
   {
     id: "work",
@@ -70,7 +70,7 @@ const view = (
   </SystemsProvider>
 );
 const settle = () => act(async () => void (await tick(40)));
-const back = () => document.querySelector("[data-testid=mobile-back]") as HTMLElement | null;
+const backs = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Back"]')];
 
 beforeEach(() => {
   mem.clear();
@@ -80,29 +80,37 @@ beforeEach(() => {
 afterEach(() => unmountView());
 
 describe("the phone's Back to list", () => {
-  it("shows on a thread page and opens the sessions list; not on other pages or on the desktop", async () => {
+  it("is the only back button on a thread, opens the thread list with no history, and stays plain Back elsewhere", async () => {
     await mountView(view, { hash: "#/threads?id=a", api, prefs });
     await settle();
-    assert.equal(back()?.getAttribute("aria-label"), "Back to list");
+    assert.deepEqual(
+      backs().map((b) => [b.getAttribute("aria-label"), b.disabled]),
+      [["Back to list", false]],
+    );
     await act(async () => {
-      back()!.click();
+      backs()[0]!.click();
       await tick();
     });
-    assert.ok(document.querySelector("[data-testid=sidebar-phone]"));
+    assert.equal(location.hash, "#/threads");
     unmountView();
+    mem.clear();
     await mountView(view, { hash: "#/work", api, prefs });
     await settle();
-    assert.equal(back(), null);
+    assert.deepEqual(
+      backs().map((b) => [b.getAttribute("aria-label"), b.disabled]),
+      [["Back", true]],
+    );
     unmountView();
+    mem.clear();
     desktop = true;
     await mountView(view, { hash: "#/threads?id=a", api, prefs });
     await settle();
-    assert.equal(back(), null);
+    assert.ok(document.querySelector('button[aria-label="Back to list"]') === null);
   });
 });
 
-describe("the phone's Back to list under the connection banner", () => {
-  it("sits below the banner while it shows and returns to the top when it goes", async () => {
+describe("the connection banner", () => {
+  it("publishes its height while it shows and clears it when it goes", async () => {
     const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
     const real = proto.getBoundingClientRect;
     proto.getBoundingClientRect = () => ({ height: 48 });
@@ -117,7 +125,6 @@ describe("the phone's Back to list under the connection banner", () => {
       await settle();
       assert.ok(document.body.textContent?.includes("Reconnecting to the hub"));
       assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "48px");
-      assert.match(back()!.style.top, /var\(--banner-h/);
       unmountView();
       assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
     } finally {
@@ -173,5 +180,32 @@ describe("needs-you notifications", () => {
     assert.deepEqual(made, ["luna:Question: x"]);
     delete (globalThis as Record<string, unknown>).Notification;
     delete (document as unknown as Record<string, unknown>).visibilityState;
+  });
+});
+
+describe("the phone's slide between the list and a thread", () => {
+  it("is marked only until its animation ends, or shortly after when none runs", async () => {
+    const marked = () => document.querySelector("[data-slide]")?.getAttribute("data-slide") ?? null;
+    const click = async (el: HTMLElement) => {
+      await act(async () => {
+        const e = new (window as unknown as { Event: typeof Event }).Event("click", { bubbles: true, cancelable: true });
+        Object.assign(e, { button: 0 });
+        el.dispatchEvent(e);
+        await tick();
+      });
+    };
+    const open = () => click(document.querySelector<HTMLElement>('a[href="#/threads?id=a"]:not(nav a)')!);
+    await mountView(view, { hash: "#/threads", api, prefs });
+    await settle();
+    await open();
+    assert.equal(marked(), "forward");
+    const ended = new (window as unknown as { Event: typeof Event }).Event("animationend", { bubbles: true });
+    Object.assign(ended, { animationName: "wp-slide-forward" });
+    await act(async () => void document.querySelector("[data-slide] > *")!.dispatchEvent(ended));
+    assert.equal(marked(), null, "the animation ended");
+    await click(backs()[0]!);
+    assert.equal(marked(), "back");
+    await act(async () => void (await tick(1100)));
+    assert.equal(marked(), null, "no animation ran");
   });
 });

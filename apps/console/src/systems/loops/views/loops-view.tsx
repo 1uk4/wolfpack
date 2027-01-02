@@ -176,7 +176,13 @@ export function LoopsView(): ReactNode {
     if (id) requestAnimationFrame(() => rowsRef.current.get(id)?.focus());
   };
   return (
-    <div className="flex min-w-0" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}>
+    <div
+      data-bar-room=""
+      className="flex min-w-0"
+      style={{
+        paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px), var(--tab-bar-h, 0px) + var(--bar-icon-room, 0px)) + 1rem)",
+      }}
+    >
       <div className="@container flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           {all ? <StatusPill loops={all} /> : null}

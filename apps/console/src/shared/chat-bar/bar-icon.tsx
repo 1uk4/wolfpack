@@ -78,6 +78,12 @@ export function BarIcon({
 
   const place = (at: IconPos, toPhone: boolean) => (toPhone ? phoneIconPos(viewport(), insets.current) : clampIconPos(at, viewport(), insets.current));
 
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const root = document.documentElement.style;
+    root.setProperty("--bar-icon-room", `calc(${PHONE_ICON_LIFT} + 3.5rem)`);
+    return () => void root.removeProperty("--bar-icon-room");
+  }, [phone]);
   // Before the first paint: read the safe area and the remembered spot (snapped to an edge on a phone), then keep the icon on screen when the window resizes.
   useLayoutEffect(() => {
     insets.current = readInsets();

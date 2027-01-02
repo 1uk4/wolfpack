@@ -55,10 +55,10 @@ export const UpdateNotesSchema = z
   .object({
     component: z.string(),
     version: z.string(),
-    /** `unavailable` is a normal answer: GitHub did not answer, rate-limited or has no notes. `url` is then the plain release link. */
-    status: z.enum(["ok", "unavailable"]),
+    /** `none`: no release or no notes. `unavailable`: GitHub did not answer; `url` is then set only for a stable version, which has a release. */
+    status: z.enum(["ok", "none", "unavailable"]),
     body: z.string().optional(),
-    url: z.string(),
+    url: z.string().optional(),
   })
   .strict();
 export type UpdateNotesOut = z.infer<typeof UpdateNotesSchema>;

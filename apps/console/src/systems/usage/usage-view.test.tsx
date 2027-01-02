@@ -38,6 +38,35 @@ describe("usage page", () => {
     assert.match(host.textContent!, /No project/);
   });
 
+  it("says a reset limit is waiting for a new reading, and reads again a minute later", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const entry = { key: "a", provider: "acme", providerLabel: "Acme", plan: null, status: "ok", readAt: "2030-01-06T23:00:00Z" };
+    const limit = { id: "week", label: "Week", usedPercent: null as number | null, startsAt: null, resetsAt: null };
+    let answer: object = { ...limit, justReset: true, resetAt: new Date().toISOString() };
+    const host = await mount(async () => ({ entries: [{ ...entry, limits: [answer] }] }));
+    const limits = () => host.querySelector('[aria-label="Plan limits"]')!.textContent!;
+    assert.match(limits(), /Just reset/);
+    assert.match(limits(), /Waiting for a new reading/);
+    assert.doesNotMatch(limits(), /Not available/);
+    answer = { ...limit, usedPercent: 3 };
+    await act(async () => mock.timers.tick(60_000));
+    await tick();
+    assert.match(limits(), /3%/);
+    assert.doesNotMatch(limits(), /Just reset/);
+  });
+
+  it("reads the limits again a minute after a reset that comes while the page is open", async () => {
+    mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.parse("2030-01-06T15:59:00Z") });
+    const entry = { key: "a", provider: "acme", providerLabel: "Acme", plan: null, status: "ok", readAt: "2030-01-06T15:51:00Z" };
+    const limit = { id: "week", label: "Week", usedPercent: 90, startsAt: null, resetsAt: "2030-01-06T16:00:00Z" as string | null };
+    let answer = limit;
+    const host = await mount(async () => ({ entries: [{ ...entry, limits: [answer] }] }));
+    answer = { ...limit, usedPercent: 3, resetsAt: null };
+    await act(async () => mock.timers.tick(2 * 60_000));
+    await tick();
+    assert.match(host.querySelector('[aria-label="Plan limits"]')!.textContent!, /3%/);
+  });
+
   // Sunday 6 January 2030, a minute before 00:00 UTC.
   const sunday = Date.parse("2030-01-06T23:59:00Z");
   const range = (host: Element) => host.querySelector(".us-total .us-lab")!.textContent;

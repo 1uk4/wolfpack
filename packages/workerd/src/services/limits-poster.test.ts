@@ -2,11 +2,12 @@ import type { LimitReading } from "@wolfpack/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createLimitsPoster } from "./limits-poster.js";
 
 const temps: string[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
 
@@ -119,4 +120,80 @@ it("after a restart, clears nothing while a wolf it knows nothing about is not a
   wolves.b = [{ ...reading, provider: "bolt" }];
   await restarted.tick();
   expect(r.posts.slice(1)).toEqual([{ machine: "alpha", readings: [{ ...reading, provider: "bolt" }] }]);
+});
+
+const MINUTE = 60_000;
+const weekly = (readAt: string, usedPercent: number, resetsAt: string): LimitReading => ({
+  ...reading,
+  readAt,
+  limits: [{ id: "week", label: "Week", usedPercent, startsAt: null, resetsAt }],
+});
+const before = weekly("2030-01-01T15:51:00.000Z", 90, "2030-01-01T16:00:00.000Z");
+
+it("takes one extra reading a minute after the next reset and posts it", async () => {
+  vi.useFakeTimers({ now: new Date("2030-01-01T15:51:00Z") });
+  const wolves = { a: [before] };
+  const r = rig(wolves);
+  await r.poster.tick();
+  const after = weekly("2030-01-01T16:01:00.000Z", 1, "2030-01-08T16:00:00.000Z");
+  wolves.a = [after];
+  await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);
+  expect(r.posts).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2 * 60 * MINUTE);
+  expect(r.posts.slice(1)).toEqual([{ machine: "alpha", readings: [after] }]);
+});
+
+it.each([
+  ["still shows the old window", [before]],
+  ["is unavailable", [{ ...reading, status: "unavailable" as const, readAt: "2030-01-01T16:01:00.000Z" }]],
+  ["gets no answer", new Error("offline")],
+])("retries three times with growing gaps, then stops, when the extra reading %s", async (_, answer) => {
+  vi.useFakeTimers({ now: new Date("2030-01-01T15:51:00Z") });
+  const wolves: Record<string, LimitReading[] | Error> = { a: [before] };
+  const r = rig(wolves);
+  await r.poster.tick();
+  const read: string[] = [];
+  Object.defineProperty(wolves, "a", { get: () => (read.push(new Date().toISOString().slice(11, 16)), answer) });
+  await vi.advanceTimersByTimeAsync(24 * 60 * MINUTE);
+  expect(read).toEqual(["16:01", "16:06", "16:16", "16:36"]);
+});
+
+it("takes no extra reading after stop", async () => {
+  vi.useFakeTimers({ now: new Date("2030-01-01T15:51:00Z") });
+  const r = rig({ a: [before] });
+  await r.poster.tick();
+  r.poster.stop();
+  await vi.advanceTimersByTimeAsync(60 * MINUTE);
+  expect(r.posts).toHaveLength(1);
+});
+
+const after = weekly("2030-01-01T16:01:00.000Z", 1, "2030-01-08T16:00:00.000Z");
+
+it("still takes the extra reading when the reading just before the reset failed", async () => {
+  vi.useFakeTimers({ now: new Date("2030-01-01T15:51:00Z") });
+  const wolves: Record<string, LimitReading[]> = { a: [before] };
+  const r = rig(wolves);
+  await r.poster.tick();
+  await vi.advanceTimersByTimeAsync(8 * MINUTE);
+  wolves.a = [{ ...reading, status: "unavailable", readAt: "2030-01-01T15:59:00.000Z" }];
+  await r.poster.tick();
+  wolves.a = [after];
+  await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  expect(r.posts.at(-1)).toEqual({ machine: "alpha", readings: [after] });
+});
+
+it("sends again five minutes later when sending the extra reading failed", async () => {
+  vi.useFakeTimers({ now: new Date("2030-01-01T15:51:00Z") });
+  const wolves = { a: [before] };
+  const hub: { hubError?: Error } = {};
+  const r = rig(wolves, hub);
+  await r.poster.tick();
+  wolves.a = [after];
+  hub.hubError = new Error("down");
+  await vi.advanceTimersByTimeAsync(11 * MINUTE);
+  delete hub.hubError;
+  await vi.advanceTimersByTimeAsync(5 * MINUTE);
+  expect(r.posts.slice(1)).toEqual([{ machine: "alpha", readings: [after] }]);
+  await vi.advanceTimersByTimeAsync(2 * 60 * MINUTE);
+  expect(r.posts).toHaveLength(2);
 });

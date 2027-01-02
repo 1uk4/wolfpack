@@ -62,8 +62,12 @@ describe("mergeLimits", () => {
   });
 
   it("blanks a limit whose reset time has passed", () => {
-    const [entry] = merge([reading({ limits: [limit("session", 90, "2026-12-01T11:59:00Z")] })]);
-    expect(entry!.limits).toEqual([{ id: "session", label: "session", usedPercent: null, startsAt: null, resetsAt: null }]);
+    const passed = "2026-12-01T11:59:00Z";
+    const [entry] = merge([reading({ limits: [limit("session", 90, passed), { ...limit("week", 0, passed), usedPercent: null }] })]);
+    expect(entry!.limits).toEqual([
+      { id: "session", label: "session", usedPercent: null, startsAt: null, resetsAt: null, justReset: true, resetAt: passed },
+      { id: "week", label: "week", usedPercent: null, startsAt: null, resetsAt: null },
+    ]);
   });
 
   it("forgets a reading older than 7 days", () => {

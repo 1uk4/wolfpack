@@ -190,8 +190,8 @@ export function modelRows(models: readonly Group[], of: Of = valueOf) {
 }
 
 export type LimitState = "ok" | "warn" | "crit" | "na";
-export function stateOf(used: number | null): { id: LimitState; word: string } {
-  if (used === null) return { id: "na", word: "Not available" };
+export function stateOf(used: number | null, justReset?: boolean): { id: LimitState; word: string } {
+  if (used === null) return { id: "na", word: justReset ? "Just reset" : "Not available" };
   if (used >= 90) return { id: "crit", word: "Critical" };
   return used >= 75 ? { id: "warn", word: "High" } : { id: "ok", word: "OK" };
 }
@@ -210,7 +210,14 @@ export function limitProviders(entries: readonly LimitEntry[], now: Date) {
     const n = (seen.get(e.providerLabel) ?? 0) + 1;
     seen.set(e.providerLabel, n);
     const limits = (e.status === "ok" ? e.limits : [])
-      .map((l) => ({ id: l.id, label: l.label, used: l.usedPercent, passed: passedOf(l.startsAt, l.resetsAt, now), resetsAt: l.resetsAt }))
+      .map((l) => ({
+        id: l.id,
+        label: l.label,
+        used: l.usedPercent,
+        passed: passedOf(l.startsAt, l.resetsAt, now),
+        resetsAt: l.resetsAt,
+        justReset: l.justReset === true,
+      }))
       .sort((a, b) => (b.used ?? -1) - (a.used ?? -1));
     const name = n > 1 ? `${e.providerLabel} ${n}` : e.providerLabel;
     return { key: e.key, name, plan: e.plan, readAt: e.readAt, unavailable: limits.length === 0, limits };

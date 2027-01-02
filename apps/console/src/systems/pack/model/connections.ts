@@ -6,7 +6,7 @@ export const POSTHOG_URL = "https://mcp.posthog.com/mcp?mode=tools";
 export const NOT_PROTECTED = "This wolf's shell can read this key. So can other wolves on this computer that run as the same user.";
 
 export const FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
-  bad_seal: "The wolf could not open the sealed key. Enter the key again.",
+  bad_seal: "The key was lost or could not be opened. Enter it again.",
   replay:
     "The wolf refused this key as expired, already used or out of order. Enter it again while the wolf is online: it must arrive within 5 minutes. If this keeps happening, check the clock on this computer and on the wolf's.",
   rejected_key: "The service did not accept the key.",

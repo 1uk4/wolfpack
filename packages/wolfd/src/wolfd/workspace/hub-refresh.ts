@@ -13,6 +13,8 @@ export async function startHubRefresh(o: {
   log: (line: string) => void;
 }) {
   const { wi, packSkills, wsId, log } = o;
+  const ids = new Set([wsId]);
+  const refreshAll = async () => (await Promise.all([...ids].map((id) => wi?.refresh(id))))[0];
   const failed = (e: unknown) => log(`warn: hub refresh failed: ${e instanceof Error ? e.message : String(e)}`);
   await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
   const startedFresh = wi?.snapshot(wsId).source === "hub";
@@ -35,14 +37,14 @@ export async function startHubRefresh(o: {
   const eventsTrusted = () => Math.abs(Date.now() - (aliveAt ?? 0)) < 45_000;
   /** No more waiting until the hub speaks. A wait given up while events were trusted does not outlive that trust. */
   const stuck = (trusted: boolean) => gaveUp?.at === heard && (trusted || !gaveUp.trusted);
-  const isDirty = () => wi?.isDirty(wsId) || packSkills?.isDirty();
+  const isDirty = () => [...ids].some((id) => wi?.isDirty(id)) || packSkills?.isDirty();
   /** Starts a refresh on an announced change, and when one may have been missed: events not trusted, or the last one over a minute old. */
   const refreshIfDue = () => {
     if (!isDirty() && !(o.hasHub && (!eventsTrusted() || Date.now() - lastRefresh > 60_000))) return;
     lastRefresh = Date.now();
     const before = wi?.snapshot(wsId);
     const began = (outSince ??= performance.now());
-    const refresh: Promise<boolean> = Promise.all([wi?.refresh(wsId), packSkills?.refresh()])
+    const refresh: Promise<boolean> = Promise.all([refreshAll(), packSkills?.refresh()])
       .then(([state]) => {
         const answered = state?.source === "hub" && state !== before;
         // Back within a turn's wait, so waiting pays again, even with the event stream still down.
@@ -55,7 +57,20 @@ export async function startHubRefresh(o: {
       });
     lastRefreshed = refresh;
   };
+  const firstFetch = new Map<string, Promise<unknown>>();
   return {
+    ids: (): string[] => [...ids],
+    keep(used: readonly (string | undefined)[]): void {
+      for (const id of ids) if (id !== wsId && !used.includes(id)) ids.delete(id);
+    },
+    async watch(id: string): Promise<void> {
+      if (!wi) return;
+      if (!ids.has(id)) {
+        ids.add(id);
+        firstFetch.set(id, wi.refresh(id).catch(failed));
+      }
+      await withTimeout(firstFetch.get(id) ?? Promise.resolve(), 2000);
+    },
     /** A turn waits for an announced change, or for any refresh that is out when one may have gone unheard. */
     async forTurn(): Promise<void> {
       refreshIfDue();
@@ -76,7 +91,7 @@ export async function startHubRefresh(o: {
       await withTimeout(lastRefreshed, 1500);
     },
     onInstructionsChanged(ev: InstructionsChanged): void {
-      if (ev.workspace !== wsId) return;
+      if (!ids.has(ev.workspace)) return;
       heard++;
       wi?.onChanged(ev);
     },
@@ -87,8 +102,8 @@ export async function startHubRefresh(o: {
     onResync(): void {
       if (startedFresh && !resynced) startupAt = heard;
       resynced = true;
-      wi?.onChanged({ workspace: wsId, name: "instructions", revision: 0, deleted: false });
-      wi?.refresh(wsId).catch(failed);
+      for (const id of ids) wi?.onChanged({ workspace: id, name: "instructions", revision: 0, deleted: false });
+      refreshAll().catch(failed);
     },
     onAlive(alive: boolean): void {
       // Back after a silence counts as the hub speaking: a change may be waited for again.

@@ -132,9 +132,39 @@ const ENTRIES: Entry[] = [
   ["shop", "kb-shop-cf23", "Configuration precedence", "Which file wins", "The local file overrides the shared one."],
   ["shop", "kb-shop-dw24", "Deployment windows", "When the shop app may go out", "Not on Saturdays."],
   ["home", "kb-home-ck19", "Fermentation times", "How long dough proves", "Overnight in the fridge."],
+  ["shop", "kb-shop-op25", "Shop opening hours", "Weekday and weekend hours for the shop counter", "The counter closes early on the last day of the month."],
+  ["shop", "kb-shop-op26", "Staff holiday requests", "How staff ask for time off", "Send the request to the manager two weeks before the first day."],
+  ["shop", "kb-shop-op27", "Customer order pickup", "When a customer can collect an order", "Orders wait on the rack by the door until closing time."],
+  ["shop", "kb-shop-op28", "Cleaning the shop ovens", "Daily and weekly oven cleaning for staff", "Let the oven cool, then brush out the crumbs."],
+  [
+    "shop",
+    "kb-shop-op29",
+    "Supplier contacts",
+    "Who to ring",
+    "The locksmith, the electrician, the freezer repair firm and the ribbon wholesaler are listed by the phone.",
+  ],
+  [
+    "shop",
+    "kb-shop-op30",
+    "Incident log",
+    "What went wrong and when",
+    "The freezer thermometer alarm tripped in the heatwave, the awning tore and a courier dented the shutter.",
+  ],
+  [
+    "home",
+    "kb-home-hl20",
+    "Summer holiday notes",
+    "What to remember from last year",
+    "The ferry was cancelled, the neighbour fed the cat, and the gazebo blew over near the greenhouse.",
+  ],
+  ["home", "kb-home-hl21", "Car service dates", "When the car is due a service", "Book the garage a month ahead. The spare key is in the dresser."],
+  ["home", "kb-home-hl22", "House cleaning rota", "Who cleans which room each week", "Swap turns by writing on the fridge calendar."],
+  ["shop", "kb-shop-au31", "Lost door fobs", "When a fob is revoked", "Tell the manager the same day."],
+  ["shop", "kb-shop-pr32", "Price list", "How shelf prices are updated", "The owner signs off each change."],
+  ["shop", "kb-shop-tm33", "Oven timer", "Setting the bake alarm", "Hold the dial until it beeps."],
 ];
 
-type Case = [query: string, want: string];
+type Case = [query: string, want: string, within?: number];
 const CASES: Case[] = [
   ["model catalog", "kb-shop-mc04"],
   ["model catalog KNOWN_MODELS", "kb-shop-mc04"],
@@ -172,6 +202,29 @@ const CASES: Case[] = [
   ["config", "kb-shop-cf23"],
 ];
 
+const LONG_CASES: Case[] = [
+  ["staff holiday requests, then the freezer thermometer alarm, heatwave, torn awning and dented shutter", "kb-shop-op26"],
+  ["shop opening hours, plus ferry cancelled, neighbour fed cat, gazebo blew over near greenhouse", "kb-shop-op25"],
+  ["when can a customer collect an order if the courier dented the shutter", "kb-shop-op27"],
+  ["car service dates, ring locksmith, electrician, freezer repair firm and ribbon wholesaler", "kb-home-hl21"],
+  ["house cleaning rota, locksmith, electrician, freezer repair and ribbon wholesaler numbers", "kb-home-hl22"],
+  ["oven cleaning for staff, ferry cancelled, neighbour fed cat, gazebo blew over last summer", "kb-shop-op28"],
+  ["supplier contacts, ferry cancelled, neighbour fed cat, gazebo blew over near greenhouse", "kb-shop-op29"],
+  ["tomato watering while away camping with spare pegs, mallet and head torch", "kb-home-gd01"],
+  ["delivery zones for the van, freezer thermometer alarm tripped, heatwave, awning tore, courier dented shutter", "kb-shop-dl07"],
+  ["database backups and restore drill, who to ring: locksmith, electrician, freezer firm, ribbon wholesaler", "kb-shop-db15"],
+  ["thermostat heating schedules, freezer thermometer alarm, awning tore, courier dented shutter, what went wrong", "kb-home-ht07"],
+  ["compost bins turning, locksmith, electrician, freezer repair firm, ribbon wholesaler by the phone", "kb-home-gd03"],
+  ["where the spare key is kept, and the freezer thermometer alarm, torn awning and courier dented shutter", "kb-home-hl21", 10],
+];
+
+const FORM_CASES: Case[] = [
+  ["revoke", "kb-shop-au31"],
+  ["update", "kb-shop-pr32"],
+  ["time", "kb-shop-tm33"],
+  ["workerd", "kb-shop-dp13"],
+];
+
 function mirror(entries: readonly Entry[], root = mkdtempSync(join(tmpdir(), "kbr-"))): KbMirror {
   for (const [d, id, title, summary, body] of entries) {
     mkdirSync(join(root, d, "entries"), { recursive: true });
@@ -188,10 +241,14 @@ const touch = (root: string) => {
 const ids = async (m: KbMirror, query: string) => (await m.search(query)).map((e) => e.id);
 
 describe("KbMirror.search ranking", () => {
-  it("puts the meant entry in the top three for every made-up query", async () => {
+  it.each([
+    ["existing", CASES],
+    ["long", LONG_CASES],
+    ["word form", FORM_CASES],
+  ])("finds the meant entry near the top for every made-up %s query", async (_, cases) => {
     const m = mirror(ENTRIES);
     const missed: string[] = [];
-    for (const [query, want] of CASES) if (!(await ids(m, query)).slice(0, 3).includes(want)) missed.push(query);
+    for (const [query, want, within = 3] of cases) if (!(await ids(m, query)).slice(0, within).includes(want)) missed.push(query);
     expect(missed).toEqual([]);
   });
 
@@ -216,7 +273,7 @@ describe("KbMirror.search ranking", () => {
 
   it("finds a longer word from its start, behind the whole word", async () => {
     const m = mirror([
-      ["d", "kb-d-a", "Printer", "Printer", "x"],
+      ["d", "kb-d-a", "Printing", "Printing", "x"],
       ["d", "kb-d-b", "Print", "", "x"],
     ]);
     expect(await ids(m, "print")).toEqual(["kb-d-b", "kb-d-a"]);
@@ -255,9 +312,51 @@ describe("KbMirror.search ranking", () => {
   });
 
   it.each([
+    ["revoke", "revoked"],
+    ["test", "tested"],
+    ["time", "timer"],
+    ["worker", "workerd"],
+    ["work", "worker"],
+    ["cached", "caches"],
+  ])("matches the word forms %s and %s in both directions, behind the same word", async (one, other) => {
+    for (const [query, form] of [
+      [one, other],
+      [other, one],
+    ] as const) {
+      const m = mirror([
+        ["d", "kb-d-a", form, "", "x"],
+        ["d", "kb-d-b", query, "", "x"],
+      ]);
+      expect(await ids(m, query)).toEqual(["kb-d-b", "kb-d-a"]);
+    }
+  });
+
+  it("gives a field the best of a word and its form, not both", async () => {
+    const m = mirror([
+      ["d", "kb-d-a", "Timer", "", "x"],
+      ["d", "kb-d-b", "Time", "", "x"],
+      ["d", "kb-d-c", "Time timer", "", "x"],
+    ]);
+    expect(await ids(m, "time")).toEqual(["kb-d-b", "kb-d-c", "kb-d-a"]);
+  });
+
+  it("counts the entries holding a word's forms in its rarity", async () => {
+    const m = mirror([
+      ["d", "kb-d-a", "Time", "", "x"],
+      ["d", "kb-d-b", "Mango", "", "x"],
+      ...["kb-d-c", "kb-d-e", "kb-d-f"].map((id): Entry => ["d", id, "Note", "", "timer"]),
+    ]);
+    expect((await ids(m, "time mango"))[0]).toBe("kb-d-b");
+  });
+
+  it.each([
     ["note", "not"],
     ["plane", "plan"],
     ["state", "stats"],
+    ["bee", "beer"],
+    ["cod", "coder"],
+    ["pow", "power"],
+    ["off", "offer"],
   ])("keeps %s and %s apart", async (one, other) => {
     expect(await ids(mirror([["d", "kb-d-a", one, "", "x"]]), other)).toEqual([]);
     expect(await ids(mirror([["d", "kb-d-a", other, "", "x"]]), one)).toEqual([]);
@@ -339,15 +438,27 @@ describe("KbMirror.search ranking", () => {
     expect(await ids(m, "plum")).toEqual(["kb-d-c", "kb-d-b", "kb-d-a"]);
   });
 
-  it("drops entries with too few of the words, but lowers the bar rather than return nothing", async () => {
+  it("ranks entries with too few of the words after the others, and returns nothing only when no word matches", async () => {
     const m = mirror([
-      ["d", "kb-d-a", "Apple pear", "", "x"],
-      ["d", "kb-d-b", "Plum", "", "x"],
-      ["d", "kb-d-c", "Quince", "", "x"],
-      ["d", "kb-d-e", "Cherry", "", "x"],
+      ["d", "kb-d-a", "One", "s", "apple pear"],
+      ["d", "kb-d-b", "Quince", "", "x"],
     ]);
-    expect(await ids(m, "apple pear plum quince")).toEqual(["kb-d-a"]);
-    expect(await ids(m, "plum quince cherry zeppelin")).toEqual(["kb-d-b", "kb-d-c", "kb-d-e"]);
+    expect(await ids(m, "apple pear plum quince")).toEqual(["kb-d-a", "kb-d-b"]);
     expect(await ids(m, "zeppelin")).toEqual([]);
+  });
+
+  it("shows an outside match in a section search only if it has enough of the words", async () => {
+    const root = mkdtempSync(join(tmpdir(), "kbr-"));
+    const m = mirror(
+      [
+        ["d", "kb-d-a", "One", "s", "apple pear"],
+        ["d", "kb-d-b", "Quince", "", "x"],
+        ["d", "kb-d-c", "Apple pear", "", "x"],
+      ],
+      root,
+    );
+    writeFileSync(join(root, "d", "_digest.json"), JSON.stringify({ sections: [{ sectionId: "sec-d-in", title: "In", entryIds: ["kb-d-a"] }] }));
+    const { hits } = await m.searchSection("apple pear plum quince", "sec-d-in");
+    expect(hits.map((h) => h.id)).toEqual(["kb-d-a", "kb-d-c"]);
   });
 });

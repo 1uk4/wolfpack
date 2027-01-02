@@ -12,6 +12,8 @@ const PREFIX_MIN = 4;
 const PHRASE = 3;
 const IDENTIFIER = 2;
 const MIN_SHARE = 0.5;
+const ENDINGS = ["d", "r", "ed", "er"];
+const BASE_MIN = 4;
 
 export interface RankDoc {
   id: string;
@@ -113,6 +115,16 @@ export function buildRankIndex(docs: Iterable<RankDoc>, previous?: RankIndex): R
   return { entries, df };
 }
 
+function otherForms(word: string, indexes: readonly RankIndex[]): string[] {
+  const start = singular(word);
+  if (start.length < BASE_MIN) return [];
+  const stripped = ENDINGS.filter((s) => start.endsWith(s)).map((s) => start.slice(0, -s.length));
+  const bases = [start, ...stripped].filter((b) => b.length >= BASE_MIN);
+  const own = stem(word);
+  const candidates = new Set(bases.flatMap((b) => [b, ...ENDINGS.map((s) => b + s)]).map(stem));
+  return [...candidates].filter((t) => t !== own && indexes.some((i) => i.df.has(t)));
+}
+
 function longerWords(word: string, indexes: readonly RankIndex[]): string[] {
   const start = singular(word);
   if (start.length < PREFIX_MIN) return [];
@@ -125,6 +137,7 @@ function longerWords(word: string, indexes: readonly RankIndex[]): string[] {
 interface Ranked {
   doc: RankDoc;
   score: number;
+  above: boolean;
 }
 
 export function rank(query: string, indexes: readonly RankIndex[], isInside: (doc: RankDoc) => boolean = () => true): Record<"inside" | "outside", Ranked[]> {
@@ -133,15 +146,16 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
   const terms = new Map((telling.length ? telling : all).map((w) => [stem(w), w]));
   const entries = indexes.flatMap((i) => i.entries);
   const idf = (df: number) => Math.log(1 + entries.length / (1 + df));
+  const holding = (matching: string[]) => entries.filter((e) => matching.some((t) => e.fields.has(t))).length;
   const weights = new Map<string, number>();
+  const variants = new Map<string, string[]>();
   const prefixes = new Map<string, { longer: string[]; weight: number }>();
   for (const [t, word] of terms) {
-    const df = indexes.reduce((n, i) => n + (i.df.get(t) ?? 0), 0);
+    const other = otherForms(word, indexes);
+    const df = other.length ? holding([t, ...other]) : indexes.reduce((n, i) => n + (i.df.get(t) ?? 0), 0);
     const longer = longerWords(word, indexes);
-    if (longer.length) {
-      const holding = entries.filter((e) => e.fields.has(t) || longer.some((l) => e.fields.has(l))).length;
-      prefixes.set(t, { longer, weight: PREFIX * idf(holding) });
-    }
+    variants.set(t, other);
+    if (longer.length) prefixes.set(t, { longer, weight: PREFIX * idf(holding([t, ...longer])) });
     if (df || longer.length) weights.set(t, idf(df || entries.length));
   }
   const fieldSum = (bits: number) => FIELD_WEIGHTS.reduce((n, w, f) => n + (bits & (1 << f) ? w : 0), 0);
@@ -154,6 +168,8 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
     }
     return { found, weight: IDENTIFIER * idf(found.size) };
   });
+  const anyBits = (e: Indexed, matching: string[] = []) => matching.reduce((bits, t) => bits | (e.fields.get(t) ?? 0), 0);
+
   const order = [...terms.keys()];
 
   const hits = entries.map((e) => {
@@ -161,11 +177,12 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
     let matched = 0;
     for (const [t, weight] of weights) {
       const exact = e.fields.get(t) ?? 0;
+      const form = anyBits(e, variants.get(t)) & ~exact;
       const prefix = prefixes.get(t);
-      const partial = (prefix?.longer.reduce((bits, l) => bits | (e.fields.get(l) ?? 0), 0) ?? 0) & ~exact;
-      if (!exact && !partial) continue;
-      matched++;
-      score += fieldSum(exact) * weight * (e.words.has(terms.get(t)!) ? 1 : STEM_ONLY) + fieldSum(partial) * (prefix?.weight ?? 0);
+      const partial = anyBits(e, prefix?.longer) & ~exact & ~form;
+      if (exact || form || partial) matched++;
+      const own = e.words.has(terms.get(t)!) ? 1 : STEM_ONLY;
+      score += (fieldSum(exact) * own + fieldSum(form) * STEM_ONLY) * weight + fieldSum(partial) * (prefix?.weight ?? 0);
     }
     for (let i = 1; i < order.length; i++) {
       const [a, b] = [order[i - 1]!, order[i]!];
@@ -187,9 +204,9 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
       group.reduce((n, h) => Math.max(n, h.matched), 0),
     );
     return group
-      .filter((h) => h.score > 0 && (h.identified || h.matched >= need))
-      .sort((a, b) => b.score - a.score || a.e.doc.id.localeCompare(b.e.doc.id))
-      .map((h) => ({ doc: h.e.doc, score: h.score }));
+      .filter((h) => h.score > 0)
+      .map((h) => ({ doc: h.e.doc, score: h.score, above: h.identified || h.matched >= need }))
+      .sort((a, b) => Number(b.above) - Number(a.above) || b.score - a.score || a.doc.id.localeCompare(b.doc.id));
   };
   return { inside: best(hits.filter((h) => isInside(h.e.doc))), outside: best(hits.filter((h) => !isInside(h.e.doc))) };
 }

@@ -483,6 +483,7 @@ async function startConfigured(
       root: rootFor(at),
       source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo",
       ...(snap?.instructions ? { instructions: snap.instructions } : {}),
+      ...(snap?.rules ? { rules: snap.rules } : {}),
       ...(snap?.stale ? { stale: true } : {}),
     };
   };
@@ -503,7 +504,7 @@ async function startConfigured(
   const promptKey = () => {
     const snap = wi?.snapshot(wsId);
     const skills = listedSkills(config.den).map((s) => [s.name, s.description, s.path]);
-    return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
+    return JSON.stringify([snap?.instructions, snap?.rules, snap?.instructionsSource, skills]);
   };
   const bootKey = promptKey();
   const context = contextFor(cwd);
@@ -703,6 +704,7 @@ async function startConfigured(
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
+              workspaceRules: () => wi.snapshot(wsId).rules,
               beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),

@@ -6,7 +6,7 @@ Status: as built for work-wolfpack-54jbZ5M. Decision: [0119](decisions/0119-work
 
 The hub keeps, per workspace, one **instructions** document and any number of **standards**. Each is markdown text with an integer revision.
 
-- Names: `instructions`, or a standard name matching `/^[a-z0-9][a-z0-9_-]*$/` (lower case).
+- Names: `instructions`, `rules` (workspace rules, below), or a standard name matching `/^[a-z0-9][a-z0-9_-]*$/` (lower case).
 - A document is `{name, text, revision, updatedAt, updatedBy}`. Max 64 KB. The hub does not parse it.
 - Every write bumps the revision. The hub keeps the last 20 revisions per document. A revert is a new revision.
 - Deleting a standard writes a tombstone revision (`deleted: true`), so a stale client cannot bring it back.
@@ -38,6 +38,7 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 - **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
 - **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.
 - **Instructions precedence.** The wolf identity file (`agent/AGENTS.md`) always loads first. A hub instructions doc then replaces the root `AGENTS.md`. Nested `AGENTS.md` files in subfolders still load. With no hub doc, `instructionsSource: repo` keeps the repo root file; `hub` reads no repo rules.
+- **Workspace rules.** The document named `rules` is the owner's additions. wolfd adds it after the instructions (repo `AGENTS.md` files or the hub doc) under `# Workspace rules (set by the owner)`, saying it wins over the repo's instructions and the standards where they differ, and that safety limits and tool permissions are unaffected. Home, feature and loop threads take a change on their next turn. A sub-agent gets the rules as they are when it is spawned and keeps them for its life. Missing or blank: nothing is added. On the wire and on disk in the hub it is one more entry of `standards`, so an older hub stores it and an older wolfd ignores it (no shipped profile lists a `rules` standard). wolfd, the console and the CLI take it out of the standards, and `standards.needs` does not apply.
 - **Standards order, first hit wins:** hub standard, project `.pi/standards`, wolf `agent/standards`, shipped `packages/agents/standards`. `instructionsSource` does not change this order (`readStandard` in `packages/agents/src/discover.ts` always tries the project and wolf folders after the hub).
 - **`standards.needs`** still filters. A standard whose needed capabilities are off (default `git: [status, history]`) is stored but not sent. A folder workspace never gets the git standard.
 - **Subagents.** The workspace id goes with the spawn and wolfd refreshes first, so the child resolves standards itself. The parent need not paste them.
@@ -46,13 +47,13 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 
 `wolfpack workspace instructions pull|push|seed <ws>` (`packages/cli/src/commands/workspace-instructions.ts`).
 
-- `pull [--dir]` writes `instructions.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
+- `pull [--dir]` writes `instructions.md`, `rules.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
 - `push` sends changed files with the recorded revision as `basedOnRevision`. A file whose hub revision moved is skipped and a short diff is printed. It also mirrors `adapter.config.instructions` from `workspace.yaml` to `instructionsSource` when they differ.
-- `seed` reads the repo `AGENTS.md` and the standards named in `packages/agents/standards/*.md`, taking `.pi/standards/<name>.md` instead where the repo has one, and writes them once, skipping names already on the hub. A `.pi/standards` file with no shipped counterpart is not seeded.
+- `seed` reads the repo `AGENTS.md` and the standards named in `packages/agents/standards/*.md`, taking `.pi/standards/<name>.md` instead where the repo has one, and writes them once, skipping names already on the hub. A `.pi/standards` file with no shipped counterpart is not seeded, and `rules` never is.
 
 ## Console
 
-Pack › Domains row opens an Instructions panel (`apps/console/src/systems/pack/views/instructions.tsx`): source toggle, edit, a "changed elsewhere" state on 409, standards list and history. See [console.md](console.md).
+Pack › Domains row opens an Instructions panel (`apps/console/src/systems/pack/views/instructions.tsx`): source toggle, the workspace rules editor, edit, a "changed elsewhere" state on 409, standards list and history. See [console.md](console.md).
 
 ## Wolf skills over the API
 

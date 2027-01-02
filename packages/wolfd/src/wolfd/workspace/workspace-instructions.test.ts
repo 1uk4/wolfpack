@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,6 +20,19 @@ function stub(manifest: () => unknown) {
 }
 
 describe("WorkspaceInstructions", () => {
+  it("applies rules an older wolfd cached among the standards while the hub is down", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "wi-"));
+    await new WorkspaceInstructions({ client: stub(() => ({ instructions: null, standards: [] })), cacheDir }).refresh("ranger");
+    const file = join(cacheDir, readdirSync(cacheDir)[0]!);
+    writeFileSync(file, JSON.stringify({ standards: { rules: "Ask first." } }));
+    const down = stub(() => {
+      throw new Error("down");
+    });
+    const state = await new WorkspaceInstructions({ client: down, cacheDir }).refresh("ranger");
+    expect(state.rules).toBe("Ask first.");
+    expect(state.standards).toEqual({});
+  });
+
   const setup = (client: InstructionsClient, cacheDir = mkdtempSync(join(tmpdir(), "wi-"))) => {
     const logs: string[] = [];
     return { cacheDir, logs, wi: new WorkspaceInstructions({ client, cacheDir, log: (l) => logs.push(l) }) };
@@ -89,6 +102,25 @@ describe("WorkspaceInstructions", () => {
     const r = await wi.refresh("ranger");
     expect(r).toEqual({ instructions: { text: "Be kind", revision: 3 }, standards: { testing: "T" }, stale: false, source: "hub" });
     expect(wi.snapshot("ranger")).toEqual(r);
+  });
+
+  it("keeps the rules apart from the standards, also from the cache, and counts blank rules as none", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const up = setup(
+      stub(() => ({ instructions: null, standards: [doc("rules", 1, "Small changes."), doc("testing", 1, "T")] })),
+      dir,
+    );
+    expect(await up.wi.refresh("ranger")).toMatchObject({ rules: "Small changes.", standards: { testing: "T" } });
+    expect((await up.wi.refresh("ranger")).standards).toEqual({ testing: "T" });
+    const down = setup(
+      stub(() => {
+        throw new Error("down");
+      }),
+      dir,
+    );
+    expect(await down.wi.refresh("ranger")).toMatchObject({ rules: "Small changes.", standards: { testing: "T" }, source: "cache" });
+    const blank = await setup(stub(() => ({ instructions: null, standards: [doc("rules", 2, "  \n")] }))).wi.refresh("ranger");
+    expect(blank).toEqual({ standards: {}, stale: false, source: "hub" });
   });
 
   it("serves the disk cache as stale when the hub is unreachable, and survives a restart", async () => {

@@ -17,6 +17,7 @@ export interface SubagentOptions {
   instructionsFor?(cwd: string): string;
   /** The workspace's hub standards (lower-case name to text), read at each child start. */
   hubStandards?(): Readonly<Record<string, string>>;
+  workspaceRules?(): string | undefined;
   /** Refreshes the hub standards before a spawn (bounded by the caller), so a child gets the current snapshot. Never fails a spawn. */
   beforeSpawn?(): Promise<void>;
   /** Where worktrees go (wolf.yaml `workspaces.root`). Default `<wolfHome>/workspaces`. */

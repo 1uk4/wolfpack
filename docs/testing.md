@@ -65,11 +65,13 @@ Each job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x expected wall 
 | ci / checks | 3 | ~50 s expected |
 | ci / typecheck | 3 | ~55 s expected |
 | ci / vitest (per shard) | 5 | ~2.5 min expected |
-| ci / console-tests (per shard, 5 shards) | 4 | ~1 min tests + ~40 s setup per shard |
+| ci / console-tests (per shard, 5 shards) | 4 | ~30 s setup + ~45 s tsc + ~1 min tests per shard |
 | ci / ci | 5 | aggregate, small fixed value |
 | after-merge / slow | 9 | old vitest p95 4.4 min, 2x |
 | after-merge / console-smoke, tracer, eval | 6, 8, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |
 | after-merge / report | 3 | floor |
+
+Console shards are dealt by position, not by time. That stays even only because `apps/console/scripts/test.sh` runs with `--test-force-exit`: a file ends with its last test. Without it a file also waits for every timer its views left behind (60 to 90 s), and one added file could move several of those into one shard.
 
 The new gate numbers are estimates until real runs exist; rerun `node scripts/ci-budgets.mjs --since <date> --limit 80` on them and update the JSON and the workflows together.
 

@@ -20,7 +20,15 @@ describe("shardFiles", () => {
       "src/systems/pack/views/connections/connections.test.tsx",
       "src/systems/pack/views/connections/helper.test.tsx",
     ];
-    const files = [slow[0], "src/shared/d.test.ts", "src/shared/e.test.ts", slow[1], "src/systems/pack/views/connections/d.test.ts", "src/systems/pack/views/connections/e.test.ts", slow[2]];
+    const files = [
+      slow[0],
+      "src/shared/d.test.ts",
+      "src/shared/e.test.ts",
+      slow[1],
+      "src/systems/pack/views/connections/d.test.ts",
+      "src/systems/pack/views/connections/e.test.ts",
+      slow[2],
+    ];
     const perShard = [1, 2, 3].map((n) => shardFiles(files, n, 3).filter((f) => slow.includes(f)).length);
     assert.deepEqual(perShard, [1, 1, 1]);
   });

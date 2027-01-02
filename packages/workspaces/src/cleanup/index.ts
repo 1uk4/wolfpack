@@ -99,7 +99,13 @@ export async function planCleanup(index: BranchIndex, root: string, o: CleanupOp
       const why = base
         ? `merged by content only: its commits are not in ${base} (squash or rebase?), so it is not deleted here`
         : "no base branch found for this worktree";
-      items.push({ path: n.path, branch: n.branch, kind: n.kind, action: "report-only", reasons: [...reasons.filter((r) => !r.startsWith("safe to delete")), why] });
+      items.push({
+        path: n.path,
+        branch: n.branch,
+        kind: n.kind,
+        action: "report-only",
+        reasons: [...reasons.filter((r) => !r.startsWith("safe to delete")), why],
+      });
     } else if (removable && sha) {
       heads.set(n.path, sha);
       items.push({ path: n.path, branch: n.branch, kind: n.kind, action: n.branch ? "remove-worktree+branch" : "remove-worktree", reasons });

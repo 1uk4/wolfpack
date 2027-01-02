@@ -18,6 +18,7 @@ export function byteCounter(text: string): { bytes: number; over: boolean; label
 export function standardNameError(name: string, existing: readonly string[] = []): string | null {
   if (name === "") return "Enter a name.";
   if (name === "instructions") return "That name is the main instructions document.";
+  if (name === "rules") return "That name is taken by the workspace rules.";
   if (name.length > 64) return "Use 64 characters or fewer.";
   if (!NAME.test(name)) return "Use lower-case letters, digits, - and _, starting with a letter or digit.";
   if (existing.includes(name)) return "A standard with that name already exists.";

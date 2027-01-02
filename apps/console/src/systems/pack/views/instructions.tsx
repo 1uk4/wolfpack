@@ -40,7 +40,8 @@ function PanelBody({
   const [open, setOpen] = useState<string>("instructions");
   const setSource = useNoticed(useSetInstructionsSource());
   const del = useNoticed(useDeleteDoc());
-  const live = standards.filter((s) => !s.deleted);
+  const live = standards.filter((s) => !s.deleted && s.name !== "rules");
+  const rules = standards.find((s) => s.name === "rules") ?? null;
   const canWrite = writes && !forbidden;
   const metaOf = (name: string): Meta | null => (name === "instructions" ? instructions : (standards.find((s) => s.name === name) ?? null));
   const current = metaOf(open);
@@ -50,14 +51,16 @@ function PanelBody({
   }, [open, current]);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm">
-        <span className="text-muted-foreground">Rules come from</span>
+      {forbidden ? <p className="px-4 pt-2 text-xs text-muted-foreground">Only the owner can change instructions. You can read them here.</p> : null}
+      <DocEditor key={`${workspace}/rules`} workspace={workspace} name="rules" doc={rules} canWrite={canWrite} onForbidden={() => setForbidden(true)} />
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-4 pb-2 text-sm">
+        <span className="text-muted-foreground">Instructions come from</span>
         {(["hub", "repo"] as const).map((s) => (
           <Button
             key={s}
             disabled={!canWrite || setSource.busy || source === s}
             label={`Use ${s}`}
-            onClick={() => void setSource.run({ workspace, source: s }, `Rules now come from the ${s}.`)}
+            onClick={() => void setSource.run({ workspace, source: s }, `Instructions now come from the ${s}.`)}
           >
             {s === "hub" ? "Hub" : "Repo"}
             {source === s ? " ✓" : ""}
@@ -65,7 +68,6 @@ function PanelBody({
         ))}
       </div>
       <Notice notice={setSource.notice ?? del.notice} />
-      {forbidden ? <p className="px-4 pt-2 text-xs text-muted-foreground">Only the owner can change instructions. You can read them here.</p> : null}
       <List label="Documents">
         <DocRow doc={instructions} name="instructions" title="Instructions" open={open} onOpen={setOpen} />
         {live.map((s) => (
@@ -201,6 +203,7 @@ function DocEditor({
   // Uncontrolled field (the console's other editors do the same): the box holds the text, `draft` follows it for the counter and the dirty check.
   const area = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState(saved);
+  const [origin, setOrigin] = useState({ text: saved, revision: base });
   const put0 = (t: string): void => {
     if (area.current) area.current.value = t;
     setDraft(t);
@@ -209,18 +212,21 @@ function DocEditor({
   const [history, setHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const put = usePutDoc();
-  const dirty = draft !== saved;
-  // A new revision from elsewhere (the live event) replaces a clean draft; an edited draft stays and meets the 409 on save.
-  const synced = useRef(saved);
+  const dirty = draft !== origin.text;
+  // A new revision from elsewhere (the live event) replaces a clean draft.
   useEffect(() => {
-    if (draft === synced.current) put0(saved);
-    synced.current = saved;
-  }, [saved]); // oxlint-disable-line react-hooks/exhaustive-deps
+    if (dirty && draft !== saved) return;
+    put0(saved);
+    setOrigin({ text: saved, revision: base });
+  }, [saved, base]); // oxlint-disable-line react-hooks/exhaustive-deps
   const counter = byteCounter(draft);
+  const isRules = name === "rules";
+  const title = isRules ? "Workspace rules" : name === "instructions" ? "Instructions" : `Standard: ${name}`;
   const send = async (text: string, basedOnRevision: number): Promise<void> => {
     setError(null);
     const r = await put.run({ workspace, name, text, basedOnRevision });
     if (r.ok) {
+      setOrigin({ text, revision: r.data.revision });
       setConflict(null);
       return;
     }
@@ -234,13 +240,18 @@ function DocEditor({
     setError(r.error.code === "forbidden" ? "Only the owner can change instructions." : r.error.message);
   };
   return (
-    <div className="flex flex-col gap-2 px-4 pt-3 text-sm">
+    <div role="group" aria-label={title} className="flex flex-col gap-2 px-4 pt-3 text-sm">
       <label className="font-medium" htmlFor={`doc-${name}`}>
-        {name === "instructions" ? "Instructions" : `Standard: ${name}`}
+        {title}
       </label>
+      {isRules ? (
+        <p className="text-xs text-muted-foreground">
+          Added to the project&apos;s own rules. Every wolf working here follows them.{saved.trim() ? "" : " No workspace rules yet."}
+        </p>
+      ) : null}
       <textarea
         id={`doc-${name}`}
-        className="min-h-64 w-full rounded-md border border-border bg-transparent p-2 font-mono text-sm"
+        className={`${isRules ? "min-h-32" : "min-h-64"} w-full rounded-md border border-border bg-transparent p-2 font-mono text-sm`}
         ref={area}
         defaultValue={saved}
         readOnly={!canWrite}
@@ -252,19 +263,22 @@ function DocEditor({
           {counter.label}
           {counter.over ? " — too long to save" : ""}
         </span>
-        <Button disabled={!canWrite || put.busy || !dirty || counter.over || conflict !== null} onClick={() => void send(draft, base)}>
+        <Button disabled={!canWrite || put.busy || !dirty || counter.over || conflict !== null} onClick={() => void send(draft, origin.revision)}>
           Save
         </Button>
         <Button
           disabled={!dirty}
           onClick={() => {
             put0(saved);
+            setOrigin({ text: saved, revision: base });
             setConflict(null);
           }}
         >
           Discard changes
         </Button>
-        <Button onClick={() => setHistory((h) => !h)}>{history ? "Hide history" : "History"}</Button>
+        <Button disabled={!doc} onClick={() => setHistory((h) => !h)}>
+          {history ? "Hide history" : "History"}
+        </Button>
       </div>
       {error ? (
         <p role="alert" className="text-xs text-destructive">
@@ -282,6 +296,7 @@ function DocEditor({
             <Button
               onClick={() => {
                 put0(conflict.text);
+                setOrigin({ text: conflict.text, revision: conflict.revision });
                 setConflict(null);
               }}
             >

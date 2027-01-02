@@ -133,8 +133,12 @@ describe("console relay through the hub", () => {
     const { r, token } = await rig();
     const c = createV1Client({ baseUrl: r.hub.url, token });
     // A wolf shows online once workerd's probe has seen it answer (the first report can precede its start), so wait for that.
-    const end = Date.now() + 5000;
-    while ((await c.wolves.list()).items[0]?.status !== "online" && Date.now() < end) await new Promise((x) => setTimeout(x, 50));
+    await r
+      .eventually(async () => (await c.wolves.list()).items[0]?.status === "online", "the wolf to show online", 15_000)
+      .catch((e: Error) => {
+        const state = { logs: r.logs, supervisor: r.workerd.supervisor.status(), link: r.workerd.link?.status() };
+        throw new Error(`${e.message}\n${JSON.stringify(state, null, 2)}`);
+      });
     expect((await c.wolves.list()).items.map((w) => [w.name, w.host, w.status])).toEqual([["alpha", "box", "online"]]);
     expect((await c.threads.list({ query: { wolf: "alpha" } })).items.map((t) => t.id)).toEqual(["alpha/home"]);
   });

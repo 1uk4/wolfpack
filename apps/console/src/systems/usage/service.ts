@@ -24,6 +24,15 @@ export const queries = {
   limits: (api: Api): QueryDef<Awaited<ReturnType<Api["usage"]["limits"]>>> => ({
     queryKey: key("limits"),
     queryFn: ({ signal }) => source(api).usage.limits(undefined, { signal }),
+    pollMs: (data) => {
+      const limits = data?.entries.flatMap((e) => e.limits) ?? [];
+      const blank = limits.filter((l) => l.justReset);
+      const fresh = blank.some((l) => l.resetAt !== undefined && Date.now() - Date.parse(l.resetAt) < 5 * 60_000);
+      const again = fresh ? 60_000 : blank.length ? 5 * 60_000 : Infinity;
+      const wait = Math.min(...limits.flatMap((l) => (l.resetsAt === null ? [] : [Date.parse(l.resetsAt) - Date.now()])));
+      const next = Math.min(again, Math.max(0, wait) + 60_000);
+      return next < 2 ** 31 ? next : false;
+    },
   }),
   wolves: (api: Api): QueryDef<Awaited<ReturnType<Api["wolves"]["list"]>>> => ({
     queryKey: key("wolves"),

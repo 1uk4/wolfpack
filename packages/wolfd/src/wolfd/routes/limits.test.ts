@@ -8,7 +8,7 @@ import { WolfServer } from "../server.js";
 
 const dir = mkdtempSync(join(tmpdir(), "wolfd-limits-"));
 const servers: WolfServer[] = [];
-const fixture = globalThis as { limitsCalls?: number; limitsFail?: boolean };
+const fixture = globalThis as { limitsCalls?: number; limitsFail?: boolean; limitsResetsAt?: string };
 const reading = {
   provider: "acme-cloud",
   providerLabel: "Acme Cloud",
@@ -27,7 +27,9 @@ beforeAll(async () => {
     `export default { apiVersion: 1, limits: async () => {
       globalThis.limitsCalls = (globalThis.limitsCalls ?? 0) + 1;
       if (globalThis.limitsFail) throw new Error("down");
-      return [${JSON.stringify(reading)}];
+      const r = ${JSON.stringify(reading)};
+      r.limits[0].resetsAt = globalThis.limitsResetsAt ?? null;
+      return [r];
     } };`,
   );
   await loadPlugins({ enabled: ["acme"], dir, env: {} });
@@ -39,6 +41,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   fixture.limitsCalls = 0;
   fixture.limitsFail = false;
+  delete fixture.limitsResetsAt;
 });
 
 async function wolf() {
@@ -73,4 +76,30 @@ it("reports a failed read under the provider and account of the last good one", 
       readings: [{ provider: "acme-cloud", providerLabel: "Acme Cloud", account: "a1b2", plan: null, status: "unavailable", readAt: at, limits: [] }],
     });
   }
+});
+
+it("does not reuse a reading whose reset has passed", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-01-01T00:00:00Z") });
+  fixture.limitsResetsAt = "2030-01-01T00:02:00Z";
+  const get = await wolf();
+  await get();
+  vi.setSystemTime(new Date("2030-01-01T00:03:00Z"));
+  await get();
+  expect(fixture.limitsCalls).toBe(2);
+});
+
+it("reuses a read that still reports a passed reset for a minute, but not across the first minute after the reset", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-01-01T00:02:10Z") });
+  fixture.limitsResetsAt = "2030-01-01T00:02:00Z";
+  const get = await wolf();
+  const calls = async (time: string) => {
+    vi.setSystemTime(new Date(`2030-01-01T${time}Z`));
+    await get();
+    return fixture.limitsCalls;
+  };
+  expect(await calls("00:02:10")).toBe(1);
+  expect(await calls("00:02:59")).toBe(1);
+  expect(await calls("00:03:00")).toBe(2);
+  expect(await calls("00:03:59")).toBe(2);
+  expect(await calls("00:04:00")).toBe(3);
 });

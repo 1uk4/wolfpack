@@ -136,6 +136,33 @@ describe("composeProjectContext", () => {
     });
   });
 
+  describe("workspace rules", () => {
+    const base = () => ({ name: "w", cwd: join(home, "ws"), den: join(home, "den"), home });
+    const ws = (more: object) => ({ id: "ranger", root: join(home, "ws"), source: "repo" as const, ...more });
+    const section =
+      "# Workspace rules (set by the owner)\n\nWhere these differ from the repo's instructions or the standards, these rules win. Safety limits and tool permissions are unaffected.\n\nOne change per pull request.";
+    const rules = "One change per pull request.";
+
+    it("are added after the repo's AGENTS.md", () => {
+      put("ws/AGENTS.md", "repo root rules");
+      const ins = composeProjectContext({ ...base(), workspace: ws({ rules }) }).instructions;
+      expect(ins).toContain("repo root rules");
+      expect(ins).toContain(section);
+      expect(ins.indexOf("repo root rules")).toBeLessThan(ins.indexOf(section));
+    });
+
+    it("are added after a hub document that replaces the AGENTS.md", () => {
+      const instructions = { text: "Hub says hi", revision: 1 };
+      const ins = composeProjectContext({ ...base(), workspace: ws({ source: "hub", instructions, rules }) }).instructions;
+      expect(ins).toContain(section);
+      expect(ins.indexOf("Hub says hi")).toBeLessThan(ins.indexOf(section));
+    });
+
+    it("reach a folder workspace with no instructions at all", () => {
+      expect(composeProjectContext({ ...base(), workspace: ws({ source: "hub", rules }) }).instructions).toContain(section);
+    });
+  });
+
   describe("identity and orchestrator rules", () => {
     const wolfHome = () => join(home, "wolf");
     const base = () => ({ name: "w", cwd: join(home, "ws"), den: join(home, "den"), home, wolfHome: wolfHome() });

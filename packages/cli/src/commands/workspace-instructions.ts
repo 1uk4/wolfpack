@@ -17,7 +17,8 @@ const STATE = ".state.json";
 const NAME_RE = /^[a-z0-9][a-z0-9_-]*$/;
 type State = Record<string, number>;
 
-const fileOf = (dir: string, name: string) => (name === "instructions" ? path.join(dir, "instructions.md") : path.join(dir, "standards", `${name}.md`));
+const TOP = ["instructions", "rules"];
+const fileOf = (dir: string, name: string) => (TOP.includes(name) ? path.join(dir, `${name}.md`) : path.join(dir, "standards", `${name}.md`));
 const defaultDir = (ws: string) => path.resolve(process.cwd(), ".wolfpack", "instructions", ws);
 const readState = (dir: string): State => {
   try {
@@ -49,7 +50,7 @@ const isLink = (f: string) => {
 };
 const say = (d: SdkDeps, io: Io, data: unknown, lines: string[]) => emit(io, d.write, { data, human: lines.join("\n") });
 
-/** Local docs: instructions.md and standards/*.md (names lower-cased on the way up; a name that is still invalid is an error). */
+/** Local docs: instructions.md, rules.md and standards/*.md (names lower-cased on the way up; a name that is still invalid is an error). */
 function localDocs(dir: string, warn: string[]): Map<string, string> {
   const out = new Map<string, string>();
   const add = (name: string, file: string) => {
@@ -62,10 +63,17 @@ function localDocs(dir: string, warn: string[]): Map<string, string> {
       throw new CliError("invalid", `${file}: "${name}" is not a valid standard name (a-z, 0-9, _ and -)`, { exitCode: 2 });
     out.set(n, fs.readFileSync(file, "utf8"));
   };
-  const top = path.join(dir, "instructions.md");
-  if (fs.existsSync(top) || isLink(top)) add("instructions", top);
+  for (const name of TOP) {
+    const top = fileOf(dir, name);
+    if (fs.existsSync(top) || isLink(top)) add(name, top);
+  }
   const sd = path.join(dir, "standards");
-  if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd).sort()) if (f.endsWith(".md")) add(f.slice(0, -3), path.join(sd, f));
+  if (fs.existsSync(sd))
+    for (const f of fs.readdirSync(sd).sort()) {
+      if (!f.endsWith(".md")) continue;
+      if (f.toLowerCase() === "rules.md") warn.push(`! ${path.join(sd, f)} skipped: workspace rules are rules.md`);
+      else add(f.slice(0, -3), path.join(sd, f));
+    }
   return out;
 }
 
@@ -119,6 +127,20 @@ export async function instructionsPull(d: SdkDeps, io: Io, ws: string, dirFlag?:
       });
   }
   const hashes: Record<string, string> = {};
+  const notes: string[] = [];
+  const before = readState(dir);
+  for (const name of new Set([...Object.keys(before), ...Object.keys(pulled)])) {
+    const f = fileOf(dir, name);
+    if (docs.some((x) => x.name === name) || !fs.existsSync(f)) continue;
+    if (pulled[name] !== undefined && sha(fs.readFileSync(f, "utf8")) === pulled[name]) {
+      fs.rmSync(f);
+      notes.push(`- ${name} was deleted on the hub: removed ${f}`);
+    } else {
+      state[name] = before[name] ?? 1;
+      if (pulled[name] !== undefined) hashes[name] = pulled[name];
+      notes.push(`! ${name} was deleted on the hub: kept ${f}, which has local edits; push skips it`);
+    }
+  }
   for (const doc of docs) {
     const f = fileOf(dir, doc.name);
     fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -128,7 +150,7 @@ export async function instructionsPull(d: SdkDeps, io: Io, ws: string, dirFlag?:
   }
   writeState(dir, state);
   fs.writeFileSync(path.join(dir, PULLED), JSON.stringify(hashes, null, 2) + "\n");
-  say(d, io, { dir, docs: state }, [c.green(`✓ pulled ${docs.length} doc(s) into ${dir}`)]);
+  say(d, io, { dir, docs: state }, [c.green(`✓ pulled ${docs.length} doc(s) into ${dir}`), ...notes]);
 }
 
 export async function instructionsPush(d: SdkDeps, io: Io, ws: string, dirFlag?: string, del?: string): Promise<void> {
@@ -146,16 +168,22 @@ export async function instructionsPush(d: SdkDeps, io: Io, ws: string, dirFlag?:
     result[name] = "deleted";
   } else {
     if (!fs.existsSync(dir)) throw new CliError("not_found", `no directory ${dir}: run pull or pass --dir`);
+    const pulled = readPulled(dir);
     for (const [name, text] of localDocs(dir, lines)) {
       try {
         const r = await d.client.workspaces.instructionsPut({ path: { id: ws, name }, body: { text, basedOnRevision: state[name] ?? 0 } });
         state[name] = r.revision;
+        pulled[name] = sha(text);
         result[name] = r.revision;
         lines.push(c.green(`✓ ${name} pushed (revision ${r.revision})`));
       } catch (e) {
         if (!(e instanceof V1ClientError) || e.code !== "conflict") throw e;
         const hub = await d.client.workspaces.instructionsGet({ path: { id: ws, name } });
         result[name] = "conflict";
+        if (hub.deleted) {
+          lines.push(`! ${name} skipped: it was deleted on the hub. Remove ${fileOf(dir, name)} to accept that.`);
+          continue;
+        }
         lines.push(
           `! ${name} skipped: the hub moved to revision ${hub.revision} (yours is based on ${state[name] ?? 0}). hub (-) vs local (+):`,
           shortDiff(hub.text, text),
@@ -163,6 +191,7 @@ export async function instructionsPush(d: SdkDeps, io: Io, ws: string, dirFlag?:
       }
     }
     writeState(dir, state);
+    fs.writeFileSync(path.join(dir, PULLED), JSON.stringify(pulled, null, 2) + "\n");
     const m = await mirrorSource(d, ws);
     if (m) lines.push(`✓ instructionsSource set to ${m}`);
   }
@@ -188,7 +217,7 @@ export async function instructionsSeed(d: SdkDeps, io: Io, ws: string, from?: st
   const sd = path.join(root, "packages", "agents", "standards");
   if (fs.existsSync(sd))
     for (const f of fs.readdirSync(sd).sort())
-      if (f.endsWith(".md")) {
+      if (f.endsWith(".md") && f.toLowerCase() !== "rules.md") {
         // Same order as the standards loader: the project's copy wins over the shipped one.
         const own = path.join(root, ".pi", "standards", f);
         const t = read(isLink(own) || fs.existsSync(own) ? own : path.join(sd, f));

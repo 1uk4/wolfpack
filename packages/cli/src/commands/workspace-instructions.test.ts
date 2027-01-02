@@ -1,4 +1,4 @@
-import { symlinkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,7 +35,8 @@ function hub(docs: Record<string, { text: string; revision: number }>, source = 
           .filter((n) => n !== "instructions")
           .map((n) => meta(n, !!a.query?.text)),
       }),
-      instructionsGet: async (a: { path: { name: string } }) => meta(a.path.name, true),
+      instructionsGet: async (a: { path: { name: string } }) =>
+        docs[a.path.name] ? meta(a.path.name, true) : { name: a.path.name, deleted: true, text: "", revision: 9 },
       instructionsDelete: async (a: { path: { name: string }; query: { basedOnRevision: number } }) => {
         const n = a.path.name,
           cur = docs[n]?.revision ?? 0;
@@ -78,6 +79,34 @@ describe("workspace instructions", () => {
     expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("mine");
     await instructionsPull(d, io, "ws", dir, true);
     expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("T");
+  });
+
+  it("never recreates a document deleted on the hub, and keeps a locally edited copy", async () => {
+    const docs = { instructions: { text: "I", revision: 3 }, rules: { text: "R", revision: 1 }, testing: { text: "T", revision: 2 } };
+    const { d, out } = hub(docs);
+    const dir = tmp();
+    await instructionsPull(d, io, "ws", dir);
+    writeFileSync(join(dir, "standards", "testing.md"), "mine");
+    delete (docs as Partial<typeof docs>).rules;
+    delete (docs as Partial<typeof docs>).testing;
+    await instructionsPull(d, io, "ws", dir);
+    expect(existsSync(join(dir, "rules.md"))).toBe(false);
+    expect(readFileSync(join(dir, "standards", "testing.md"), "utf8")).toBe("mine");
+    await instructionsPush(d, io, "ws", dir);
+    expect(Object.keys(docs)).toEqual(["instructions"]);
+    expect(out.join("")).toContain("testing skipped: it was deleted on the hub");
+  });
+
+  it("does not recreate a document deleted by push and edited locally, after a pull", async () => {
+    const docs = { rules: { text: "R", revision: 1 } };
+    const { d } = hub(docs);
+    const dir = tmp();
+    await instructionsPull(d, io, "ws", dir);
+    await instructionsPush(d, io, "ws", dir, "rules");
+    writeFileSync(join(dir, "rules.md"), "mine");
+    await instructionsPull(d, io, "ws", dir);
+    await instructionsPush(d, io, "ws", dir);
+    expect(Object.keys(docs)).toEqual([]);
   });
 
   it("push on a 409 prints a hub-vs-local diff, skips that doc and keeps its recorded revision", async () => {
@@ -193,5 +222,28 @@ describe("workspace instructions", () => {
       process.chdir(cwd);
     }
     expect(updates).toEqual([{ path: { id: "ws" }, body: { settings: { instructionsSource: "hub" } } }]);
+  });
+});
+
+describe("workspace rules", () => {
+  it("travel as rules.md through pull and push, and seed never writes them", async () => {
+    const docs: Record<string, { text: string; revision: number }> = { rules: { text: "Small changes.", revision: 2 } };
+    const h = hub(docs);
+    const dir = tmp();
+    await instructionsPull(h.d, io, "ranger", dir);
+    expect(readFileSync(join(dir, "rules.md"), "utf8")).toBe("Small changes.");
+    writeFileSync(join(dir, "rules.md"), "One change each.");
+    mkdirSync(join(dir, "standards"), { recursive: true });
+    writeFileSync(join(dir, "standards", "rules.md"), "stray");
+    await instructionsPush(h.d, io, "ranger", dir);
+    expect(docs.rules).toEqual({ text: "One change each.", revision: 3 });
+
+    const fresh: Record<string, { text: string; revision: number }> = {};
+    const root = tmp();
+    mkdirSync(join(root, "packages", "agents", "standards"), { recursive: true });
+    writeFileSync(join(root, "packages", "agents", "standards", "rules.md"), "not the owner's");
+    writeFileSync(join(root, "packages", "agents", "standards", "git.md"), "git");
+    await instructionsSeed(hub(fresh).d, io, "ranger", root);
+    expect(Object.keys(fresh)).toEqual(["git"]);
   });
 });

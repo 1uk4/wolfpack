@@ -221,7 +221,6 @@ const LONG_CASES: Case[] = [
 const FORM_CASES: Case[] = [
   ["revoke", "kb-shop-au31"],
   ["update", "kb-shop-pr32"],
-  ["time", "kb-shop-tm33"],
   ["workerd", "kb-shop-dp13"],
 ];
 
@@ -314,9 +313,9 @@ describe("KbMirror.search ranking", () => {
   it.each([
     ["revoke", "revoked"],
     ["test", "tested"],
-    ["time", "timer"],
+    ["update", "updated"],
     ["worker", "workerd"],
-    ["work", "worker"],
+    ["cache", "cached"],
     ["cached", "caches"],
   ])("matches the word forms %s and %s in both directions, behind the same word", async (one, other) => {
     for (const [query, form] of [
@@ -333,9 +332,9 @@ describe("KbMirror.search ranking", () => {
 
   it("gives a field the best of a word and its form, not both", async () => {
     const m = mirror([
-      ["d", "kb-d-a", "Timer", "", "x"],
+      ["d", "kb-d-a", "Timed", "", "x"],
       ["d", "kb-d-b", "Time", "", "x"],
-      ["d", "kb-d-c", "Time timer", "", "x"],
+      ["d", "kb-d-c", "Time timed", "", "x"],
     ]);
     expect(await ids(m, "time")).toEqual(["kb-d-b", "kb-d-c", "kb-d-a"]);
   });
@@ -344,7 +343,7 @@ describe("KbMirror.search ranking", () => {
     const m = mirror([
       ["d", "kb-d-a", "Time", "", "x"],
       ["d", "kb-d-b", "Mango", "", "x"],
-      ...["kb-d-c", "kb-d-e", "kb-d-f"].map((id): Entry => ["d", id, "Note", "", "timer"]),
+      ...["kb-d-c", "kb-d-e", "kb-d-f"].map((id): Entry => ["d", id, "Note", "", "timed"]),
     ]);
     expect((await ids(m, "time mango"))[0]).toBe("kb-d-b");
   });
@@ -357,9 +356,24 @@ describe("KbMirror.search ranking", () => {
     ["cod", "coder"],
     ["pow", "power"],
     ["off", "offer"],
+    ["time", "timer"],
   ])("keeps %s and %s apart", async (one, other) => {
     expect(await ids(mirror([["d", "kb-d-a", one, "", "x"]]), other)).toEqual([]);
     expect(await ids(mirror([["d", "kb-d-a", other, "", "x"]]), one)).toEqual([]);
+  });
+
+  it.each([
+    ["flow", "flower"],
+    ["form", "former"],
+    ["show", "shower"],
+    ["work", "worker"],
+  ])("does not take %s and %s for forms of one word", async (short, long) => {
+    const m = mirror([
+      ["d", "kb-d-a", "One", long, "x"],
+      ["d", "kb-d-b", "Two", "", short],
+    ]);
+    expect(await ids(m, short)).toEqual(["kb-d-b", "kb-d-a"]);
+    expect(await ids(mirror([["d", "kb-d-a", short, "", "x"]]), long)).toEqual([]);
   });
 
   it("matches a dotfile name as one substring", async () => {

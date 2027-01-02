@@ -13,7 +13,7 @@ const PREFIX_MIN = 4;
 const PHRASE = 3;
 const IDENTIFIER = 2;
 const MIN_SHARE = 0.5;
-const ENDINGS = ["d", "r", "ed", "er"];
+const ENDINGS = ["d", "ed"];
 const BASE_MIN = 4;
 
 export interface RankDoc {

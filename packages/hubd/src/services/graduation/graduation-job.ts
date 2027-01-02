@@ -26,6 +26,7 @@ import {
   distillTopic,
   existingFor,
   extractRecord,
+  stripSources,
   graduationDistillInput,
   graduationExistingQuery,
   readinessOf,
@@ -280,7 +281,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const withReady = GraduationPreviewSchema.parse({ ...preview, foldedObservations: obs.length, readiness: { ready: true } });
       const record =
         tidied.status === "tidied"
-          ? { before: recordBefore, after: tidied.record.replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
+          ? { before: recordBefore, after: stripSources(tidied.record).replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
           : { before: recordBefore, after: recordBefore, status: tidied.status, ...(tidied.status === "unchanged" ? { reason: tidied.reason } : {}) };
       const withTidy = GraduationPreviewSchema.parse({
         ...withReady,

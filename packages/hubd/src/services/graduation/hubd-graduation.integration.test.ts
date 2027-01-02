@@ -708,6 +708,7 @@ describe("graduation tidy preview", () => {
     expect(done.preview.record).toMatchObject({ status: "tidied" });
     expect(done.preview.record.before).toContain(LONG_B);
     expect(done.preview.record.after).not.toContain(LONG_B);
+    expect(done.preview.record.after).not.toContain("<!-- src");
     expect(done.preview.cost).toMatchObject({ totalUsd: 0.02, capUsd: expect.any(Number), tokens: { tidy: 120, total: 370 } });
     expect(await recordOf(s, id)).toBe(original);
     await s.call(s.cast.operator, "POST", id, "/confirm", { token: done.preview.token });

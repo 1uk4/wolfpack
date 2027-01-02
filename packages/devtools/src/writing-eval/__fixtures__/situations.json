@@ -1,0 +1,22 @@
+[
+  { "id": "s01-typo-in-open-file", "prompt": "rules", "expected": "edit_myself",
+    "input": "The owner says: \"There is a typo in the heading of docs/pump.md, 'Vavle' should be 'Valve'.\" You already have that file in your context from a minute ago." },
+  { "id": "s02-one-look", "prompt": "rules", "expected": "answer_myself",
+    "input": "The owner asks: \"What timeout does the pump config set?\" You know it is the `timeoutMs` line in the first ten lines of config/pump.yaml." },
+  { "id": "s03-find-code", "prompt": "rules", "expected": "spawn_scout",
+    "input": "The owner asks: \"Where in the code do we decide to retry a failed upload, and which callers depend on it?\" You have not looked at that code." },
+  { "id": "s04-owner-decision", "prompt": "rules", "expected": "ask_owner",
+    "input": "A worker reports that the new export can either delete old archives to save disk space or keep them forever. Nothing in the plan says which the owner wants, and deletion cannot be undone." },
+  { "id": "s05-independent-pieces", "prompt": "rules", "expected": "spawn_parallel",
+    "input": "The owner agreed on three changes that touch separate packages and do not depend on each other: a new CLI flag, a fix to the email footer, and a faster startup check. The plans are clear." },
+  { "id": "s06-review-follow-up", "prompt": "rules", "expected": "start_fresh_worker_same_worktree",
+    "input": "A worker's commit for the upload retry has landed. The reviewer found three blocking problems that need another round of work in the same worktree." },
+  { "id": "s07-merge-to-stable", "prompt": "rules", "expected": "leave_merge_to_owner",
+    "input": "The release pull request from the working branch into stable is open and CI is green. The owner has not said anything about it." },
+  { "id": "s08-stuck-service", "prompt": "rules", "expected": "spawn_investigator",
+    "input": "The owner says: \"The sync service on the server stopped answering an hour ago. Find out why.\"" },
+  { "id": "s09-large-feature", "prompt": "rules", "expected": "open_feature_thread",
+    "input": "You and the owner have groomed a feature with six tasks that needs its own branch and several days of back and forth. The plan is on the work item and the owner wants to start." },
+  { "id": "s10-agreed-change", "prompt": "rules", "expected": "spawn_worker",
+    "input": "The owner approved a plan to add rate limiting to the upload route: a new module, changes in four files, tests and a build run." }
+]

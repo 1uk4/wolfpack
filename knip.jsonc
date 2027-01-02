@@ -48,7 +48,14 @@
     // tsconfig project reference; entry resolved by path at runtime
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
     "packages/devtools": {
-      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs", "src/stack/service-e2e/*.mjs"],
+      "entry": [
+        "src/preview/*.mjs",
+        "src/gen/*.mjs",
+        "src/public-sync/*.mjs",
+        "src/kb-analytics/kb-analytics.mjs",
+        "src/stack/service-e2e/*.mjs",
+        "src/writing-eval/run.ts",
+      ],
       // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack; openssl makes its test certificate
       "ignoreBinaries": ["bwrap", "iconutil", "ip", "nsenter", "openssl", "unshare"],
     },

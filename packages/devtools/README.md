@@ -4,7 +4,7 @@ The build tooling of this repo, not published: the test runner and queue, PR pre
 
 ## Place in the layers
 
-Top of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`): it imports `cli` and `engine` and nothing imports it. Rules: `packages/agents/standards/code-layout.md`.
+Top of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`): it imports packages below it (`cli`, `engine`, and for the writing eval `agents`, `kb-core`, `memory`, `usage`) and nothing imports it. Rules: `packages/agents/standards/code-layout.md`.
 
 ## Entry points
 
@@ -14,6 +14,7 @@ Binary `wolfpack-dev` (`src/bin.ts`): `wolfpack-dev test|pr|release|preview|stac
 
 - `src/commands/`: one file per command (`pr`, `preview`, `release`, `sandbox`, `stack`, `ci`).
 - `src/ci/`: the `ci` command's code, `check.ts` for the pre-push checks, `flake/` for flaky tests.
+- `src/writing-eval/`: before/after check of the memory, KB and main-wolf prompts. Paid model calls, run by hand: `node packages/devtools/dist/writing-eval/run.js run|check|compare` (usage in `run.ts`). Real inputs and outputs stay outside the repo.
 - top-level files by area: `test-*` (runner, queue, cache, closure), `pr-*`, `release*`, `pm`, `errors`, `style`.
 
 ## Tests

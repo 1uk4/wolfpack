@@ -5,5 +5,5 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "references": [{ "path": "../engine" }, { "path": "../cli" }]
+  "references": [{ "path": "../engine" }, { "path": "../cli" }, { "path": "../agents" }, { "path": "../kb-core" }, { "path": "../memory" }, { "path": "../usage" }]
 }

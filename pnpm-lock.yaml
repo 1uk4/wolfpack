@@ -512,15 +512,30 @@ importers:
 
   packages/devtools:
     dependencies:
+      '@wolfpack/agents':
+        specifier: '*'
+        version: link:../agents
       '@wolfpack/cli':
         specifier: '*'
         version: link:../cli
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
+      '@wolfpack/memory':
+        specifier: '*'
+        version: link:../memory
+      '@wolfpack/usage':
+        specifier: '*'
+        version: link:../usage
       yaml:
         specifier: ^2.6.0
         version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@resvg/resvg-js':
         specifier: ^2.6.2

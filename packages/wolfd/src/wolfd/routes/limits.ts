@@ -2,6 +2,7 @@ import { readPluginLimits, type LimitReading } from "@wolfpack/engine/plugins";
 import type { RouteDef } from "./router.js";
 
 const REUSE_MS = 5 * 60_000;
+const PASSED_REUSE_MS = 60_000;
 
 type Identity = Pick<LimitReading, "provider" | "providerLabel" | "account">;
 
@@ -22,8 +23,14 @@ function limitsReader(): () => Promise<LimitReading[]> {
     return failed && ids ? ids.map((id) => ({ ...id, plan: null, status: "unavailable", readAt: failed.readAt, limits: [] })) : readings;
   }
 
+  const reusable = ({ at, readings }: { at: number; readings: LimitReading[] }) => {
+    const now = Date.now();
+    const fits = (reset: number) => reset > now || (at >= reset && now < (at < reset + PASSED_REUSE_MS ? reset : at) + PASSED_REUSE_MS);
+    return now - at < REUSE_MS && readings.every((r) => r.limits.every((l) => l.resetsAt === null || fits(Date.parse(l.resetsAt))));
+  };
+
   return async () => {
-    if (last && Date.now() - last.at < REUSE_MS) return last.readings;
+    if (last && reusable(last)) return last.readings;
     return (running ??= readPluginLimits()
       .then((all) => {
         const readings = all.flatMap((p) => named(p.plugin, p.readings));

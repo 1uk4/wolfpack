@@ -25,6 +25,7 @@ export interface QueryDef<T> {
   meta?: { persist?: boolean };
   /** How long an answer counts as fresh, in ms (default: the client's). */
   staleTime?: number;
+  pollMs?(data: T | undefined): number | false;
 }
 
 export interface QueryShape<T> {
@@ -59,6 +60,7 @@ export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
     queryFn: def?.queryFn ?? skipToken,
     ...(def?.meta ? { meta: def.meta } : {}),
     ...(def?.staleTime !== undefined ? { staleTime: def.staleTime } : {}),
+    ...(def?.pollMs ? { refetchInterval: (query: { state: { data: unknown } }) => def.pollMs!(query.state.data as T | undefined) } : {}),
     ...(def?.meta?.persist ? { gcTime: PERSIST_GC_TIME } : {}),
   });
   const refetch = q.refetch;

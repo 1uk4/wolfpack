@@ -53,7 +53,7 @@ export function createKbTools(mirror: KbMirror, hub?: { url: string; token: stri
     defineTool({
       name: "kb_search",
       description:
-        "Search the knowledge base by words in title, summary and body, everywhere or in one section. Returns entry ids with title, one line and section, best first.",
+        "Search the knowledge base by words in title, summary and body, everywhere or in one section. Returns entry ids with title, one line and section, best first, some with the matching passage.",
       parameters: Type.Object({
         query: Type.String(),
         domain: Type.Optional(Type.String()),

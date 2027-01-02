@@ -1,3 +1,4 @@
+import type { Marks } from "./mirror-passage.js";
 export const STOP = new Set(
   (
     "a about all am an and any are as at be been but by can could did do does for from get gets got had happens has have how if in into is it its " +
@@ -140,7 +141,11 @@ interface Ranked {
   above: boolean;
 }
 
-export function rank(query: string, indexes: readonly RankIndex[], isInside: (doc: RankDoc) => boolean = () => true): Record<"inside" | "outside", Ranked[]> {
+export function rank(
+  query: string,
+  indexes: readonly RankIndex[],
+  isInside: (doc: RankDoc) => boolean = () => true,
+): Record<"inside" | "outside", Ranked[]> & { marks: Marks } {
   const all = words(query);
   const telling = all.filter((w) => !STOP.has(w));
   const terms = new Map((telling.length ? telling : all).map((w) => [stem(w), w]));
@@ -166,7 +171,7 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
         e.doc.id.toLowerCase() === piece ? FIELD_WEIGHTS[0] : fieldSum(e.lower.reduce((bits, text, f) => bits | (text.includes(piece) ? 1 << f : 0), 0));
       if (n) found.set(e, n);
     }
-    return { found, weight: IDENTIFIER * idf(found.size) };
+    return { piece, found, weight: IDENTIFIER * idf(found.size) };
   });
   const anyBits = (e: Indexed, matching: string[] = []) => matching.reduce((bits, t) => bits | (e.fields.get(t) ?? 0), 0);
 
@@ -208,5 +213,17 @@ export function rank(query: string, indexes: readonly RankIndex[], isInside: (do
       .map((h) => ({ doc: h.e.doc, score: h.score, above: h.identified || h.matched >= need }))
       .sort((a, b) => Number(b.above) - Number(a.above) || b.score - a.score || a.doc.id.localeCompare(b.doc.id));
   };
-  return { inside: best(hits.filter((h) => isInside(h.e.doc))), outside: best(hits.filter((h) => !isInside(h.e.doc))) };
+  const marks: Marks = (text) => {
+    const found = new Map<string, number>();
+    const held = new Set(words(text).map(stem));
+    for (const [t, weight] of weights) {
+      const prefix = prefixes.get(t);
+      if (held.has(t) || variants.get(t)?.some((v) => held.has(v))) found.set(t, weight);
+      else if (prefix?.longer.some((l) => held.has(l))) found.set(t, prefix.weight);
+    }
+    const lower = text.toLowerCase();
+    for (const { piece, weight } of whole) if (lower.includes(piece)) found.set(piece, weight);
+    return found;
+  };
+  return { inside: best(hits.filter((h) => isInside(h.e.doc))), outside: best(hits.filter((h) => !isInside(h.e.doc))), marks };
 }

@@ -26,7 +26,7 @@ Browse the knowledge base. No arguments: your domains with entry counts. {domain
 Read one knowledge-base entry by id (kb-<domain>-<id>): frontmatter and body.
 
 ===== tool.kb_search (extension wolfd-kb) =====
-Search the knowledge base by words in title, summary and body, everywhere or in one section. Returns entry ids with title, one line and section, best first.
+Search the knowledge base by words in title, summary and body, everywhere or in one section. Returns entry ids with title, one line and section, best first, some with the matching passage.
 
 ===== tool.ls (extension wolfd-readonly-tools) =====
 List a directory's entries (directories end in "/"), sorted, including dotfiles. Defaults to the working directory. Output is capped at 500 entries or 50KB.

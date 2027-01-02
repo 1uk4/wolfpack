@@ -7,6 +7,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
 import { flattenSections, resolveSection, sectionEntryIds, sectionTitles, tidy } from "./mirror-sections.js";
+import { addPassages, passageLine } from "./mirror-passage.js";
 import { buildRankIndex, rank, type RankDoc, type RankIndex } from "./mirror-rank.js";
 
 /**
@@ -33,17 +34,19 @@ export interface EntryLine {
   summary: string;
   section?: string;
   outside?: boolean;
+  passage?: string;
 }
 
 const OUTSIDE_FACTOR = 1.5;
 const OUTSIDE_LIMIT = 3;
 
-/** kb_search result text: an optional note, then one `id | title | summary | section` line per hit. The ONLY formatter; parseKbSearchHits reads it back. */
+/** kb_search result text: an optional note, then one `id | title | summary | section` line per hit and its passage. The ONLY formatter; parseKbSearchHits reads it back. */
 export function formatKbSearchLines(r: readonly EntryLine[], note?: string): string {
   const lines = note ? [note] : [];
   r.forEach((e, i) => {
     if (e.outside && !r[i - 1]?.outside) lines.push("Outside that section:");
     lines.push([e.id, e.title, e.summary, ...(e.section ? [e.section] : [])].join(" | "));
+    if (e.passage) lines.push(passageLine(e.passage));
   });
   return lines.join("\n") || "No matching entries.";
 }
@@ -322,8 +325,8 @@ export class KbMirror {
     return undefined;
   }
 
-  private line(c: DomainCache, { id, title, summary }: RankDoc): EntryLine {
-    return { id, title, summary, section: c.titles.get(id) };
+  private line(c: DomainCache, { id, title, summary, body }: RankDoc): { line: EntryLine; body: string } {
+    return { line: { id, title, summary, section: c.titles.get(id) }, body };
   }
 
   private async loadSearched(domain?: string): Promise<Array<{ name: string; c: DomainCache; index: RankIndex }>> {
@@ -338,11 +341,14 @@ export class KbMirror {
   async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
     const searched = await this.loadSearched(domain);
     const owner = new Map(searched.flatMap((d) => d.c.ids.map((id) => [id, d.c] as const)));
-    const { inside } = rank(
+    const { inside, marks } = rank(
       query,
       searched.map((d) => d.index),
     );
-    return inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(owner.get(doc.id)!, doc));
+    return addPassages(
+      inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(owner.get(doc.id)!, doc)),
+      marks,
+    );
   }
 
   async searchSection(query: string, section: string, domain?: string, limit = 10): Promise<{ note?: string; hits: EntryLine[] }> {
@@ -353,16 +359,19 @@ export class KbMirror {
     if (!found) return { note, hits: [] };
     const { c, index } = searched.find((d) => d.name === found.domain)!;
     const ids = sectionEntryIds(found.sec);
-    const { inside, outside } = rank(query, [index], (d) => ids.has(d.id));
+    const { inside, outside, marks } = rank(query, [index], (d) => ids.has(d.id));
     const floor = inside.length ? OUTSIDE_FACTOR * inside[0]!.score : 0;
     const hits = [
       ...inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(c, doc)),
       ...outside
         .filter((h) => !inside.length || (h.above && h.score >= floor))
         .slice(0, OUTSIDE_LIMIT)
-        .map(({ doc }) => ({ ...this.line(c, doc), outside: true })),
+        .map(({ doc }) => {
+          const { line, body } = this.line(c, doc);
+          return { line: { ...line, outside: true }, body };
+        }),
     ];
     const none = inside.length ? undefined : `No matching entries in section "${tidy(found.sec.title)}".`;
-    return { note: [note, none].filter(Boolean).join("\n") || undefined, hits };
+    return { note: [note, none].filter(Boolean).join("\n") || undefined, hits: addPassages(hits, marks) };
   }
 }

@@ -318,6 +318,27 @@ describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
   });
 });
 
+describe("a merge retry with the child's folder gone", () => {
+  it("names the command that restores it, which works for a path with a space and a quote", async () => {
+    const r = (repo = makeTempRepo("demo"));
+    const { w } = await boot({ repo: r, yaml: `worktree:\n  root: ${JSON.stringify(join(r.base, "it's here"))}\n` });
+    const feature = await openFeature(w);
+    await say(w, "spawn writer name=landing: COMMITFILE", feature);
+    await settled(w, 1, feature);
+    await vi.waitFor(() => expect(ledgerOf(w, regOf(w).children[0].id)).toContain("kept: 1 commit(s) not merged"), { timeout: 8000 });
+    const { path } = wsOf(regOf(w).children[0]);
+    expect(path).toContain("it's here");
+    rmSync(path, { recursive: true, force: true });
+    const sub = (w.wolf.server as unknown as { subagents: { mergeByName(c: string, n: string, a: string): Promise<{ text: string }> } }).subagents;
+    const caller = String(threadsOf(w).threads[0].conversationId);
+    const { text } = await sub.mergeByName(caller, "landing", "retry");
+    expect(text).toContain(`the worktree folder ${path} is missing`);
+    execFileSync("sh", ["-c", /^ *(git -C .*)$/m.exec(text)![1]]);
+    expect(readFileSync(join(path, "c.txt"), "utf8")).toBe("kept\n");
+    expect((await sub.mergeByName(caller, "landing", "retry")).text).toMatch(/^Merged /);
+  });
+});
+
 describe("defaults and overrides", () => {
   it("a writer from home gets a worktree on a branch cut from the repo's HEAD; a read-only profile stays in place", async () => {
     const { w } = await boot();

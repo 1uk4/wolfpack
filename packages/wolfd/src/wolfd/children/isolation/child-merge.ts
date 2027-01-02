@@ -1,12 +1,13 @@
 /** Merge: a child's branch on ship (watchShips, mergeRec), abandon, and the merge tool. Keeps the closed-guards of #315. */
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { readdir } from "node:fs/promises";
 import { unfenceRoot } from "@wolfpack/engine/tools/fence.js";
 import { activeResolver, byName, holderName, isActive } from "../store/child-records.js";
 import { dirtyCount, unmergedCount } from "./child-git.js";
 import { inspectFinishedWorktree, removeCleanWorktree, withWorktreeLock } from "./child-cleanup.js";
 import type { ToolOutcome } from "../child-types.js";
-import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
+import { conflictBrief, conflictText, dirtyText, goneText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 import { type ThreadRuntime } from "../../threads/thread.js";
@@ -132,6 +133,14 @@ export async function mergeRec(ctx: ChildCtx, rec: ChildRecord, notify = true): 
       );
     const held = heldBy(ctx, rec);
     if (held) return say(`Not merged: ${held}. When it finishes the branch is merged again.`);
+    const problem = await readdir(ws.path).then(
+      () => undefined,
+      (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? ("is missing" as const) : ("can't be read" as const)),
+    );
+    if (problem) {
+      tried();
+      return say(goneText(rec, ws, problem));
+    }
     let n = 0;
     let notes: string[] | undefined;
     try {

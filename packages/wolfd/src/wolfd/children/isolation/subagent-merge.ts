@@ -4,6 +4,7 @@
  */
 import type { ThreadEvent } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
+import { workspace } from "../../adapters/workspace.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 import { FEATURE_COMPLETE_AFTER_SHIPPED } from "../../threads/end-of-feature.js";
 
@@ -40,6 +41,15 @@ const notesText = (notes?: string[]): string => (notes?.length ? `\n\n${notes.jo
 
 export const mergedText = (ws: Workspace, feature: Workspace, commits: number, notes?: string[]): string =>
   `Merged ${ws.branch} into ${feature.branch} (${commits} commit${commits === 1 ? "" : "s"}); its worktree and branch are removed.${notesText(notes)}`;
+
+export function goneText(rec: ChildRecord, ws: Workspace, problem: "is missing" | "can't be read"): string {
+  const { shellQuote: q } = workspace();
+  return (
+    `Not merged: the worktree folder ${ws.path} ${problem}. Nothing was changed. Restore it with:\n` +
+    `  git -C ${q(ws.repo.mainDir)} worktree add -f ${q(ws.path)} ${q(ws.branch)}\n` +
+    `then call subagent_merge({ name: "${rec.name}", action: "retry" }).`
+  );
+}
 
 export function homeText(rec: ChildRecord, ws: Workspace): string {
   return (

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
+import { pipeline } from "node:stream";
 
 const API = /^\/(v1|healthz)(\/|\?|$)/;
 export const isApiPath = (url) => API.test(url);
@@ -86,7 +87,7 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest, debug }) {
     // No upstream keep-alive reuse: wolfd answered reused sockets with a bare 400 (connection: close).
     const up = client(req.url ?? "/").request({ ...target(req.url ?? "/"), path: req.url, method: req.method, headers, agent: false }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
+      pipeline(r, res, () => {});
     });
     up.on("error", () => {
       if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });

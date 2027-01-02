@@ -51,6 +51,27 @@ describe("static-shell slot proxy", () => {
     fs.rmSync(dir, { recursive: true });
   });
 
+  it("cuts the browser's answer off when the hub drops it mid-stream, so the browser is not left waiting", async () => {
+    let drop!: () => void;
+    const hub = await listen(
+      http.createServer((_q, r) => {
+        r.writeHead(200, { "content-type": "text/event-stream" });
+        r.write("data: one\n\n");
+        drop = () => r.socket!.destroy();
+      }),
+    );
+    const front = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: `http://127.0.0.1:${hub}` } }));
+    const res = await fetch(`http://127.0.0.1:${front}/v1/threads/t/stream`, { signal: AbortSignal.timeout(2000) });
+    const reader = res.body!.getReader();
+    await reader.read();
+    drop();
+    const next = await reader.read().then(
+      () => "ended cleanly or went on",
+      (e: Error) => (e.name === "TimeoutError" ? "still waiting" : "cut off"),
+    );
+    expect(next).toBe("cut off");
+  });
+
   it("opens a fresh upstream connection for each API request and forwards the request body", async () => {
     let connections = 0;
     const hubServer = http.createServer((q, r) => {

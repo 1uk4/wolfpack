@@ -44,7 +44,7 @@ function isLive(block) {
   }
 }
 
-export async function createEventTap({ port, upstream, faults }) {
+export async function createEventTap({ port, upstream, faults, pingMs = 25_000 }) {
   let on = true;
   const edit = (block, res, at = 0) => {
     const fault = faults[at];
@@ -71,11 +71,18 @@ export async function createEventTap({ port, upstream, faults }) {
         for (const block of blocks) {
           if (isLive(block)) edit(block, res);
           else if (!res.destroyed && !res.muted) res.write(`${block}\n\n`);
+          else if (!res.destroyed && res.onPing && !/^data:/m.test(block)) {
+            res.write(`${block}\n\n`);
+            res.onPing();
+          }
         }
       });
       r.on("end", () => {
         for (const fault of faults) fault.flush?.();
-        if (!res.muted) res.end();
+        if (!res.muted) return void res.end();
+        if (!res.onPing || res.destroyed) return;
+        const ping = setInterval(() => (res.write(": ping\n\n"), res.onPing()), pingMs);
+        res.on("close", () => clearInterval(ping));
       });
       r.on("error", () => res.destroy());
     });

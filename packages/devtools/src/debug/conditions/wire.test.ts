@@ -115,3 +115,33 @@ it("leaves a stalled stream open and silent", async () => {
   expect(end).toBe("still open");
   expect(fault.applied()).toBeUndefined();
 });
+
+it("can let the hub's pings through a stall, and is applied only once one passed", async () => {
+  const ping = "id: b:6\n\n";
+  const hub = await listen(http.createServer((_q, r) => (r.writeHead(200, { "content-type": "text/event-stream" }), r.end(`${stream}${ping}`))));
+  const fault = stallStream.make("2:pings");
+  const tap = await createEventTap({ port: await freePort(), upstream: `http://127.0.0.1:${hub}`, faults: [fault] });
+  closing.push(tap.close);
+  const res = await fetch(`http://127.0.0.1:${tap.port}/v1/threads/t/stream`, { signal: AbortSignal.timeout(300) });
+  let text = "";
+  await (async () => {
+    for await (const chunk of res.body!) text += Buffer.from(chunk).toString();
+  })().catch(() => {});
+  expect(text).toBe([sse("snapshot", 0), sse("text-delta", 1), sse("text-delta", 2), ping].join(""));
+  expect(fault.name).toBe("fault-stream-stall-after-2-events-pings-pass");
+  expect(fault.applied()).toBeUndefined();
+});
+
+it("keeps pinging a stalled stream after the hub has ended it, when pings are to pass", async () => {
+  const hub = await listen(http.createServer((_q, r) => (r.writeHead(200, { "content-type": "text/event-stream" }), r.end(stream))));
+  const fault = stallStream.make("2:pings");
+  const tap = await createEventTap({ port: await freePort(), upstream: `http://127.0.0.1:${hub}`, faults: [fault], pingMs: 50 });
+  closing.push(tap.close);
+  const res = await fetch(`http://127.0.0.1:${tap.port}/v1/threads/t/stream`, { signal: AbortSignal.timeout(300) });
+  let text = "";
+  await (async () => {
+    for await (const chunk of res.body!) text += Buffer.from(chunk).toString();
+  })().catch(() => {});
+  expect(text).toContain(`${sse("text-delta", 2)}: ping\n\n: ping\n\n`);
+  expect(fault.applied()).toBeUndefined();
+});

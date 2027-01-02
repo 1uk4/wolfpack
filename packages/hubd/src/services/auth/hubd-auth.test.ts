@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedFixture, FIXTURE_DOMAIN } from "../../testing/fixture.js";
 import { main, parseArgs } from "../../cli/cli.js";
-import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
+import { createTokenStore, PAIRING_TTL_MS, scopeOfRecord, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { loadOrCreateSigningKey, signingKeyFile } from "../../adapters/signing-key.js";
 import { PairResponseSchema } from "@wolfpack/protocol";
@@ -489,6 +489,31 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect((await list(paired.signedToken)).status).toBe(401);
     expect((await list(paired.token)).status).toBe(401);
     expect((await list(plain.token)).status).toBe(200);
+  });
+
+  it("signs the scope the hub gives the device: owner for an owner code, device otherwise, and machine for a worker", () => {
+    const scopeOf = (given: Parameters<typeof store.mintPairingCode>[0]) => {
+      const { signedToken } = store.redeem(store.mintPairingCode({ ...given, signed: true }).code, "d");
+      return JSON.parse(Buffer.from(signedToken!.split(".")[1]!, "base64url").toString()).scope;
+    };
+    expect(scopeOf({ kind: "console", isOwner: true })).toBe("owner");
+    expect(scopeOf({ kind: "console" })).toBe("device");
+    expect(scopeOf({ kind: "worker", hostId: "box-1" })).toBe("machine:box-1");
+  });
+
+  it("marking a device issued with device scope makes it an owner, and unmarking ends that", async () => {
+    const t = store.issue("device", "phone");
+    const ownerOnly = () => fetch(`${hub.url}/v1/send-keys`, { headers: bearer(t.token) });
+    expect((await ownerOnly()).status).toBe(403);
+    store.setOwner(t.tokenId, true);
+    expect((await ownerOnly()).status).toBe(200);
+    store.setOwner(t.tokenId, false);
+    expect((await ownerOnly()).status).toBe(403);
+  });
+
+  it("the owner flag never lifts a machine or wolf scope", () => {
+    for (const scope of ["machine:box-1", "wolf:howler@box-1"]) expect(scopeOfRecord({ kind: "worker", hostId: "box-1", scope, isOwner: true })).toBe(scope);
+    expect(scopeOfRecord({ kind: "worker", hostId: "box-1", isOwner: true })).toBe("machine:box-1");
   });
 
   it("refuses a signed token past its 72 hours while the opaque token keeps working", async () => {

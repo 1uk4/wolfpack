@@ -84,6 +84,7 @@ describe("direct path with signed tokens and the KB mirror", () => {
     ["PUT", "prompts/notes"],
     ["DELETE", "prompts/notes"],
     ["PUT", "settings"],
+    ["PATCH", "memory/settings"],
     ["POST", "settings/reveal"],
     ["POST", "settings/restart"],
   ])("lets only the owner %s %s: signed wolf, machine and device tokens are refused", async (method, sub) => {
@@ -104,32 +105,21 @@ describe("direct path with signed tokens and the KB mirror", () => {
     expect((await get(`${r.url}/direct/v1/wolves/alpha/skills/notes`, mint(r.hub, { scope: "wolf:alpha@howler" }))).status).toBe(200);
   });
 
-  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither answer nor skip a hand-off card", async (scope) => {
+  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token only read: every non-GET route is 403 and nothing reaches the wolf", async (scope) => {
     const r = await rig();
-    const post = async (card: string, verb: string, headers: Record<string, string>) =>
-      (await fetch(`${r.url}/direct/v1/threads/alpha%2Fhome/cards/${card}/${verb}`, { method: "POST", headers, body: "{}" })).status;
-    const bearer = (s: string) => ({ authorization: `Bearer ${mint(r.hub, { scope: s })}` });
-    for (const verb of ["answer", "skip", "submit"])
-      for (const card of ["handoff-work-wolfpack-abc1234-1", "%68andoff-work-wolfpack-abc1234-1"])
-        expect(await post(card, verb, bearer(scope)), `${verb} ${card}`).toBe(403);
-    expect(r.seen).toEqual([]); // nothing reached the wolf
-    expect(await post("call-1", "answer", bearer(scope))).toBe(200); // other cards are as before
-    for (const headers of [bearer("owner"), bearer("device"), { [DIRECT_TOKEN_HEADER]: r.localToken }])
-      expect(await post("handoff-work-wolfpack-abc1234-1", "answer", headers)).toBe(200);
-  });
-
-  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither deliver a wolf message nor decide one nor send", async (scope) => {
-    const r = await rig();
-    const post = async (verb: string, headers: Record<string, string>) =>
-      (await fetch(`${r.url}/direct/v1/wolves/alpha/messages/${verb}`, { method: "POST", headers, body: "{}" })).status;
-    for (const verb of ["inbound", "decided"]) expect(await post(verb, { authorization: `Bearer ${mint(r.hub, { scope })}` }), verb).toBe(403);
-    const send = await fetch(`${r.url}/direct/v1/wolves/alpha/send`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${mint(r.hub, { scope })}` },
-      body: "{}",
-    });
-    expect(send.status).toBe(403);
-    expect(r.seen).toEqual([]); // nothing reached the wolf
+    const params: Record<string, string> = { name: "alpha", id: "alpha/t1", callId: "handoff-work-wolfpack-abc1234-1" };
+    const call = (method: string, path: string, token: string) =>
+      fetch(`${r.url}/direct${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+    const passed: string[] = [];
+    for (const x of V1_ROUTES) {
+      if (x.method === "GET") continue;
+      const path = x.path.replace(/:(\w+)/g, (_, k: string) => encodeURIComponent(params[k] ?? "p1"));
+      if ((await call(x.method, path, mint(r.hub, { scope }))).status !== 403) passed.push(`${x.method} ${x.path}`);
+    }
+    expect(passed).toEqual([]);
+    expect(r.seen).toEqual([]);
+    for (const by of ["owner", "device"])
+      expect((await call("POST", "/v1/threads/alpha%2Fhome/cards/handoff-work-wolfpack-abc1234-1/answer", mint(r.hub, { scope: by }))).status).toBe(200);
   });
 
   it("accepts a valid signed token with no hub; refuses it once expired, accepting it 1 s before exp", async () => {

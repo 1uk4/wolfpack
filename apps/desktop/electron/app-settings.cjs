@@ -34,7 +34,7 @@ function redact(text, secrets = []) {
   for (const s of secrets) if (typeof s === "string" && s.length >= 4) out = out.split(s).join(MARK);
   out = out.replace(/("(?:token|apiKey|api_key|authorization|password)"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, `$1"${MARK}"`);
   out = out.replace(/("?(?:token|apiKey|api_key|password)"?\s*[:=]\s*)(?!["\s]|\[removed\])[^\s,;}&]+/gi, `$1${MARK}`);
-  out = out.replace(/([?&]token=)[^&\s"']+/gi, `$1${MARK}`);
+  out = out.replace(/([?&](?:token|code)=)[^&\s"']+/gi, `$1${MARK}`);
   out = out.replace(/("x-wolfpack-[a-z-]*token[a-z-]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, `$1"${MARK}"`);
   out = out.replace(/(x-wolfpack-[a-z-]*token[a-z-]*:\s*)(?!"|\[removed\])\S+/gi, `$1${MARK}`);
   out = out.replace(/\b((?:[A-Z][A-Z0-9_]*_)?(?:TOKEN|KEY|SECRET))=\S+/g, `$1=${MARK}`);

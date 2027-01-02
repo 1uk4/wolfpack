@@ -56,7 +56,10 @@ function HubDevices(): ReactNode {
   };
   return (
     <div data-testid="pack-devices" className="flex flex-col">
-      <p className="mx-1 mb-2 text-xs text-muted-foreground">Every paired browser and phone has full control. Revoke any you don&apos;t recognise.</p>
+      <p className="mx-1 mb-2 text-xs text-muted-foreground">
+        Every paired browser and phone can read, chat with your wolves and edit work. Only devices marked as yours can change wolf settings and model keys,
+        graduate work and decide approval requests. Revoke any you don&apos;t recognise.
+      </p>
       <div className="mb-4">
         <Button disabled={!writes || busy} onClick={mint}>
           <Plus aria-hidden="true" className="size-4" /> Pair a new device
@@ -92,7 +95,7 @@ function HubDevices(): ReactNode {
                     key={d.id}
                     title={d.label || d.id}
                     status={d.self ? <Chip tone="ok">this device</Chip> : undefined}
-                    detail={`${d.kind} · ${d.lastUsedAt ? `last used ${new Date(d.lastUsedAt).toLocaleString()}` : "never used"}`}
+                    detail={`${d.kind} · ${d.lastUsedAt ? `last used ${new Date(d.lastUsedAt).toLocaleString()}` : "never used"} · id ${d.id}`}
                   >
                     <ConfirmButton label="Revoke" disabled={!writes || busy} onConfirm={() => revoke.run({ id: d.id }, `${d.label || d.id} revoked.`)} />
                   </Row>

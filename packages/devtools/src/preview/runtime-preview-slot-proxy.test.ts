@@ -105,7 +105,14 @@ describe("static-shell slot proxy", () => {
     const front = await listen(
       createSlotProxy({ ui: { host: "127.0.0.1", port: ui }, hub: { url: `http://127.0.0.1:${hub}`, token: "T1" }, onRequest: () => seen++ }),
     );
-    const bad: Record<string, string>[] = [{ Host: `other.example:${front}` }, { Origin: "https://other.example" }, { Origin: "null" }];
+    const bad: Record<string, string>[] = [
+      { Host: `other.example:${front}` },
+      { Origin: "https://other.example" },
+      { Origin: "null" },
+      { Origin: "http://localhost:3000" },
+      { "Sec-Fetch-Site": "same-site" },
+      { "Sec-Fetch-Site": "cross-site" },
+    ];
     for (const h of bad) {
       for (const p of ["/", "/v1/threads", "/v1/events"]) expect([p, h, await status(front, p, h)]).toEqual([p, h, 403]);
       for (const p of ["/_next/webpack-hmr", "/v1/link"])
@@ -114,9 +121,15 @@ describe("static-shell slot proxy", () => {
     expect(reached).toEqual([]);
     expect(seen).toBe(0);
 
-    // A local browser (any loopback name and port) and its live-reload socket, and a client with no Origin.
+    // A local browser (any loopback name) and its live-reload socket, and a client with no Origin.
     for (const host of [`127.0.0.1:${front}`, `localhost:${front}`, `[::1]:${front}`]) expect(await status(front, "/v1/threads", { Host: host })).toBe(200);
-    for (const Origin of [`http://127.0.0.1:${front}`, "http://localhost:3000"]) expect(await status(front, "/", { Origin })).toBe(200);
+    expect(await status(front, "/", { Origin: `http://127.0.0.1:${front}` })).toBe(200);
+    expect(await status(front, "/v1/threads", { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin" })).toBe(200);
+    const link = { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+    expect(await status(front, "/", link)).toBe(200);
+    for (const api of ["/v1/threads", "/healthz"]) expect([api, await status(front, api, link)]).toEqual([api, 403]);
+    for (const dest of ["iframe", "frame", "embed", "object"])
+      expect([dest, await status(front, "/", { ...link, "Sec-Fetch-Dest": dest })]).toEqual([dest, 403]);
     expect(await status(front, "/_next/webpack-hmr", { Origin: `http://127.0.0.1:${front}`, Connection: "Upgrade", Upgrade: "websocket" })).toBe(101);
   });
 

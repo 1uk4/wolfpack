@@ -42,6 +42,7 @@ const SKIP_REQ = new Set([
   "expect",
   // The hub console's page: the hub has authenticated it, and to this workerd's local /v1 it would be a foreign one.
   "origin",
+  "sec-fetch-site",
 ]);
 /**
  * The direct console path (/direct/*, work-wolfpack-Fy45EOA) is for a console on this machine only. The relay connects to workerd on

@@ -386,11 +386,13 @@ describe("workerd local requests: Host and Origin", () => {
     }
   });
 
-  it("passes a local client with no Origin and a page on loopback (a local console or preview proxy)", async () => {
+  it("passes a local client with no Origin, its own page, and a preview proxy whose page is same-origin", async () => {
     const port = new URL(base).port;
     for (const Host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) expect((await raw(base, "/v1/wolves", { Host })).status).toBe(200);
-    for (const Origin of ["http://127.0.0.1:3231", "http://localhost:3230", "http://[::1]:3230"])
-      expect((await raw(base, "/v1/wolves", { Origin })).status).toBe(200);
+    expect((await raw(base, "/v1/wolves", { Origin: `http://127.0.0.1:${port}` })).status).toBe(200);
+    const Origin = "http://localhost:3230";
+    expect((await raw(base, "/v1/wolves", { Origin })).status).toBe(403);
+    expect((await raw(base, "/v1/wolves", { Origin, "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
   });
 
   // 127.0.0.2 is a second address only where the whole of 127/8 is on the loopback interface.

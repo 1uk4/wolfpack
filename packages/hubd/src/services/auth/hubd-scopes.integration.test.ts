@@ -251,6 +251,13 @@ describe("scoped tokens", () => {
     expect(Object.keys(WOLF_VERBS ?? {}).filter((name) => !hub.includes(name))).toEqual([]);
   });
 
+  it("every relayed write has a scope entry, and none is open to a wolf or machine token", () => {
+    const writes = NAMED.filter((n) => !n.hub && !n.public && n.route.method !== "GET").map((n) => n.name);
+    expect(writes).toContain("patchMemorySettings");
+    expect(writes.filter((name) => !(name in ROUTE_SCOPES))).toEqual([]);
+    expect(writes.filter((name) => ROUTE_SCOPES[name]?.some((k) => k === "wolf" || k === "machine"))).toEqual([]);
+  });
+
   it("every thread relay route has a scope entry: reads for owner, device and wolf; writes for owner and device only", () => {
     const thread = NAMED.filter((n) => n.route.path.startsWith("/v1/threads")).map((n) => [n.name, n.route] as const);
     expect(thread.length).toBeGreaterThan(20);

@@ -17,6 +17,7 @@ export interface ModelCall {
   first: string;
   all: string;
   last: string;
+  system: string;
 }
 
 function sse(res: http.ServerResponse, reply: Reply, n: number): void {
@@ -154,7 +155,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   mkdirSync(work);
   const calls: (ModelCall & { restarted: boolean })[] = [];
   const workPosts: { path: string; body: unknown }[] = [];
-  const hub = { holdsResults: false };
+  const hub: { holdsResults: boolean; down: boolean; rules?: string } = { holdsResults: false, down: false };
   let restarted = false;
   let n = 0;
 
@@ -167,9 +168,14 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       res.end(JSON.stringify(value));
     };
     if (path === "/v1/messages") {
-      const body = JSON.parse(raw) as { messages: unknown[]; tools?: unknown[] };
+      const body = JSON.parse(raw) as { messages: unknown[]; tools?: unknown[]; system?: unknown };
       if (!JSON.stringify(body.tools ?? []).includes('"bash"')) return sse(res, { text: "ok" }, ++n);
-      const call = { first: JSON.stringify(body.messages[0]), all: JSON.stringify(body.messages), last: JSON.stringify(body.messages.at(-1)) };
+      const call = {
+        first: JSON.stringify(body.messages[0]),
+        all: JSON.stringify(body.messages),
+        last: JSON.stringify(body.messages.at(-1)),
+        system: JSON.stringify(body.system ?? ""),
+      };
       calls.push({ ...call, restarted });
       const reply = script(call, restarted);
       if ("after" in reply) await reply.after;
@@ -179,6 +185,12 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
       workPosts.push({ path, body: raw ? JSON.parse(raw) : undefined });
       if (hub.holdsResults) return;
       return json(200, { ok: true });
+    }
+    if (hub.rules && path.startsWith("/v1/workspaces/")) {
+      if (hub.down || !path.endsWith("/instructions")) return json(503, { error: { code: "unavailable", message: "down" } });
+      const at = new Date(0).toISOString();
+      const doc = { name: "rules", revision: 1, deleted: false, text: hub.rules, bytes: hub.rules.length, updatedAt: at, updatedBy: "test" };
+      return json(200, { instructions: null, standards: [doc] });
     }
     const item = /^\/v1\/work\/(work-demo-loop[12])$/.exec(path)?.[1];
     if (item)
@@ -219,6 +231,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
         WOLFPACK_SUBAGENT_SLOTS: join(root, "slots"),
         WORK_ENDPOINT: origin,
         WORK_TOKEN: "t",
+        ...(extraEnv.WOLFPACK_HUB_TOKEN ? { WOLFPACK_HUB_URL: origin } : {}),
         ...extraEnv,
       },
       stdio: ["ignore", "pipe", "pipe"],

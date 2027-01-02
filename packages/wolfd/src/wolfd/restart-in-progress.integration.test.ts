@@ -1,4 +1,6 @@
 // wolfpack-test: no-cache
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { alive, restartRig, until, type ModelCall, type Reply, type RestartRig } from "./testing/restart-rig.js";
 
@@ -62,6 +64,33 @@ describe.each(["clean", "kill"] as const)("wolfd restarted by a %s stop (real pr
     await r.submit(home, "AGAIN");
     await restart(r);
     expect(await settled(r, home, 0)).toEqual(["GO", "partial ", "AGAIN", "DONE"]);
+  });
+
+  it.each(["with", "without"])("hub down at the restart, %s a saved copy of the workspace rules: the turn keeps its rules", async (copy) => {
+    let hangs = false;
+    const r = (rig = await restartRig(() => (hangs ? { hang: true } : { text: "DONE" }), "", undefined, { WOLFPACK_HUB_TOKEN: "t" }));
+    const home = await r.home();
+    r.hub.rules = "RULE-TEXT";
+    await restart(r);
+    await r.submit(home, "FIRST");
+    await until("the rules", () => r.calls.at(-1)?.system.includes("RULE-TEXT"));
+    await idle(r, home);
+    const before = r.calls.length;
+    hangs = true;
+    await r.submit(home, "GO");
+    await until("the call to hang", () => r.calls.length > before);
+    hangs = false;
+    r.hub.down = true;
+    if (copy === "without") rmSync(join(r.root, "den", "cache", "instructions"), { recursive: true });
+    await restart(r);
+    await until("the turn to go on", () => r.calls.length > before + 1);
+    expect(r.calls.at(-1)!.system).toContain("RULE-TEXT");
+    expect(r.calls.at(-1)!.system).not.toContain("could not be read");
+    await idle(r, home);
+    r.hub.down = false;
+    await r.submit(home, "NEXT");
+    await until("the next turn", () => r.calls.at(-1)?.last.includes("NEXT"));
+    expect(r.calls.at(-1)!.system).toContain("RULE-TEXT");
   });
 
   const atResume: boolean[] = [];

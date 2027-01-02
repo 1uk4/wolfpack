@@ -188,7 +188,8 @@ function ThreadPageBody({
     catchUpMs,
     revealSeq,
   });
-  const taskRecords = useFeatureRecords(boundTask, snapshot.status);
+  const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
+  const taskRecords = useFeatureRecords(boundTask, turnRunning);
   const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
   const openTask = (taskId: string) => {
     if (hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), "work") && openPanel("viewer", { kind: "work", id: taskId })) return;
@@ -225,7 +226,6 @@ function ThreadPageBody({
   const canWrite = typeof api.update === "function";
   const [removing, setRemoving] = useState(false);
 
-  const turnRunning = snapshot.status === "streaming" || snapshot.status === "submitted";
   const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
   const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
   const { openSubagent } = useSubagentModal();

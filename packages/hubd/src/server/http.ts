@@ -1,10 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { GENERIC_CODE_BY_STATUS, V1_ROUTES } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
 /** Per-route request body cap; later routes (KB commits) pass their own. */
 export const WORK_BODY_LIMIT = 2 * 1024 * 1024;
+
+const UNAVAILABLE_HEADER = "x-wolfpack-unavailable";
 
 /**
  * Read a JSON body. Called only AFTER auth/route/actor checks (dispatch authenticates before any route case reads a body).
@@ -103,6 +105,24 @@ export function sendResult(res: ServerResponse, status: number, body: unknown): 
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
   res.end(text);
+}
+
+/** A list the browser keeps and asks about each time: 304 only when its ETag (body and unavailable wolves) is the one held. */
+export function sendRevalidated(req: IncomingMessage, res: ServerResponse, headers: Record<string, unknown>, body: Buffer | string): void {
+  const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v as string]));
+  const etag = `"${createHash("sha256")
+    .update(`${h[UNAVAILABLE_HEADER] ?? ""}\n`)
+    .update(body)
+    .digest("base64url")}"`;
+  const kept = { ETag: etag, "Cache-Control": "private, no-cache" };
+  const held = req.headers["if-none-match"];
+  if (held?.split(",").some((t) => t.trim().replace(/^W\//, "") === etag)) {
+    res.writeHead(304, kept);
+    return void res.end();
+  }
+  delete h["content-length"];
+  res.writeHead(200, { ...h, ...kept, "Content-Length": Buffer.byteLength(body) });
+  res.end(body);
 }
 
 /** Every answer of 400 and up is a v1 envelope `{error: {code, message, details?}}` built by the caller (see `v1Error`); this adds its `requestId`. */

@@ -2,6 +2,8 @@ import type { SubagentSummary } from "@wolfpack/protocol";
 
 /** done, failed and stopped are settled; a child with no state yet counts as running. */
 export const isSettled = (c: Pick<SubagentSummary, "state">): boolean => c.state === "done" || c.state === "failed" || c.state === "stopped";
+/** False only for a loaded, all-settled list: it changes by nothing but a spawn or a resume, which `thread.child-updated` announces. */
+export const mayHaveLiveChild = (list: unknown): boolean => !Array.isArray(list) || (list as Pick<SubagentSummary, "state">[]).some((c) => !isSettled(c));
 
 /** The words on a child's row: "queued #2", "running", "waiting on parent", "done", "failed", "stopped". */
 export function stateLabel(c: Pick<SubagentSummary, "state" | "queuePosition">): string {

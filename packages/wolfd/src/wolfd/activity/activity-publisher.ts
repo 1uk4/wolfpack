@@ -138,7 +138,7 @@ export class ActivityPublisher {
         this.dropped++;
       }
       this.queue.push(ev);
-      this.schedule(this.queue.length >= this.o.flushAt ? 0 : this.o.flushMs);
+      this.schedule(ev.verb.startsWith("subagent-") || this.queue.length >= this.o.flushAt ? 0 : this.o.flushMs);
     } catch {
       /* never fail a caller */
     }

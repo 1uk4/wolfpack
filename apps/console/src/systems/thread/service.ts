@@ -11,6 +11,7 @@ import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
 import { PREF_KEYS } from "../../shared/prefs/keys";
 import { createSettingsWriter, sharedThreadApi, type ThreadApi } from "./api";
+import { mayHaveLiveChild } from "./model/children";
 
 type Prefs = BrowserClient["prefs"];
 
@@ -176,22 +177,24 @@ const gitRule: EventRule = {
   },
 };
 
-/** `thread.changed {threadId}` (hub, coalesced): the thread's detail, children, git row and cost are read again. */
+/** `thread.changed {threadId}` (hub, coalesced): the thread's detail, git row and cost are read again, and its children unless all are settled. */
 const changedRule: EventRule = {
-  keys: (ev) => {
+  keys: (ev, client) => {
     if (ev.type !== "thread.changed") return [];
     const data = ev["data"] as { threadId?: unknown } | undefined;
     const id = str(data?.threadId) ?? str(ev["threadId"]);
-    return id === undefined ? [] : [keys.detail(id), keys.children(id), keys.git(id), keys.cost(id)];
+    if (id === undefined) return [];
+    const children = mayHaveLiveChild(client?.getQueryData(keys.children(id))) ? [keys.children(id)] : [];
+    return [keys.detail(id), ...children, keys.git(id), keys.cost(id)];
   },
 };
 
-/** `work.changed` (hub, topic work.items): every cached work record is read again. Not narrowed to `itemId`: a task change also changes its feature's record (progress), and the event carries no feature id. The `["thread","work-record"]` prefix matches `keys.workRecord(id)` for every id. */
+/** Any `work.*` event (`work.updated`, `work.stage-changed`, …; topic work.items): every cached work record is read again. Not narrowed to `itemId`: a task change also changes its feature's record (progress), and the event carries no feature id. The `["thread","work-record"]` prefix matches `keys.workRecord(id)` for every id. */
 const workRule: EventRule = {
   keys: (ev) => {
     // A graduation or approval retires the item bound to a thread: header, chips, feature-thread lookup and records all change, so the whole `["thread"]` prefix reads again.
     if (ev.type === "work.graduated" || ev.type === "request.decided") return [keys.all];
-    return ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : [];
+    return ev.type.startsWith("work.") || ev.type === "stream.resync" ? [["thread", "work-record"]] : [];
   },
 };
 
@@ -201,7 +204,12 @@ export const events: ServiceEvents = {
   topics: {
     "work.items": workRule,
     "thread.events": {
-      keys: (ev) => [...(cardRule.keys?.(ev) ?? []), ...(childrenRule.keys?.(ev) ?? []), ...(changedRule.keys?.(ev) ?? []), ...(gitRule.keys?.(ev) ?? [])],
+      keys: (ev, client) => [
+        ...(cardRule.keys?.(ev, client) ?? []),
+        ...(childrenRule.keys?.(ev, client) ?? []),
+        ...(changedRule.keys?.(ev, client) ?? []),
+        ...(gitRule.keys?.(ev, client) ?? []),
+      ],
     },
   },
 };

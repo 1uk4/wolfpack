@@ -16,7 +16,7 @@ import { gradePackHealth } from "../../services/health/pack-health.js";
 import { packBlocks } from "./connections.js";
 import { noLocal, type PackReply } from "./pack-routes.js";
 import { ifMatchOf } from "../../services/work/work-reads.js";
-import { checkV1Body, parseBody, readJson, send, sendResult } from "../http.js";
+import { checkV1Body, parseBody, readJson, send, sendRevalidated, sendResult } from "../http.js";
 import type { Handler } from "../router.js";
 
 /** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
@@ -147,16 +147,17 @@ const retireWolf: Handler = async (ctx, { req, res, params, identity }) => {
   return sendPack(req, res, await ctx.packRoutes.retireWolf(params.name!, retireBody, ifMatchOf(req.headers["if-match"]), by));
 };
 
-const presence: Handler = async (ctx, { res, identity }) => {
+const presence: Handler = async (ctx, { req, res, identity }) => {
   // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
   const snap = ctx.machinePresence.snapshot(ctx.health!.self());
   // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
   const readable = identity ? ctx.readableDomains(identity) : undefined;
-  if (!readable) return send(res, 200, snap);
+  const answer = (body: unknown) => sendRevalidated(req, res, { "Content-Type": "application/json" }, JSON.stringify(body));
+  if (!readable) return answer(snap);
   const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
   const names = ({ updateState: u, ...e }: InventoryEntry): InventoryEntry =>
     u ? { ...e, updateState: { ...u, ...(u.waitingOn ? { waitingOn: u.waitingOn.map((w) => ({ wolf: w.wolf })) } : {}) } } : e;
-  return send(res, 200, {
+  return answer({
     ...snap,
     machines: snap.machines.map((m) => ({ ...m, entries: m.entries.map(names) })),
     wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })),

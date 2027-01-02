@@ -1,4 +1,4 @@
-import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
+import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send, sendRevalidated } from "../http.js";
 import { LINK_RELAY_MAX_BODY, THREAD_COLOR_KEYS, findV1Route, wolfForRoute } from "@wolfpack/protocol";
 import { EventEmitter } from "node:events";
 import { type ServerResponse } from "node:http";
@@ -127,7 +127,17 @@ const relayFallback: Handler = async (ctx, { req, res, url, params, identity, m 
     }
     pre = Buffer.from(JSON.stringify(forward));
   }
-  if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
+  if (m.name === "listThreads" || m.name === "listChildren") {
+    const buf = new BufferedRes();
+    res.once("close", () => void (buf.writableFinished || buf.destroy()));
+    const out = buf as unknown as ServerResponse;
+    if (wolf) await relay.handleThread(req, out, wolf, relayPath);
+    else await relay.listThreads(out, url.searchParams);
+    await buf.finished;
+    if (res.destroyed) return;
+    return buf.status === 200 ? sendRevalidated(req, res, buf.headers, Buffer.concat(buf.chunks)) : buf.replay(res);
+  }
+  if (!wolf) throw new HubError("not_found", `no wolf in ${url.pathname}`);
   if (isThread) {
     // The paged-ask writes are checked here, before the machine hears of them: an unknown field is 400, never forwarded.
     const askSchema = ASK_WRITE_BODIES[m.name];

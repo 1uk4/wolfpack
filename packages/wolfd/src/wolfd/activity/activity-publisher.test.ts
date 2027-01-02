@@ -34,6 +34,15 @@ describe("ActivityPublisher", () => {
     expect(b.events[0]!.target!.title).toHaveLength(120);
   });
 
+  it("posts a sub-agent change at once: it is what tells a console its sub-agent list moved", async () => {
+    for (const verb of ["subagent-spawned", "subagent-finished", "subagent-resumed"] as const) {
+      const f = mk();
+      make(f as unknown as typeof fetch).emit({ verb, actor: { kind: "thread", threadId: "t1/sub" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f, verb).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("with an activity lane, a durable event goes to the lane as <id>.json and never to the hub; an ephemeral one still posts", async () => {
     const lane = mkdtempSync(join(tmpdir(), "act-lane-"));
     try {

@@ -48,6 +48,16 @@ describe("thread children refresh", () => {
     assert.deepEqual(hit("t2"), [false, false, false, false]);
   });
 
+  it("a thread.changed leaves the children of a thread whose listed children are all settled, and reads one with a running child", () => {
+    const c = new QueryClient();
+    c.setQueryData(thread.keys.children("t1"), [{ id: "c1", state: "done" }]);
+    c.setQueryData(thread.keys.children("t2"), [{ id: "c2", state: "running" }]);
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    for (const id of ["t1", "t2"]) hub.emit({ type: "thread.changed", data: { wolf: "w", threadId: id, kind: "turn" } });
+    assert.deepEqual(stale(c), ["t2"]);
+  });
+
   it("a stream reconnect (resync) invalidates every thread's children", () => {
     const c = seeded();
     const hub = fakeHub();
@@ -82,5 +92,16 @@ describe("thread work-record refresh", () => {
     c.setQueryData(thread.keys.workRecord("w2"), null);
     hub.resync();
     assert.deepEqual(invalid(), ["w1", "w2"]);
+  });
+
+  it("the work events the hub sends (work.updated, work.stage-changed, work.record-appended) invalidate the work records", () => {
+    for (const type of ["work.updated", "work.stage-changed", "work.record-appended"]) {
+      const c = new QueryClient();
+      c.setQueryData(thread.keys.workRecord("w1"), null);
+      const hub = fakeHub();
+      startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+      hub.emit({ type, data: { itemId: "w1" } });
+      assert.equal(c.getQueryState(thread.keys.workRecord("w1"))?.isInvalidated, true, type);
+    }
   });
 });

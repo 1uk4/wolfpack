@@ -6,7 +6,7 @@ import type { EventHub, HubFrameEvent } from "../events";
 
 export interface EventRule {
   /** Keys to invalidate for this event (prefix match, like `invalidateQueries`). Name the narrowest keys the event can change. */
-  keys?: (ev: HubFrameEvent) => readonly QueryKey[];
+  keys?: (ev: HubFrameEvent, client?: QueryClient) => readonly QueryKey[];
   /** Writes into the cache directly (setQueryData) when the event carries the new value. Runs at once, not debounced. */
   patch?: (ev: HubFrameEvent, client: QueryClient) => void;
 }
@@ -61,11 +61,11 @@ export function startEventBridge(
           topic,
           (ev) => {
             rule.patch?.(ev, client);
-            if (rule.keys) invalidate(rule.keys(ev));
+            if (rule.keys) invalidate(rule.keys(ev, client));
           },
           {
             onResync: () => {
-              if (rule.keys) invalidate(rule.keys(RESYNC));
+              if (rule.keys) invalidate(rule.keys(RESYNC, client));
             },
           },
         ),

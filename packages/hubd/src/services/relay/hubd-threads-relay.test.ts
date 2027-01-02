@@ -139,6 +139,37 @@ describe("hub thread relay", () => {
     expect(await (await get("/v1/threads/wolf2%2Fhome/children?all=1")).json()).toEqual({ items: [kid], next: null });
   });
 
+  it("answers a list the caller already holds with 304 and no body, and in full once it changed", async () => {
+    let title = "sub";
+    await machine("box", ["alpha"], (mm, r) =>
+      json(mm, r, 200, { items: [{ id: "alpha/sub1", wolf: "alpha", title: r.path.includes("children") ? title : `${title}-home` }], next: null }),
+    );
+    for (const path of ["/v1/threads/alpha%2Fhome/children", "/v1/threads?wolf=alpha", "/v1/threads", "/v1/presence"]) {
+      const first = await get(path);
+      const etag = first.headers.get("etag")!;
+      expect(first.headers.get("cache-control"), path).toBe("private, no-cache");
+      await first.text();
+      const again = await get(path, { ...OP, "if-none-match": etag });
+      if (path === "/v1/presence") continue;
+      expect(again.status, path).toBe(304);
+      expect(await again.text(), path).toBe("");
+    }
+    const held = (await get("/v1/threads/alpha%2Fhome/children")).headers.get("etag")!;
+    title = "renamed";
+    const changed = await get("/v1/threads/alpha%2Fhome/children", { ...OP, "if-none-match": held });
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual({ items: [{ id: "alpha/sub1", wolf: "alpha", title: "renamed" }], next: null });
+  });
+
+  it("sends the thread list again when only the unavailable wolves changed", async () => {
+    await machine("box", ["alpha"], (m, r) => json(m, r, 200, { items: [], next: null }));
+    const before = await get("/v1/threads");
+    await packSeeder(hub.url, OP).wolf("ranger", { domains: [] });
+    const after = await get("/v1/threads", { ...OP, "if-none-match": before.headers.get("etag")! });
+    expect(after.status).toBe(200);
+    expect(after.headers.get("x-wolfpack-unavailable")).toContain("ranger");
+  });
+
   it("relays the thread cost totals from the machine that owns the wolf", async () => {
     const cost = { input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, partial: true, since: "2026-12-01T00:00:00.000Z" };
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, cost));

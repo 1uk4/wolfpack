@@ -188,6 +188,17 @@ export function createPushNotifier(d: PushNotifierDeps) {
   async function deliver(tokenId: string, endpoint: string, items: NeedsYouItem[], view: Snapshot, hide: boolean): Promise<void> {
     const sent: { key: string }[] = [];
     let outcome: { ok: string } | { error: string } | undefined;
+    const save = () =>
+      d.store.update((s) => {
+        markSent(s, tokenId, sent);
+        const sub = s.subs.find((x) => x.tokenId === tokenId && x.endpoint === endpoint);
+        if (!sub || !outcome) return;
+        if ("error" in outcome) sub.lastError = outcome.error;
+        else {
+          sub.lastOkAt = outcome.ok;
+          delete sub.lastError;
+        }
+      }, true);
     try {
       const keys = await d.store.keys();
       for (const { key } of items) {
@@ -228,6 +239,7 @@ export function createPushNotifier(d: PushNotifierDeps) {
           if (retries.delete(tokenId) && waiting?.key !== key) schedule(d.now());
           sent.push({ key });
           outcome = { ok: new Date(d.now()).toISOString() };
+          await save();
           continue;
         }
         if (status === 404 || status === 410) {
@@ -271,16 +283,7 @@ export function createPushNotifier(d: PushNotifierDeps) {
         }
       }
     } finally {
-      await d.store.update((s) => {
-        markSent(s, tokenId, sent);
-        const sub = s.subs.find((x) => x.tokenId === tokenId && x.endpoint === endpoint);
-        if (!sub || !outcome) return;
-        if ("error" in outcome) sub.lastError = outcome.error;
-        else {
-          sub.lastOkAt = outcome.ok;
-          delete sub.lastError;
-        }
-      }, true);
+      await save();
       if (d.store.state().subs.some((s) => s.tokenId === tokenId && s.endpoint !== endpoint)) schedule(d.now());
     }
   }

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     icon: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",
   },
-  appleWebApp: { capable: true, title: "Wolfpack", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Wolfpack", statusBarStyle: "default" },
 };
 
 // Fixed in place like an iOS app: no pinch zoom (globals.css adds touch-action for iOS Safari, which ignores these). Android keyboards resize the layout.
@@ -36,7 +36,10 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="dark" className={`${ui.variable} ${prose.variable}`}>
-      <body className="min-h-app antialiased">{children}</body>
+      <body className="min-h-app antialiased">
+        <div aria-hidden className="wp-status-strip" />
+        {children}
+      </body>
     </html>
   );
 }

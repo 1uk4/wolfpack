@@ -525,6 +525,17 @@ html[data-motion="off"] *::after {
      whole screen. svh keeps the short value, so this never grows past the screen, and adds nothing when the page starts below the bar. */
   @media (display-mode: standalone) {
     @supports (-webkit-touch-callout: none) {
+      /* iOS 26+ blurs the top of a home-screen app unless an opaque, full-width fixed box over 10px tall sits at the top edge. It reads the declared colour,
+         so clipping the background to (no) text keeps the strip invisible. */
+      .wp-status-strip {
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 2147483647;
+        height: 11px;
+        pointer-events: none;
+        background-color: var(--wp-canvas-bg, var(--color-background));
+        background-clip: text;
+      }
       html,
       body {
         height: min(100lvh, calc(100svh + var(--safe-top)));

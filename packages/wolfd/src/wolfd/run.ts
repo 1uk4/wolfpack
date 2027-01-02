@@ -55,6 +55,7 @@ import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
 import { composeProjectContext, listedSkills } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
+import { createRulesScope } from "./workspace/rules-scope.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
 import { createFocusStore } from "./adapters/focus-store.js";
@@ -475,6 +476,16 @@ async function startConfigured(
     rootCache.set(at, root);
     return root;
   };
+  const rules = createRulesScope({
+    hostId: wsId,
+    hostDir: cwd,
+    root: wsSettings.root,
+    wolfHome: dirname(config.file),
+    den: config.den,
+    wolfName: config.identity.name,
+    wi,
+    watch: hubRefresh.watch,
+  });
   const workspaceFor = (at: string) => {
     const snap = wi?.snapshot(wsId);
     // Where the instructions live: what the hub says; else a folder workspace is hub-held and a git workspace may use repo files.
@@ -483,7 +494,7 @@ async function startConfigured(
       root: rootFor(at),
       source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo",
       ...(snap?.instructions ? { instructions: snap.instructions } : {}),
-      ...(snap?.rules ? { rules: snap.rules } : {}),
+      ...rules.of(at),
       ...(snap?.stale ? { stale: true } : {}),
     };
   };
@@ -504,8 +515,10 @@ async function startConfigured(
   const promptKey = () => {
     const snap = wi?.snapshot(wsId);
     const skills = listedSkills(config.den).map((s) => [s.name, s.description, s.path]);
-    return JSON.stringify([snap?.instructions, snap?.rules, snap?.instructionsSource, skills]);
+    return JSON.stringify([snap?.instructions, rules.key(hubRefresh.ids()), snap?.instructionsSource, skills]);
   };
+  await rules.prepare(cwd);
+  const composeAt = async (at: string) => (await rules.prepare(at), contextFor(at).instructions);
   const bootKey = promptKey();
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
@@ -580,10 +593,7 @@ async function startConfigured(
       }
     };
     await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
-    const prompts = new PromptRefresh(
-      { key: promptKey, compose: (at) => contextFor(at).instructions, desired, onChanged: (conv) => dropProviderSession(conv)() },
-      bootKey,
-    );
+    const prompts = new PromptRefresh({ key: promptKey, compose: composeAt, desired, onChanged: (conv) => dropProviderSession(conv)() }, bootKey);
     prompts.mark(conversation, bootKey);
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
@@ -624,7 +634,7 @@ async function startConfigured(
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
       create: async (kind) => {
-        const key = prompts.sync();
+        const key = await prompts.sync();
         const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });
         prompts.mark(conv, key);
         return conv;
@@ -641,7 +651,8 @@ async function startConfigured(
           setThreadWorkspace(config.den, saved.id, undefined);
           workspace = undefined;
         }
-        const key = prompts.sync(); // read with no await between it and the composing of `want`
+        if (workspace) await rules.prepare(workspace.path);
+        const key = await prompts.sync(); // a key older than what `want` is composed from only costs one recompose
         const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
         if (conv) {
           const tiered = withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model);
@@ -700,11 +711,11 @@ async function startConfigured(
         bridge: subagentBridge,
         wolfHome: dirname(config.file),
         workspace: cwd,
-        instructionsFor: (at) => contextFor(at).instructions,
+        instructionsFor: composeAt,
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
-              workspaceRules: () => wi.snapshot(wsId).rules,
+              workspaceRules: rules.section,
               beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),
@@ -752,10 +763,15 @@ async function startConfigured(
       onHubAlive: hubRefresh.onAlive,
       // Also without a hub: the wolf's own skills change while it runs.
       beforeSubmit: async (threadId: string) => {
+        const conv = server.threads.get(threadId)?.conv.id;
+        await rules.prepare(cwd, loadThreads(config.den).find((t) => t.conversationId === conv)?.workspace?.path);
         await hubRefresh.forTurn();
         const thread = server.threads.get(threadId);
         // A running turn keeps its prompt; the next idle one picks the change up.
-        if (thread && !thread.isRunning) await prompts.apply(thread.conv);
+        if (thread && !thread.isRunning) {
+          hubRefresh.keep(loadThreads(config.den).map((t) => rules.idAt(t.workspace?.path ?? cwd)));
+          await prompts.apply(thread.conv);
+        }
       },
       ...activityBag,
       onError: (e) => log(`server error: ${String(e)}`),

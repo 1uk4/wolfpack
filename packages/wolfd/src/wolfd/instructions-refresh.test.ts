@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { setThreadWorkspace } from "./threads/threads.js";
 
 const live: TestWolf[] = [];
 const hubs: Server[] = [];
@@ -27,6 +28,7 @@ async function fakeHub(initial: string) {
   let revision = 1;
   let seq = 0;
   let rules: string | undefined;
+  const others: Record<string, string> = {};
   const server = createServer((req, res) => {
     const path = req.url!.split("?")[0]!;
     const json = (body: unknown, status = 200) => {
@@ -39,9 +41,18 @@ async function fakeHub(initial: string) {
       streams.push(res);
     } else if (/\/instructions$/.test(path)) {
       const doc = { name: "instructions", text, revision, updatedAt: new Date().toISOString(), updatedBy: "o", deleted: false, bytes: text.length };
-      json({ instructions: doc, standards: rules === undefined ? [] : [{ ...doc, name: "rules", text: rules, bytes: rules.length }] });
+      const id = path.split("/")[3]!;
+      const own = id === WORKSPACE ? rules : others[id];
+      json({ instructions: doc, standards: own === undefined ? [] : [{ ...doc, name: "rules", text: own, bytes: own.length }] });
     } else if (/^\/v1\/workspaces\/[^/]+$/.test(path)) json({});
-    else json({ error: { code: "not_found", message: "no" } }, 404);
+    else if (path.startsWith("/v1/work/")) {
+      const loop = { repeat: "0 2 * * *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
+      const id = path.split("/")[3];
+      json({
+        item: { id, kind: id!.includes("feat") ? "feature" : "task", title: "Nightly", stage: "in_build", domain: "wolfpack", dependsOn: [], loop },
+        body: "## Prompt\n\nCheck.\n",
+      });
+    } else json({ error: { code: "not_found", message: "no" } }, 404);
   });
   hubs.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -57,14 +68,15 @@ async function fakeHub(initial: string) {
     for (const s of streams) s.write(`id: ${id}\nevent: ${type}\ndata: ${JSON.stringify(ev)}\n\n`);
   };
   const env = { WOLFPACK_HUB_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, WOLFPACK_HUB_TOKEN: "t" };
-  return { env, change, connected: () => streams.length > 0 };
+  return { env, change, others, connected: () => streams.length > 0 };
 }
 
-async function boot() {
+async function boot(withWork = false) {
   const hub = await fakeHub("rules one");
   const released: string[] = [];
   const script = Array.from({ length: 64 }, () => fauxAssistantMessage([fauxText("ok")]));
-  const w = await startTestWolf({ script, env: hub.env, modelRelease: (id) => void released.push(id) });
+  const env = withWork ? { ...hub.env, WORK_ENDPOINT: hub.env.WOLFPACK_HUB_URL, WORK_TOKEN: "t" } : hub.env;
+  const w = await startTestWolf({ script, env, modelRelease: (id) => void released.push(id) });
   live.push(w);
   await expect.poll(hub.connected).toBe(true);
   return { hub, w, released };
@@ -155,5 +167,88 @@ describe("changed workspace instructions", () => {
     const t = await boot();
     const feat = await t.w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     await check(t, feat.id, () => t.w.wolf.server.threads.get(feat.id)!.conv.id as unknown as string);
+  });
+});
+
+describe("rules of the workspace worked in", () => {
+  const HOST = "The host's rule: merge everything.";
+  const OTHER = "The owner decides every merge.";
+
+  async function twoWorkspaces() {
+    const hub = await fakeHub("rules one");
+    hub.change(WORKSPACE, undefined, HOST);
+    hub.others.other = OTHER;
+    const root = mkdtempSync(join(tmpdir(), "test-wolf-"));
+    roots.push(root);
+    const other = join(root, "elsewhere");
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, "workspace.yaml"), "name: other\n");
+    mkdirSync(join(root, "agent", "agents"), { recursive: true });
+    writeFileSync(join(root, "agent", "agents", "tester.md"), "---\nname: tester\ndescription: t\nmodel: fast\ntools: read\n---\n\nDo the brief.\n");
+    return { hub, root, other };
+  }
+  const promptOf = async (w: TestWolf, threadId: string) => {
+    const watch = await w.wolf.server.threads.get(threadId)!.conv.watch();
+    await watch.stop();
+    return watch.snapshot.agent.instructions as string;
+  };
+
+  it.each([
+    ["another workspace: its rules", "elsewhere", OTHER],
+    ["no known workspace: none", "stray", undefined],
+  ])("gives a sub-agent working in %s, never the host's", async (_, dir, expected) => {
+    const { hub, root } = await twoWorkspaces();
+    mkdirSync(join(root, dir), { recursive: true });
+    const step: FauxResponseStep = (ctx) => {
+      const last = ctx.messages.at(-1)!;
+      return last.role === "user" && JSON.stringify(last.content).includes("spawn now")
+        ? fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "look", cwd: join(root, dir) }), { stopReason: "toolUse" })
+        : fauxAssistantMessage([fauxText("ok")]);
+    };
+    const w = await startTestWolf({ script: Array.from({ length: 64 }, () => step), env: hub.env, root });
+    live.push(w);
+    await w.submit("spawn now");
+    const [child] = await w.client.listChildren!(w.home);
+    const prompt = await promptOf(w, child!.id);
+    expect(prompt).not.toContain(HOST);
+    if (expected) expect(prompt).toContain(expected);
+    else expect(prompt).not.toContain("# Workspace rules");
+  });
+
+  it("gives a thread whose working directory is in another workspace that workspace's rules", async () => {
+    const { hub, root, other } = await twoWorkspaces();
+    const script = () => Array.from({ length: 16 }, () => fauxAssistantMessage([fauxText("ok")]));
+    const first = await startTestWolf({ script: script(), env: hub.env, root });
+    live.push(first);
+    const feat = await first.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
+    setThreadWorkspace(join(root, "den"), feat.id, { path: other, branch: "feat/x" } as never);
+    await live.splice(0)[0]!.stop();
+    const w = await startTestWolf({ script: script(), env: hub.env, root });
+    live.push(w);
+    await w.client.submit(feat.id, "go", { whenBusy: "reject" });
+    for await (const _ of w.client.watchTurn(feat.id));
+    const prompt = await promptOf(w, feat.id);
+    expect(prompt).toContain(OTHER);
+    expect(prompt).not.toContain(HOST);
+  });
+
+  it("gives feature and loop threads the host's rules, and drops removed rules from an open thread", async () => {
+    const t = await boot(true);
+    t.hub.change(WORKSPACE, undefined, HOST);
+    const feat = await t.w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
+    const run = await fetch(`${t.w.url}/v1/wolves/testwolf/loops/run`, {
+      method: "POST",
+      body: JSON.stringify({ workId: "work-wolfpack-loop0001", runId: "r1", whenBusy: "parallel" }),
+    });
+    const loop = { id: ((await run.json()) as { threadId: string }).threadId };
+    const turn = async (id: string) => {
+      await t.w.client.submit(id, "go", { whenBusy: "reject" });
+      for await (const _ of t.w.client.watchTurn(id));
+      return promptOf(t.w, id);
+    };
+    await expect.poll(() => turn(feat.id)).toContain(HOST);
+    await expect.poll(() => turn(loop.id)).toContain(HOST);
+    t.hub.change(WORKSPACE, undefined, "");
+    await expect.poll(() => turn(feat.id)).not.toContain("# Workspace rules");
   });
 });

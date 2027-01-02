@@ -8,7 +8,7 @@ import type { ConfigureOptions, EngineConversation } from "@wolfpack/engine/turn
 export interface PromptRefreshDeps {
   /** Every live input of the prompt, as one comparable string. */
   key(): string;
-  compose(cwd: string): string;
+  compose(cwd: string): string | Promise<string>;
   /** The home configuration new and reopened threads start from; its `instructions` are kept current here. */
   desired: ConfigureOptions;
   onChanged(conv: EngineConversation): Promise<void>;
@@ -27,10 +27,10 @@ export class PromptRefresh {
   }
 
   /** Recompose the home instructions when the inputs changed. Returns the key they are now composed from. */
-  sync(): string {
+  async sync(): Promise<string> {
     const key = this.deps.key();
     if (key !== this.current) {
-      this.deps.desired.instructions = this.deps.compose(this.deps.desired.cwd!);
+      this.deps.desired.instructions = await this.deps.compose(this.deps.desired.cwd!);
       this.current = key; // only after compose succeeded, so a failed one is retried
     }
     return key;
@@ -42,12 +42,12 @@ export class PromptRefresh {
   }
 
   async apply(conv: EngineConversation): Promise<void> {
-    const key = this.sync();
+    const key = await this.sync();
     if (this.applied.get(conv.id) === key) return;
     const watch = await conv.watch();
     const have = watch.snapshot.agent;
     await watch.stop();
-    const want = !have.cwd || have.cwd === this.deps.desired.cwd ? this.deps.desired.instructions : this.deps.compose(have.cwd);
+    const want = !have.cwd || have.cwd === this.deps.desired.cwd ? this.deps.desired.instructions : await this.deps.compose(have.cwd);
     if (have.instructions !== want) {
       await conv.configure({ instructions: want });
       await this.deps.onChanged(conv);

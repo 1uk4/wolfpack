@@ -182,6 +182,26 @@ describe("WorkspaceInstructions", () => {
     ).toBe("none");
   });
 
+  it("never serves cached rules again once the hub has refused access", async () => {
+    let fail = "";
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: async () => {
+          if (fail) throw Object.assign(new Error("no"), { code: fail });
+          return { instructions: null, standards: [doc("rules", 1, "R")] } as never;
+        },
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const { wi } = setup(client, dir);
+    await wi.refresh("ranger");
+    fail = "forbidden";
+    await wi.refresh("ranger");
+    fail = "down";
+    expect((await wi.refresh("ranger")).rules).toBeUndefined();
+    expect((await setup(client, dir).wi.refresh("ranger")).rules).toBeUndefined();
+  });
+
   it("keeps the previous instructionsSource when only the workspace view fails", async () => {
     let fail = false;
     const client: InstructionsClient = {
@@ -244,7 +264,7 @@ describe("WorkspaceInstructions", () => {
     expect(wi.isDirty("ranger")).toBe(false);
   });
 
-  it("logs a clear error on every refresh when the hub has no workspace with that id", async () => {
+  it("logs a clear error once when the hub has no workspace with that id", async () => {
     const { wi, logs } = setup(
       stub(() => {
         throw Object.assign(new Error("nope"), { code: "not_found" });
@@ -252,6 +272,6 @@ describe("WorkspaceInstructions", () => {
     );
     await wi.refresh("ghost");
     await wi.refresh("ghost");
-    expect(logs.filter((l) => l.startsWith("error:") && l.includes("ghost"))).toHaveLength(2);
+    expect(logs.filter((l) => l.startsWith("error:") && l.includes("ghost"))).toHaveLength(1);
   });
 });

@@ -14,10 +14,10 @@ export interface SubagentOptions {
   /** The home thread's cwd: the default cwd of a spawn, and where `<cwd>/.pi/agents` is looked up. */
   workspace: string;
   /** The home system prompt for a cwd (its "Your workspace is …" line): a feature thread that moves gets it from the next turn. */
-  instructionsFor?(cwd: string): string;
+  instructionsFor?(cwd: string): Promise<string>;
   /** The workspace's hub standards (lower-case name to text), read at each child start. */
   hubStandards?(): Readonly<Record<string, string>>;
-  workspaceRules?(): string | undefined;
+  workspaceRules?(cwd: string): Promise<string | undefined>;
   /** Refreshes the hub standards before a spawn (bounded by the caller), so a child gets the current snapshot. Never fails a spawn. */
   beforeSpawn?(): Promise<void>;
   /** Where worktrees go (wolf.yaml `workspaces.root`). Default `<wolfHome>/workspaces`. */

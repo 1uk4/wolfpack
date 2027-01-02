@@ -162,7 +162,7 @@ function featureWorkspace(
       );
     const ws = await ensureFeatureWorkspace({ root, repo, featureSlug: slug, baseDir, ...(baseRef ? { baseRef } : {}) });
     try {
-      await parent.conv.configure({ cwd: ws.path, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(ws.path) } : {}) });
+      await parent.conv.configure({ cwd: ws.path, ...(ctx.opts.instructionsFor ? { instructions: await ctx.opts.instructionsFor(ws.path) } : {}) });
       const base = baseRef ? `origin/${baseRef}` : await gitOk(baseDir, ["branch", "--show-current"]).catch(() => "");
       setThreadWorkspace(ctx.port.den, parent.summary.id, ws, (e) => ctx.port.onError(e), base || undefined, baseRef);
     } catch (e) {
@@ -210,7 +210,7 @@ export async function undoFeatureThreadWorkspace(ctx: ChildCtx, threadId: string
   const home = ctx.opts.workspace;
   if (t && home)
     await t.conv
-      .configure({ cwd: home, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(home) } : {}) })
+      .configure({ cwd: home, ...(ctx.opts.instructionsFor ? { instructions: await ctx.opts.instructionsFor(home) } : {}) })
       .catch((e) => ctx.port.onError(e));
 }
 

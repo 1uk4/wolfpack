@@ -38,7 +38,26 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 - **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
 - **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.
 - **Instructions precedence.** The wolf identity file (`agent/AGENTS.md`) always loads first. A hub instructions doc then replaces the root `AGENTS.md`. Nested `AGENTS.md` files in subfolders still load. With no hub doc, `instructionsSource: repo` keeps the repo root file; `hub` reads no repo rules.
-- **Workspace rules.** The document named `rules` is the owner's additions. wolfd adds it after the instructions (repo `AGENTS.md` files or the hub doc) under `# Workspace rules (set by the owner)`, saying it wins over the repo's instructions and the standards where they differ, and that safety limits and tool permissions are unaffected. Home, feature and loop threads take a change on their next turn. A sub-agent gets the rules as they are when it is spawned and keeps them for its life. Missing or blank: nothing is added. On the wire and on disk in the hub it is one more entry of `standards`, so an older hub stores it and an older wolfd ignores it (no shipped profile lists a `rules` standard). wolfd, the console and the CLI take it out of the standards, and `standards.needs` does not apply.
+- **Workspace rules.** The document named `rules` is the owner's additions. wolfd adds it after the instructions (repo `AGENTS.md` files or the hub doc) under `# Workspace rules (set by the owner)`, saying it wins over the repo's instructions and the standards where they differ, and that safety limits and tool permissions are unaffected. Home, feature and loop threads take a change on their next turn. A sub-agent gets the rules as they are when it is spawned and keeps them for its life, while it runs and after. Missing or blank: nothing is added. On the wire and on disk in the hub it is one more entry of `standards`, so an older hub stores it and an older wolfd ignores it (no shipped profile lists a `rules` standard). wolfd, the console and the CLI take it out of the standards, and `standards.needs` does not apply.
+- **Which workspace's rules.** They follow the working directory, not the wolf's own workspace (`workspace/rules-scope.ts`). Every claim on the directory is collected: the workspace folder holding it, the one holding its git main checkout, every folder holding a worktree or clone of the same repo (same git directory, or same `origin` in ssh or https form), the `workspace.yaml` names that apply to it, and the host (own checkout, worktrees, clones, den, home). There is no precedence between claims: they all agree, or the owner is asked. Another workspace's rules use the same cache and refresh; after the hub refuses access, the cached copy is dropped. Only rules follow the directory; instructions and standards stay the host's. A directory is looked at again after a minute, or after 5 seconds when the answer was to ask.
+
+Only a missing file or folder, and git saying there is no `origin`, count as nothing there. Any other failure while looking at the working directory or the host (git error, timeout, no read access, too many open files) means ask. Two exceptions, both for other workspaces' repos, make no claim: an `origin` that cannot be read, and a folder that may not be opened. Repos are looked for in each workspace folder and at most two levels below it; a worktree or clone deeper than that makes no claim through its folder's repo list.
+
+| Situation | Whose rules |
+| --- | --- |
+| All claims name one workspace | That workspace |
+| Nothing claims it, and it is under the host's folder | The host's |
+| Nothing claims it, anywhere else | No rules added |
+| The main checkout is in one workspace folder, a worktree or clone in another | Ask the owner |
+| A `workspace.yaml` name differs from the folder it is in | Ask the owner |
+| A `workspace.yaml` cannot be read or parsed | Ask the owner |
+| A separate clone inside A's folder of a repo B holds | Ask the owner |
+| A clone with no `origin`, or one no workspace holds | Decided by where it is |
+| Git cannot read the checkout | Ask the owner |
+| The rules cannot be read (hub unreachable with nothing cached, or no read access), the host's included | Ask the owner |
+| No hub, a hub without workspace documents, a workspace the hub does not know, or one with no rules | No rules added |
+
+"Ask the owner" means the prompt says the rules could not be read, so merging, releasing and pushing need the owner's word.
 - **Standards order, first hit wins:** hub standard, project `.pi/standards`, wolf `agent/standards`, shipped `packages/agents/standards`. `instructionsSource` does not change this order (`readStandard` in `packages/agents/src/discover.ts` always tries the project and wolf folders after the hub).
 - **`standards.needs`** still filters. A standard whose needed capabilities are off (default `git: [status, history]`) is stored but not sent. A folder workspace never gets the git standard.
 - **Subagents.** The workspace id goes with the spawn and wolfd refreshes first, so the child resolves standards itself. The parent need not paste them.
@@ -47,7 +66,7 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 
 `wolfpack workspace instructions pull|push|seed <ws>` (`packages/cli/src/commands/workspace-instructions.ts`).
 
-- `pull [--dir]` writes `instructions.md`, `rules.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
+- `pull [--dir]` writes `instructions.md`, `rules.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there. A document deleted on the hub is removed by the next pull if its file is untouched; an edited file is kept, and a push skips it instead of recreating the document.
 - `push` sends changed files with the recorded revision as `basedOnRevision`. A file whose hub revision moved is skipped and a short diff is printed. It also mirrors `adapter.config.instructions` from `workspace.yaml` to `instructionsSource` when they differ.
 - `seed` reads the repo `AGENTS.md` and the standards named in `packages/agents/standards/*.md`, taking `.pi/standards/<name>.md` instead where the repo has one, and writes them once, skipping names already on the hub. A `.pi/standards` file with no shipped counterpart is not seeded, and `rules` never is.
 

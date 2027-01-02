@@ -18,7 +18,7 @@ Several threads may work in one folder at once. When another thread is active th
 ## Instructions and standards
 
 - **Instructions** are the workspace's rules for any wolf working in it. One document.
-- **Workspace rules** are your own additions, such as how work is merged, how big a pull request may be and who releases. They are added after the instructions, the repo's `AGENTS.md` included, and win where they differ from it or from a standard. They do not change safety limits or tool permissions. A new sub-agent gets them when it starts.
+- **Workspace rules** are your own additions, such as how work is merged, how big a pull request may be and who releases. They are added after the instructions, the repo's `AGENTS.md` included, and win where they differ from it or from a standard. They do not change safety limits or tool permissions. They follow the directory being worked in: a thread or sub-agent in another workspace's repo or worktree gets that workspace's rules, and one in no known workspace gets none. If another workspace's rules cannot be read, the prompt says that merging, releasing and pushing need your word. A new sub-agent gets them when it starts; a running one keeps those.
 - **Standards** are named documents (testing, git, verify-ui, and so on). An agent profile lists the standards it wants; the workspace supplies the text.
 
 They live on the hub, with history, so no repo is needed. Only the owner can edit them. Up to 64 KB each; the last 20 revisions are kept.
@@ -29,7 +29,7 @@ A change reaches a running thread on its next turn.
 
 ### Edit in the console
 
-Pack › Domains, pick the workspace, open Instructions. At the top, write the workspace rules. Below it you can switch the source between hub and repo, edit the text, edit standards and see history. If someone saved first, the panel says it changed elsewhere; reload and re-apply your edit.
+Pack › Domains, pick the workspace, open Instructions. At the top, write the workspace rules. Below it you can switch where instructions come from (hub or repo), edit the text, edit standards and see history. If someone saved first, the panel says it changed elsewhere; reload and re-apply your edit.
 
 ### Edit with the CLI
 

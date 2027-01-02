@@ -33,6 +33,8 @@ export interface WorkspaceInstructionsState {
   instructionsSource?: "hub" | "repo";
   stale: boolean;
   source: "hub" | "cache" | "none";
+  gone?: boolean;
+  denied?: boolean;
 }
 
 export interface InstructionsChanged {
@@ -103,6 +105,7 @@ export class WorkspaceInstructions {
     let next: WorkspaceInstructionsState;
     /** Whether the hub answered: a failed fetch leaves the change unapplied, for the next turn to ask again. */
     let answered = true;
+    let denied = false;
     const ctl = new AbortController();
     this.aborts.set(ws, ctl);
     try {
@@ -146,22 +149,26 @@ export class WorkspaceInstructions {
         if (out) out.seen = this.changes.get(ws) ?? 0;
         return this.fetch(ws);
       }
-      const gone = (err as { code?: string } | null)?.code === "not_found";
-      answered = gone;
-      if (gone) {
+      const code = (err as { code?: string } | null)?.code;
+      const gone = code === "not_found";
+      denied = code === "forbidden";
+      answered = gone || denied;
+      // Rules cached before access was refused must not come back on a later hub drop.
+      if (gone || denied) {
         try {
           rmSync(this.file(ws), { force: true });
         } catch {
           /* best effort */
         }
       }
-      const cached = gone ? undefined : this.readCache(ws);
+      const cached = gone || denied ? undefined : this.readCache(ws);
       if (gone) {
-        next = { standards: {}, stale: false, source: "none" };
-        // Every refresh, not once: the wolf is using an id the hub does not know, so its instructions will never load.
-        this.opts.log?.(
-          `error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`,
-        );
+        next = { standards: {}, stale: false, source: "none", gone: true };
+        if (!this.warned.has(ws))
+          this.opts.log?.(
+            `error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`,
+          );
+        this.warned.add(ws);
       } else if (cached) next = { ...cached, stale: true, source: "cache" };
       else {
         next = this.state.get(ws) ?? { standards: {}, stale: false, source: "none" };
@@ -172,6 +179,7 @@ export class WorkspaceInstructions {
       }
     }
     if (answered) this.applied.set(ws, seen);
+    if (denied) next = { ...next, rules: undefined, denied };
     this.state.set(ws, next);
     return next;
   }

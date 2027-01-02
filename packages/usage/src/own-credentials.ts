@@ -9,7 +9,7 @@ import { getProviders } from "@earendil-works/pi-ai/compat";
 
 // Every ledger row asks, so the manifests are re-read at most this often.
 const TTL_MS = 60_000;
-let cache: { dir: string; at: number; providers: Set<string> } | undefined;
+let cache: { key: string; at: number; providers: Set<string> } | undefined;
 
 // A built-in id is never a plug-in's: the engine refuses one for a provider it registers itself (plugins/load.ts, anthropic),
 // and a folder claiming any other must not turn that provider's metered spend into estimates.
@@ -34,7 +34,10 @@ function read(dir: string): Set<string> {
 }
 
 export function hasOwnCredentials(provider: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  const dir = env.WOLFPACK_PLUGINS_DIR?.trim() || path.join(env.WOLFPACK_HOME?.trim() || path.join(os.homedir(), ".wolfpack"), "plugins");
-  if (cache?.dir !== dir || Date.now() - cache.at >= TTL_MS) cache = { dir, at: Date.now(), providers: read(dir) };
+  const key = `${env.WOLFPACK_PLUGINS_DIR}\n${env.WOLFPACK_HOME}\n${env.HOME}`;
+  if (cache?.key !== key || Date.now() - cache.at >= TTL_MS) {
+    const dir = env.WOLFPACK_PLUGINS_DIR?.trim() || path.join(env.WOLFPACK_HOME?.trim() || path.join(os.homedir(), ".wolfpack"), "plugins");
+    cache = { key, at: Date.now(), providers: read(dir) };
+  }
   return cache.providers.has(provider);
 }

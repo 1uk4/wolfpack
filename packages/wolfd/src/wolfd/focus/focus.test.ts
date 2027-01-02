@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readFocus } from "@wolfpack/memory";
 import { parseWolfEvent } from "@wolfpack/protocol";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { ActivityTap } from "../activity/activity-tap.js";
+import { FocusOps, type FocusOpsDeps } from "./focus-ops.js";
 import { WolfServer } from "../server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
@@ -220,5 +222,21 @@ describe("thread focus", () => {
       .map((l) => JSON.parse(l.slice(6)) as { type: string });
     // PUT and the first DELETE each announce once; the second DELETE announces nothing.
     expect(events.filter((e) => e.type === "thread.focus-changed")).toHaveLength(2);
+  });
+});
+
+describe("presence rows", () => {
+  it("list every idle thread that has a focus, dormant ones after the live ones", () => {
+    const at = { workspace: "demo", since: "2026-12-10T12:00:00.000Z" };
+    const ops = new FocusOps({
+      threads: new Map([
+        ["w/home", {}],
+        ["w/quiet", {}],
+      ]),
+      dormant: () => new Map([["w/sub-1", { closed: false }]]),
+      focusStore: { list: () => new Map([["w/sub-1", at], ["w/home", at], ["w/gone", at]]) },
+    } as unknown as FocusOpsDeps);
+    const rows = ops.presenceThreads({ presenceThreads: () => [] } as unknown as ActivityTap);
+    expect(rows.map((r) => r.id)).toEqual(["w/home", "w/sub-1"]);
   });
 });

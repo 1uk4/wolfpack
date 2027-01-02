@@ -75,10 +75,16 @@ export class FocusOps {
     };
     const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));
     const seen = new Set(rows.map((r) => r.id));
-    for (const id of new Set([...this.d.threads.keys(), ...this.d.dormant().keys()])) {
-      if (rows.length >= PRESENCE_MAX_THREADS) break;
-      const focus = seen.has(id) ? undefined : focusOf(id);
-      if (focus) rows.push({ id, focus });
+    const dormant = this.d.dormant();
+    const inDormant = [...focused.keys()].some((id) => dormant.has(id));
+    for (const ids of [this.d.threads, ...(inDormant ? [dormant] : [])]) {
+      for (const id of ids.keys()) {
+        if (rows.length >= PRESENCE_MAX_THREADS) return rows;
+        const focus = seen.has(id) ? undefined : focusOf(id);
+        if (!focus) continue;
+        seen.add(id);
+        rows.push({ id, focus });
+      }
     }
     return rows;
   }

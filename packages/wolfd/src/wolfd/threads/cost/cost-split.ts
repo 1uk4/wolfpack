@@ -82,6 +82,7 @@ function jsonFile<T>(file: string): () => Promise<Loaded<T>> {
 export class CostSplit {
   private readonly buckets = new Map<string, Bucket>();
   private readonly dayFormat: Intl.DateTimeFormat;
+  private readonly days = new Map<number, string>();
   private readonly links: () => Promise<Loaded<ChildLink>>;
   private readonly convThreads: () => Promise<Loaded<string>>;
 
@@ -95,6 +96,14 @@ export class CostSplit {
     this.buckets.clear();
   }
 
+  private dayOf(ts: string): string {
+    const quarter = Math.floor(Date.parse(ts) / 900_000);
+    if (Number.isNaN(quarter)) return "";
+    let day = this.days.get(quarter);
+    if (day === undefined) this.days.set(quarter, (day = this.dayFormat.format(quarter * 900_000)));
+    return day;
+  }
+
   add(e: UsageEvent): void {
     if (e.wolf !== this.o.wolf) return;
     const session = e.machine === undefined || e.machine === this.o.machine ? e.session : undefined;
@@ -103,8 +112,7 @@ export class CostSplit {
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, (b = { session, thread: e.thread, since: e.ts, slices: new Map() }));
     if (e.ts < b.since) b.since = e.ts;
-    const at = new Date(e.ts);
-    const day = Number.isNaN(at.getTime()) ? "" : this.dayFormat.format(at);
+    const day = this.dayOf(e.ts);
     const sliceKey = `${day}\n${e.item ?? ""}`;
     let slice = b.slices.get(sliceKey);
     if (!slice) b.slices.set(sliceKey, (slice = { day, item: e.item, sums: zero() }));

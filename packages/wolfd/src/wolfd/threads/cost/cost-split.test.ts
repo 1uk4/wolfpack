@@ -108,6 +108,15 @@ describe("thread cost split", () => {
     expect(s.today).toBe("2026-12-11");
   });
 
+  it("puts calls minutes apart on different days where midnight falls on a half hour", async () => {
+    appendLedger(ledger, [row({ thread: HOME, ts: "2026-12-10T18:20:00.000Z" }), row({ thread: HOME, ts: "2026-12-10T18:40:00.000Z" })]);
+    const s = await open("Asia/Kolkata").split(HOME);
+    expect(s.byDay.map((d) => [d.day, d.sums.calls])).toEqual([
+      ["2026-12-11", 1],
+      ["2026-12-10", 1],
+    ]);
+  });
+
   it("splits by task, and gives a home thread the feature threads' sum outside its total", async () => {
     childThreadStore(den).save([child("7", { parentThreadId: FEAT, taskId: "work-wolfpack-task0001" })]);
     createConvThreadMap({ file: convThreadsFile(den) }).record("5", FEAT);

@@ -79,6 +79,7 @@ let hubBusy = false;
 let subRows: Record<string, unknown>[] = [];
 const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo"), ...subRows];
 let holdSubmit = false;
+let holdList = false;
 const calls: string[] = [];
 let loopRows: Record<string, unknown>[] | Error = [];
 let loopRuns: Record<string, Record<string, unknown>[]> = {};
@@ -95,7 +96,7 @@ function fakeClient(cards: unknown[] = []) {
   };
   const settled = (r: Record<string, unknown>) => r.kind === "subagent" && ["done", "failed", "stopped"].includes(r.state as string);
   const threads = {
-    list: async () => ({ items: rows().filter((r) => !settled(r) && !(r as { archived?: boolean }).archived) }),
+    list: async () => (holdList ? new Promise<never>(() => {}) : { items: rows().filter((r) => !settled(r) && !(r as { archived?: boolean }).archived) }),
     get: async ({ path }: { path: { id: string } }) => (readById ? readById() : detailOf(path.id)),
     stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
       opened.push(path.id);
@@ -206,6 +207,7 @@ beforeEach(() => {
   readById = null;
   needRows = [];
   holdSubmit = false;
+  holdList = false;
   calls.length = 0;
   resetSupersededAsks();
 });
@@ -405,6 +407,77 @@ describe("the floating chat bar in the shell", () => {
       globalThis.matchMedia = wasMq as never;
       setWide(true);
     }
+  });
+
+  const resizable = () => {
+    const was = win.matchMedia;
+    const listeners = new Set<() => void>();
+    let phone = true;
+    win.matchMedia = (q: string) => ({
+      get matches() {
+        return phone ? /max-width:\s*767/.test(q) : /min-width:\s*768/.test(q);
+      },
+      media: q,
+      addEventListener: (_: string, fn: () => void) => void listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => void listeners.delete(fn),
+    });
+    globalThis.matchMedia = win.matchMedia as never;
+    setWide(false);
+    return {
+      setPhone: async (v: boolean) => {
+        phone = v;
+        await act(async () => {
+          setWide(!v);
+          for (const fn of [...listeners]) fn();
+        });
+        await settle();
+      },
+      restore: () => {
+        win.matchMedia = was;
+        globalThis.matchMedia = was as never;
+        setWide(true);
+      },
+    };
+  };
+
+  it("on a phone a cold open with nothing stored shows the round icon, and a tap keeps the bar open", async () => {
+    const media = resizable();
+    try {
+      subRows = [{ ...row("howler/home", "Home"), kind: "home" }];
+      await mount("#/work");
+      assert.equal(bars()[0]!.getAttribute("data-state"), "minimized");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.notEqual(bars()[0]!.getAttribute("data-state"), "minimized");
+    } finally {
+      media.restore();
+    }
+  });
+
+  it("widening a phone past 768px drops the automatic collapse, and keeps one the owner chose", async () => {
+    const media = resizable();
+    const state = () => bars()[0]!.getAttribute("data-state");
+    try {
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
+      assert.equal(state(), "minimized");
+      await media.setPhone(false);
+      assert.equal(state(), "open", "the phone's own collapse");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+      await media.setPhone(true);
+      await media.setPhone(false);
+      assert.equal(state(), "minimized", "the owner's");
+    } finally {
+      media.restore();
+    }
+  });
+
+  it("on desktop, leaving a thread while the lists are still loading collapses the bar", async () => {
+    holdList = true;
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+    await act(async () => ctl.navigate(0, "/work"));
+    await act(async () => void (await tick(40, { settle: false })));
+    assert.equal(bars()[0]?.getAttribute("data-state"), "minimized");
   });
 
   it("in visualization mode the bar leaves the thread pane's dock and floats, and docks again when the mode ends", async () => {
@@ -810,10 +883,8 @@ describe("the floating chat bar in the shell", () => {
       };
       await mount("#/work", [paged]);
       assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
+      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
       await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
-      await settle();
-      const strip = document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]') as HTMLElement | null;
-      if (strip) await act(async () => strip.click());
       await settle();
       assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping the badge opens the pages");
     } finally {

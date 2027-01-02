@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { AttachedThreadApi } from "../chat-bar/attached-thread";
 
-/** Collapses the bar to its icon off the attached thread's page and restores the docked bar on return; on a phone, on every such page. */
+/** Collapses the bar to its icon off the attached thread's page and restores the docked bar on return; on a phone, on every such page, without saving it. */
 export function useBarCollapse({
   api,
   phone,
@@ -12,7 +12,6 @@ export function useBarCollapse({
 }: {
   api: AttachedThreadApi | null;
   phone: boolean;
-  /** The focused pane's page: its path, plus the thread when it shows one. */
   page: string;
   onOwnPage: boolean;
   swapping: boolean;
@@ -20,18 +19,23 @@ export function useBarCollapse({
   const prevOnPage = useRef(onOwnPage);
   const seenPage = useRef<string | null>(null);
   const autoCollapsed = useRef(false);
-  const settled = !!api && api.loadState !== "loading";
+  const wasPhone = useRef(phone);
+  const settled = !!api?.ready && api.loadState !== "loading";
   const attached = !!api?.attached;
   useEffect(() => {
     const was = prevOnPage.current;
     prevOnPage.current = onOwnPage;
-    if (!api || !settled) return;
-    const arrived = seenPage.current !== page;
-    seenPage.current = page;
+    const widened = wasPhone.current && !phone;
+    wasPhone.current = phone;
+    if (!api) return;
     if (phone) {
-      if (attached && onOwnPage) api.setMinimized(false);
-      else if (attached && arrived && !swapping) api.setMinimized(true);
-    } else if (attached && was && !onOwnPage && !swapping) {
+      if (!settled) return;
+      const arrived = seenPage.current !== page;
+      seenPage.current = page;
+      if (attached && onOwnPage) api.setMinimized(false, false);
+      else if (arrived && !swapping) api.setMinimized(true, false);
+    } else if (widened) api.restoreMinimized();
+    else if (attached && was && !onOwnPage && !swapping) {
       if (!api.minimized) {
         autoCollapsed.current = true;
         api.setMinimized(true);
@@ -40,5 +44,5 @@ export function useBarCollapse({
       autoCollapsed.current = false;
       api.setMinimized(false);
     }
-  }, [page, onOwnPage, settled]); // oxlint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
+  }, [page, onOwnPage, settled, phone]); // oxlint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
 }

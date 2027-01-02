@@ -1,6 +1,6 @@
 // wolfpack-test: no-cache
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCommandRunner } from "../../router/commands.js";
 import { type ServiceAdapter } from "./adapters.js";
 import { markVerified } from "./layout.js";
-import { readStatus, toUpdateState, writeStatus, type UpdateStatus } from "./status.js";
+import { acquireLock, readStatus, toUpdateState, updateDir, writeStatus, type UpdateStatus } from "./status.js";
 import { createUpdater, type Updater, type UpdaterDeps, type Wolves } from "./updater.js";
 import type { WatchdogConfig } from "./watchdog.js";
 
@@ -329,6 +329,44 @@ describe("updater resume reconcile", () => {
     writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
     await next.resume();
     expect(readStatus(root)?.state).toBe("healthy");
+  });
+});
+
+describe("updater interrupted job", () => {
+  it.skipIf(process.getuid?.() === 0)("reports a failure it could not write, and writes it once the folder is writable again", async () => {
+    publish("1.1.0");
+    const root = path.join(dir, "root");
+    let lost = false;
+    const { u } = mk({
+      fetch: async (url, init) => {
+        if (lost || !String(url).endsWith(".tar.gz")) return fetch(url, init);
+        lost = true;
+        chmodSync(updateDir(root), 0o500);
+        throw new Error("connection lost");
+      },
+    });
+    try {
+      u.run();
+      await u.done();
+      expect(u.status()).toMatchObject({ state: "failed", errorCode: expect.any(String) });
+    } finally {
+      chmodSync(updateDir(root), 0o755);
+    }
+    await u.resume();
+    expect(readStatus(root)).toMatchObject({ state: "failed" });
+    expect(u.run()).toMatchObject({ ok: true, started: true });
+    await u.done();
+  });
+
+  it("marks a download left behind by a stopped process as failed, but not while its lock is held", async () => {
+    const { u, root } = mk();
+    writeStatus(root, { state: "downloading" });
+    const release = acquireLock(root)!;
+    await u.resume();
+    expect(readStatus(root)?.state).toBe("downloading");
+    release();
+    await u.resume();
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "interrupted" });
   });
 });
 

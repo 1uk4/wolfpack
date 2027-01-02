@@ -43,8 +43,9 @@ export function ReleaseNotesDialog({
     return pushEscLayer(onClose);
   }, [onClose]);
   const notes = load.status === "ready" ? load.data : null;
-  // The hub answers with the release link; when the call itself fails, the tag's release page is derived from the component and version.
-  const fallbackUrl = notes?.url ?? `https://github.com/1uk4/wolfpack/releases/tag/${encodeURIComponent(`${component}/v${version}`)}`;
+  // A failed call derives the release link, for a stable version only: a testing version may have no release.
+  const derived = version.includes("-") ? undefined : `https://github.com/1uk4/wolfpack/releases/tag/${encodeURIComponent(`${component}/v${version}`)}`;
+  const url = load.status === "error" ? derived : notes?.url;
   return createPortal(
     <div
       role="presentation"
@@ -73,7 +74,9 @@ export function ReleaseNotesDialog({
         <h2 className="mb-3 pr-10 text-sm font-semibold">{title}</h2>
         <div data-testid="release-notes" className="text-sm">
           {load.status === "idle" || load.status === "loading" ? <LoadingState label="Loading release notes…" /> : null}
-          {load.status === "error" ? <p className="text-muted-foreground">Release notes aren't available here.</p> : null}
+          {load.status === "error" || notes?.status === "unavailable" ? (
+            <p className="text-muted-foreground">The release notes could not be loaded right now.</p>
+          ) : null}
           {notes?.status === "ok" && notes.body ? (
             <MessageResponse
               components={safeComponents as never}
@@ -82,10 +85,10 @@ export function ReleaseNotesDialog({
               {notes.body}
             </MessageResponse>
           ) : null}
-          {notes && !(notes.status === "ok" && notes.body) ? <p className="text-muted-foreground">Release notes aren't available here.</p> : null}
-          {fallbackUrl ? (
+          {notes?.status === "none" ? <p className="text-muted-foreground">There are no release notes for this version.</p> : null}
+          {url ? (
             <p className="mt-3 text-xs">
-              <a href={fallbackUrl} target="_blank" rel="noreferrer noopener" className="text-muted-foreground underline hover:text-foreground">
+              <a href={url} target="_blank" rel="noreferrer noopener" className="text-muted-foreground underline hover:text-foreground">
                 View on GitHub
               </a>
             </p>

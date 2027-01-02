@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { needsYouText } from "./needs-you-text.js";
-import type { NeedsYouItem } from "./needs-you.js";
+import { NeedsYouQuerySchema, type NeedsYouItem } from "./needs-you.js";
 
 const item = (extra: Partial<NeedsYouItem>): NeedsYouItem => ({ key: "k", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "H", ...extra });
 const field = (label: string, kind = "free-text", more: object = {}) => ({ id: "q", kind, label, ...more });
 const ask = (fields: object[], extra: object = {}) => ({ tool: "ask", fields, ...extra }) as never;
+
+describe("NeedsYouQuerySchema", () => {
+  it("takes held=1 and refuses any other value", () => {
+    expect(NeedsYouQuerySchema.safeParse({ held: "1" }).success).toBe(true);
+    expect(NeedsYouQuerySchema.safeParse({ held: "0" }).success).toBe(false);
+  });
+});
 
 describe("needsYouText", () => {
   it.each<[string, Partial<NeedsYouItem>, string]>([

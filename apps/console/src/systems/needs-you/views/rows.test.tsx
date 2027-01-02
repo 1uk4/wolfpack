@@ -49,14 +49,14 @@ const twoFields = card("t1", 6, { tool: "ask", fields: [confirm(), { id: "why", 
 
 function fake(items: object[]) {
   const calls: unknown[] = [];
-  const state = { items, error: null as Error | null };
+  const state = { items, error: null as Error | null, stale: [] as string[], wolves: [] as object[] };
   const answered = (what: unknown) => {
     if (state.error) throw state.error;
     calls.push(what);
   };
   const filed = (id: string, workId: string) => ({ id, workId, kind: "graduate", status: "pending", requestedBy: { wolf: "alpha" }, requestedAt: at(4) });
   const api = {
-    needsYou: { list: async () => ({ items: state.items, counts: { total: state.items.length }, stale: [], next: null }) },
+    needsYou: { list: async () => ({ items: state.items, counts: { total: state.items.length }, stale: state.stale, next: null }) },
     work: {
       listRequests: async () => ({ requests: [filed("apr-a", "work-demo-a"), filed("apr-b", "work-demo-b")] }),
       decideRequests: async (a: { body: { decisions: { id: string }[] } }) => {
@@ -72,8 +72,8 @@ function fake(items: object[]) {
       send: async (a: { path: { id: string } }) => (answered(["send", a.path.id]), { message: { status: "sent" } }),
       decline: async (a: { path: { id: string } }) => (answered(["decline", a.path.id]), { message: { status: "declined" } }),
     },
-    wolves: { list: async () => ({ items: [] }) },
-    presence: { get: async () => ({ wolves: [] }) },
+    wolves: { list: async () => ({ items: state.wolves }) },
+    presence: { get: async () => ({ machines: [] }) },
   };
   return { api, state, calls };
 }
@@ -112,6 +112,18 @@ describe("Needs you card rows", () => {
       ["card", path("s1"), said(false)],
     ]);
     assert.deepEqual([outcome(msg), outcome(s)], ["Sent", "Answered: Not yet"]);
+  });
+
+  it("disables what an offline computer must answer, not a wolf message", async () => {
+    const f = fake([handoff, message, graduation, ship, twoFields]);
+    f.api.threads.list = async () => ({ items: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] as never, next: null });
+    f.state.stale = ["alpha"];
+    f.state.wolves = [{ name: "alpha", state: "offline" }];
+    const m = await mount(f.api);
+    await wait(20);
+    const off = (row: Element) => [...row.querySelectorAll<HTMLInputElement | HTMLButtonElement>("button, input")].map((e) => e.disabled);
+    assert.deepEqual(rows(m.host).map(off), [[true, true], [false, false], [true, true, true], [true, true], [true]]);
+    assert.ok(rows(m.host).every((r) => /computer offline/.test(text(r))));
   });
 
   it("declines a hand-off and a message only after a confirm", async () => {

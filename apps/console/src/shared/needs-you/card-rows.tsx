@@ -34,6 +34,7 @@ export function HandoffCardRow({
   state,
   open,
   off,
+  away,
   send,
   reload,
 }: RowProps & { send: (yes: boolean) => Promise<unknown>; reload: () => Promise<unknown> }): ReactNode {
@@ -45,18 +46,19 @@ export function HandoffCardRow({
       title={row.label}
       detail={
         <>
-          <CardDetail item={item} />
+          <CardDetail item={item} away={away} />
           {row.status && !state.outcome ? <p role="status">{row.status}</p> : null}
           {row.body ? <MessageText what="hand-off" text={row.body} /> : null}
         </>
       }
       state={{ busy, outcome: state.outcome, error: row.error }}
       open={open}
+      away={away}
     >
-      <Button disabled={off || !!busy} busy={busy === "approve"} onClick={() => void row.answer(true)}>
+      <Button disabled={off || away || !!busy} busy={busy === "approve"} onClick={() => void row.answer(true)}>
         Hand off
       </Button>
-      <ConfirmButton label="Decline" disabled={off || !!busy} busy={busy === "reject"} onConfirm={() => void row.answer(false)} />
+      <ConfirmButton label="Decline" disabled={off || away || !!busy} busy={busy === "reject"} onConfirm={() => void row.answer(false)} />
     </Frame>
   );
 }
@@ -66,6 +68,7 @@ export function WolfMessageCardRow({
   state,
   open,
   off,
+  away,
   send,
 }: RowProps & { send: (id: string, action: "send" | "decline") => Promise<{ message: { status: string } }> }): ReactNode {
   const message = wolfMessageOf({ card: item.card as Card });
@@ -78,12 +81,13 @@ export function WolfMessageCardRow({
       title={`${message.from} → ${message.to}`}
       detail={
         <>
-          <CardDetail item={item} />
+          <CardDetail item={item} away={away} />
           <MessageText text={message.text} />
         </>
       }
       state={{ busy, outcome: press?.outcome ?? (busy ? undefined : state.outcome), error: press?.error }}
       open={open}
+      away={away}
     >
       <Button disabled={off || !!busy} busy={busy === "approve"} onClick={() => decide("send")}>
         Send
@@ -93,19 +97,19 @@ export function WolfMessageCardRow({
   );
 }
 
-export function GraduationRow({ item, state, open, off, onApprove }: RowProps & { onApprove: (ids: string[]) => void }): ReactNode {
+export function GraduationRow({ item, state, open, off, away, onApprove }: RowProps & { onApprove: (ids: string[]) => void }): ReactNode {
   const field = (item.card as Card).fields[0]!;
   const options = field.kind === "multi" ? field.options : [];
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const picked = options.map((o) => o.value).filter((v) => !unticked.has(v));
-  const disabled = off || !!state.busy;
+  const disabled = off || away === true || !!state.busy;
   return (
     <Frame
       badge={<CardBadge />}
       title={item.headline}
       detail={
         <>
-          <CardDetail item={item} />
+          <CardDetail item={item} away={away} />
           <ul className="text-sm text-foreground">
             {options.map((o) => (
               <li key={o.value}>
@@ -135,6 +139,7 @@ export function GraduationRow({ item, state, open, off, onApprove }: RowProps & 
       }
       state={state}
       open={open}
+      away={away}
     >
       <Button disabled={disabled || picked.length === 0} busy={state.busy === "approve"} onClick={() => onApprove(picked)}>
         Approve
@@ -143,25 +148,26 @@ export function GraduationRow({ item, state, open, off, onApprove }: RowProps & 
   );
 }
 
-export function ConfirmRow({ item, state, open, off, onAnswer }: RowProps & { onAnswer: (yes: boolean, label: string) => void }): ReactNode {
+export function ConfirmRow({ item, state, open, off, away, onAnswer }: RowProps & { onAnswer: (yes: boolean, label: string) => void }): ReactNode {
   const card = item.card as Card;
   const field = card.fields[0]!;
   const yes = (field.kind === "confirm" && field.confirmLabel) || "Yes";
   const no = (field.kind === "confirm" && field.rejectLabel) || "No";
-  const disabled = off || !!state.busy;
+  const disabled = off || away === true || !!state.busy;
   return (
     <Frame
       badge={<CardBadge />}
       title={card.title ?? "Confirm"}
       detail={
         <>
-          <CardDetail item={item} />
+          <CardDetail item={item} away={away} />
           <p className="text-sm text-foreground [overflow-wrap:anywhere]">{field.label}</p>
           {field.description ? <MessageText what="detail" text={field.description} /> : null}
         </>
       }
       state={state}
       open={open}
+      away={away}
     >
       <Button disabled={disabled} busy={state.busy === "approve"} onClick={() => onAnswer(true, yes)}>
         {yes}

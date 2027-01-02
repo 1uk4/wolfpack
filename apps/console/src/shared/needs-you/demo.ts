@@ -24,6 +24,7 @@ const card = (name: string, minutes: number, headline: string, body: NonNullable
   row(name, "card", minutes, headline, { wolf: "alpha", threadId: "alpha/demo", callId: `demo-${name}`, card: body });
 const confirm = { id: "confirm", kind: "confirm" as const, label: "Confirm?" };
 
+export const DEMO_OFFLINE = "demo-offline";
 export const isDemoItem = (i: NeedsYouItem): boolean => i.key.startsWith("demo:");
 
 export function needsYouDemo(): { items: NeedsYouItem[]; requests: ApprovalRow[] } {
@@ -38,6 +39,7 @@ export function needsYouDemo(): { items: NeedsYouItem[]; requests: ApprovalRow[]
     items: [
       row("card", "card", 300, "Which colour should the button be?", { wolf: "alpha", threadId: "alpha/demo" }),
       request("graduate", "graduate", 240, "Made-up feature to graduate"),
+      { ...card("offline", 235, "Ship from a laptop that is off?", { tool: "task_done", fields: [confirm] }), wolf: DEMO_OFFLINE },
       card("handoff", 230, "Hand off", {
         tool: "thread_open",
         fields: [confirm],

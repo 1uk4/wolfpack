@@ -4,7 +4,7 @@ import type { CardAnswers, NeedsYouItem, PendingCard } from "@wolfpack/protocol"
 import { useWritesEnabled } from "../../../shared/app/app";
 import { approvePicks } from "../../../shared/needs-you/approve-graduations";
 import { ConfirmRow, GraduationRow, HandoffCardRow, rowCardKind, WolfMessageCardRow } from "../../../shared/needs-you/card-rows";
-import { isDemoItem, needsYouDemo } from "../../../shared/needs-you/demo";
+import { DEMO_OFFLINE, isDemoItem, needsYouDemo } from "../../../shared/needs-you/demo";
 import { answerCode, answerRefusal } from "../../../shared/needs-you/refusal";
 import { openTarget } from "../../../shared/needs-you/open-target";
 import { CardRow, LoopRow, MessageRow, RequestRow, ToolCallRow, type RowState } from "../../../shared/needs-you/rows";
@@ -18,6 +18,7 @@ import type { ApprovalRow } from "../../../shared/sdk";
 import { useFrameNeedsYou, useFramePresence, useFrameThreadApi, useFrameThreads } from "../../../shared/shell/frame-data";
 import { noticeKey } from "../../../shared/shell/needs-you-model";
 import { wolfHex } from "../../../shared/shell/sidebar-parts";
+import { wolfLink } from "../../../shared/thread/thread-state";
 import { useSystems } from "../../../shared/shell/systems-context";
 import { toolAskIdOf } from "../../../shared/tool-ask/card-meta";
 import { Button, ConfirmButton, StateBlock } from "../../../shared/ui/page";
@@ -50,6 +51,12 @@ export function NeedsYouPage(): ReactNode {
   const presence = useFramePresence().load;
   const wolfColor = (wolf: string) => wolfHex(presence.status === "ready" ? presence.data.find((w) => w.name === wolf)?.color : undefined);
   const { systems } = useSystems();
+  const isAway = (name: string | undefined): boolean => {
+    if (name === DEMO_OFFLINE) return true;
+    if (!name || !data?.stale.includes(name) || presence.status !== "ready") return false;
+    const w = presence.data.find((x) => x.name === name);
+    return w !== undefined && wolfLink(w, Date.now()) === "offline";
+  };
   const workLink = systems.find((s) => s.id === "work")?.links["item"] as ((id: string) => string) | undefined;
   const itemLink = workLink ?? ((id: string) => `#/work?id=${id}`);
 
@@ -139,13 +146,15 @@ export function NeedsYouPage(): ReactNode {
   const row = (item: NeedsYouItem): ReactNode => {
     const key = noticeKey(item);
     const askId = toolIdOf(item);
-    if (askId) return <ToolCallRow key={key} askId={askId} />;
+    const away = isAway(item.wolf ?? byId.get(item.requestId ?? "")?.requestedBy.wolf);
+    if (askId) return <ToolCallRow key={key} askId={askId} away={away} />;
     const open = openTarget(item, threads.status === "ready" ? threads.data : [], itemLink);
     const common = {
       item,
       open,
       state: stateOf(item),
       off: !writes,
+      away,
       onOpen: item.kind === "loop" && open?.threadId ? () => openRunInChat(open.threadId!) : undefined,
     };
     const card = { ...common, off: !writes && !isDemoItem(item) };

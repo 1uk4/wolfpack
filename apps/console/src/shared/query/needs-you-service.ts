@@ -22,15 +22,18 @@ const LIMIT = 200;
 /** Tool calls and message requests are sent only to a client that asks. An older hub refuses a value it does not know, and has none to send. */
 async function list(api: Api, signal: AbortSignal, pages = 1): Promise<NeedsYouList> {
   let include: "tool_call" | "message" | undefined = "tool_call";
-  const read = (cursor?: string) => api.needsYou.list({ query: { limit: LIMIT, ...(include ? { include } : {}), ...(cursor ? { cursor } : {}) } }, { signal });
+  let held: "1" | undefined = "1";
+  const read = (cursor?: string) =>
+    api.needsYou.list({ query: { limit: LIMIT, ...(include ? { include } : {}), ...(held ? { held } : {}), ...(cursor ? { cursor } : {}) } }, { signal });
   let answer: NeedsYouList;
   for (;;) {
     try {
       answer = await read();
       break;
     } catch (e) {
-      if (!include || (e as { code?: string } | null)?.code !== "invalid_request") throw e;
-      include = include === "tool_call" ? "message" : undefined;
+      if ((!held && !include) || (e as { code?: string } | null)?.code !== "invalid_request") throw e;
+      if (held) held = undefined;
+      else include = include === "tool_call" ? "message" : undefined;
     }
   }
   for (let n = 1; n < pages && answer.next; n++) {

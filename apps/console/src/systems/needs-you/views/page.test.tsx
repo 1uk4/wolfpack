@@ -46,14 +46,14 @@ const ask = {
 };
 
 function fake(items: object[], requests: object[] = []) {
-  const state = { items, next: null as string | null, approveError: null as Error | null };
+  const state = { items, next: null as string | null, approveError: null as Error | null, stale: [] as string[], wolves: [] as object[] };
   const calls: unknown[] = [];
   const api = {
     needsYou: {
       list: async (a: { query: { cursor?: string } }) =>
         a.query.cursor
           ? { items: [item("card:b:t:c9", "card", 9, "On page two")], counts: { total: state.items.length + 1 }, stale: [], next: null }
-          : { items: state.items, counts: { total: state.items.length }, stale: [], next: state.next },
+          : { items: state.items, counts: { total: state.items.length }, stale: state.stale, next: state.next },
     },
     work: {
       listRequests: async () => ({ requests }),
@@ -71,8 +71,8 @@ function fake(items: object[], requests: object[] = []) {
       clearLoopAttention: async (a: { path: { id: string } }) => (calls.push(["clear", a.path.id]), {}),
     },
     threads: { list: async () => ({ items: [], next: null }) },
-    wolves: { list: async () => ({ items: [] }) },
-    presence: { get: async () => ({ wolves: [] }) },
+    wolves: { list: async () => ({ items: state.wolves }) },
+    presence: { get: async () => ({ machines: [] }) },
   };
   return { api, state, calls };
 }
@@ -224,6 +224,31 @@ describe("Needs you page", () => {
     await press(button(m.host, /^Clear$/)!);
     assert.deepEqual(f.calls, [["clear", "work-demo-loop"]]);
     assert.match(text(m.host), /Cleared/);
+  });
+
+  it("marks only an unanswering wolf that is shown offline; what the hub settles alone stays clickable", async () => {
+    const f = fake(
+      [
+        approval("apr-1", "archive", 1, { wolf: "gone" }),
+        approval("apr-2", "archive", 2, { wolf: "slow" }),
+        approval("apr-3", "archive", 3),
+        item("loop:work-demo-loop", "loop", 4, "Nightly: failed", { workId: "work-demo-loop", wolf: "gone" }),
+        approval("ask-1", "tool_call", 5, { wolf: "gone", workId: undefined }),
+      ],
+      [request("apr-3", "archive", { requestedBy: { wolf: "gone" } })],
+    );
+    f.state.stale = ["gone", "slow"];
+    f.state.wolves = [
+      { name: "gone", state: "offline" },
+      { name: "slow", state: "online" },
+    ];
+    const m = await mount(f.api);
+    await act(async () => void (await tick()));
+    assert.deepEqual(
+      rows(m.host).map((r) => /computer offline/.test(text(r))),
+      [true, false, true, true, true],
+    );
+    for (const name of [/^Approve$/, /^Clear$/, /^Allow once$/]) assert.equal(button(m.host, name)!.disabled, false);
   });
 
   it("loads the next page on request", async () => {

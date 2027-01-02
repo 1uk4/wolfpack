@@ -247,6 +247,45 @@ describe("needs-you aggregate", () => {
   });
 });
 
+describe("needs-you of a computer that is offline", () => {
+  const at = "2026-12-01T09:00:00Z";
+  const offlineFor = (state: { answers: object; unavailable: string[] }) => {
+    state.answers = {};
+    state.unavailable = ["a"];
+  };
+
+  it("keeps listing its cards past 60 s for a client that asks with held=1, and counts only what each client gets", async () => {
+    const { ny, state, tick } = setup({ answers: { a: { cards: [card("t1", "c1", at)], threads: [thread("t1", "Naming")] } } });
+    await ny.read(owner, {});
+    offlineFor(state);
+    tick(3_600_000);
+    const held = await ny.read(owner, { held: "1" });
+    expect(held.items.map((i) => [i.key, i.threadTitle])).toEqual([["card:a:t1:c1", "Naming"]]);
+    expect([held.counts.total, held.stale]).toEqual([1, ["a"]]);
+    const plain = await ny.read(owner, {});
+    expect([plain.items, plain.counts.total]).toEqual([[], 0]);
+  });
+
+  it("lists the graduate requests its graduation card offers, and not the card", async () => {
+    const offer = (callId: string, values: string[]) => ({
+      callId,
+      threadId: "t1",
+      raisedAt: at,
+      card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", label: "Pick", options: values.map((value) => ({ value, label: value })) }] },
+    });
+    const { ny, state, tick } = setup({
+      answers: { a: { cards: [offer("pick", ["work-wolfpack-AAA"]), offer("other", ["work-wolfpack-BBB"])], threads: [] } },
+      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", at)],
+    });
+    await ny.read(owner, {});
+    offlineFor(state);
+    tick(2_000);
+    const out = await ny.read(owner, { held: "1" });
+    expect(out.items.map((i) => i.key)).toEqual(["approval:r1", "card:a:t1:other"]);
+    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["card:a:t1:other", "card:a:t1:pick"]);
+  });
+});
+
 describe("needs-you tool calls", () => {
   it("drops a wolf's card for a call the hub lists, and keeps another wolf's card that names the same id", async () => {
     const asking = (callId: string) => ({

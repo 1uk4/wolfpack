@@ -24,8 +24,12 @@ export interface RowProps {
   state: RowState;
   open: OpenTarget | null;
   off: boolean;
+  away?: boolean | undefined;
   onOpen?: (() => void) | undefined;
 }
+
+const GREYED = "text-muted-foreground [&_*]:text-muted-foreground";
+const OFFLINE = "computer offline";
 
 /** A press records the row's height and the answer area's width, so an answer never pulls the next row or the link under the pointer. */
 const holdSize = (row: HTMLElement): void => {
@@ -43,8 +47,10 @@ export function Frame({
   open,
   onOpen,
   state,
+  away,
   children,
 }: {
+  away?: boolean | undefined;
   leading?: ReactNode;
   badge: ReactNode;
   title: ReactNode;
@@ -64,10 +70,10 @@ export function Frame({
     </p>
   ) : null;
   return (
-    <li onPointerDownCapture={hold} onClickCapture={hold} className="flex items-start gap-2 px-4 py-2">
+    <li data-offline={away || undefined} onPointerDownCapture={hold} onClickCapture={hold} className="flex items-start gap-2 px-4 py-2">
       {leading ?? <span aria-hidden data-testid="row-no-checkbox" className="size-11 shrink-0" />}
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-        <div className="min-w-[min(12rem,100%)] flex-1">
+        <div className={`min-w-[min(12rem,100%)] flex-1 ${away ? GREYED : ""}`}>
           <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
             {badge}
             <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{title}</span>
@@ -106,33 +112,52 @@ export function Frame({
 
 export const Age = ({ at }: { at: string }): ReactNode => <span title={at.slice(0, 16).replace("T", " ")}>{ageText(at, Date.now())}</span>;
 
-export function CardDetail({ item }: { item: NeedsYouItem }): ReactNode {
+export function CardDetail({ item, away }: { item: NeedsYouItem; away?: boolean | undefined }): ReactNode {
   const where = [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ");
   return (
     <>
       {where}
       {where ? " · " : ""}
       <Age at={item.raisedAt} />
+      {away ? ` · ${OFFLINE}` : ""}
     </>
   );
 }
 
 export const CardBadge = (): ReactNode => <MessageCircleQuestion aria-label="Question" role="img" className="size-4 shrink-0 text-muted-foreground" />;
 
-export function CardRow({ item, state, open, onOpen, onAnswer }: RowProps & { onAnswer?: (() => void) | undefined }): ReactNode {
+export function CardRow({ item, state, open, away, onOpen, onAnswer }: RowProps & { onAnswer?: (() => void) | undefined }): ReactNode {
   return (
-    <Frame badge={<CardBadge />} title={item.headline} detail={<CardDetail item={item} />} state={state} open={onAnswer ? null : open} onOpen={onOpen}>
-      {onAnswer ? <Button onClick={onAnswer}>Answer</Button> : null}
+    <Frame
+      badge={<CardBadge />}
+      title={item.headline}
+      detail={<CardDetail item={item} away={away} />}
+      state={state}
+      away={away}
+      open={onAnswer ? null : open}
+      onOpen={onOpen}
+    >
+      {onAnswer ? (
+        <Button disabled={away === true} onClick={onAnswer}>
+          Answer
+        </Button>
+      ) : null}
     </Frame>
   );
 }
 
-export function LoopRow({ item, state, open, off, onOpen, onClear }: RowProps & { onClear: () => void }): ReactNode {
+export function LoopRow({ item, state, open, off, away, onOpen, onClear }: RowProps & { onClear: () => void }): ReactNode {
   return (
     <Frame
       badge={<Repeat aria-label="Loop" role="img" className="size-4 shrink-0 text-muted-foreground" />}
       title={item.headline}
-      detail={<Age at={item.raisedAt} />}
+      detail={
+        <>
+          <Age at={item.raisedAt} />
+          {away ? ` · ${OFFLINE}` : ""}
+        </>
+      }
+      away={away}
       state={state}
       open={open}
       onOpen={onOpen}
@@ -189,11 +214,13 @@ function Answerable({
             ) : null}
             {p.request?.target ? <span>to {p.request.target} ·</span> : null}
             <Age at={p.item.raisedAt} />
+            {p.away ? <span>· {OFFLINE}</span> : null}
           </span>
           {extra}
         </>
       }
       state={p.state}
+      away={p.away}
       open={p.open}
       onOpen={p.onOpen}
     >
@@ -234,12 +261,12 @@ export function MessageRow(p: AnswerProps): ReactNode {
   );
 }
 
-export function ToolCallRow({ askId }: { askId: string }): ReactNode {
+export function ToolCallRow({ askId, away }: { askId: string; away?: boolean | undefined }): ReactNode {
   return (
-    <li onPointerDownCapture={(e) => holdSize(e.currentTarget)} className="flex items-start gap-2 px-4">
+    <li data-offline={away || undefined} onPointerDownCapture={(e) => holdSize(e.currentTarget)} className="flex items-start gap-2 px-4">
       <span aria-hidden className="size-11 shrink-0" />
-      <div className="min-w-0 flex-1 *:px-0">
-        <ToolAskPanel askId={askId} />
+      <div className={`min-w-0 flex-1 *:px-0 ${away ? "[&_*:not(button,button_*)]:text-muted-foreground" : ""}`}>
+        <ToolAskPanel askId={askId} note={away ? OFFLINE : undefined} />
       </div>
     </li>
   );

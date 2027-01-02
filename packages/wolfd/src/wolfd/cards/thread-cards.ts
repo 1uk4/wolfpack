@@ -67,6 +67,8 @@ export interface SettledProgress {
   pageAnswers?: CardAnswers;
   pagesDone: number;
   draft?: CardAnswers;
+  /** Stored closes only: the entry that raised the closed card. Absent in older records, which close by call id alone. */
+  entry?: number;
 }
 
 export class ThreadCardOps {
@@ -419,6 +421,7 @@ export class ThreadCardOps {
       if (!p.card.paged) continue;
       progress.set(p.callId, { ...(p.pageAnswers ? { pageAnswers: p.pageAnswers } : {}), pagesDone: p.reached ?? 0, ...(p.draft ? { draft: p.draft } : {}) });
     }
+    const raisedBy = new Map(this.cards.pending().map((p) => [p.callId, this.cards.entryOf(p.callId)]));
     const { ids, heldDiscarded } = this.cards.dismissUnclaimed(includeSurvivors);
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
@@ -430,9 +433,9 @@ export class ThreadCardOps {
       });
     }
     const stored = this.superseded();
-    for (const id of ids) stored.set(id, progress.get(id) ?? { pagesDone: 0 });
+    for (const id of ids) stored.set(id, { ...(progress.get(id) ?? { pagesDone: 0 }), entry: raisedBy.get(id) });
     const withProgress = [...stored].filter(([, p]) => p.pagesDone > 0 || p.pageAnswers || p.draft);
-    for (const [id] of withProgress.slice(0, -50)) stored.set(id, { pagesDone: 0 });
+    for (const [id, { entry }] of withProgress.slice(0, -50)) stored.set(id, { pagesDone: 0, entry });
     this.persistSuperseded();
     this.closeSuperseded(ids, progress);
   }
@@ -481,8 +484,8 @@ export class ThreadCardOps {
   dismissCard(callId: string): SubmitAck {
     if (this.cards.isExternal(callId)) this.closeClassifierCard(callId, "skipped");
     else if (this.cards.get(callId)) {
+      this.superseded().set(callId, { pagesDone: 0, entry: this.cards.entryOf(callId) });
       this.cards.discard(callId);
-      this.superseded().set(callId, { pagesDone: 0 });
       this.persistSuperseded();
       this.syncCards(new Map([[callId, "skipped"]]));
       this.port.notify();

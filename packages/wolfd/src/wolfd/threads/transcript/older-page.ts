@@ -10,7 +10,7 @@ export const watchWindow = (isChild: boolean) => ({ recent: isChild ? Infinity :
 export const recentMessages = ({ entries, older }: EngineWatch["snapshot"]): ThreadMessage[] => messagesFromEntries(entries).slice(older ? 1 : 0);
 
 export const pageInfo = (page: ReturnType<typeof pageRange>, hasOlder: boolean): Pick<ThreadDetail, "hasMore" | "cursor"> => ({
-  hasMore: page.hasMore || (hasOlder && page.start === 0),
+  hasMore: page.hasMore || (hasOlder && page.start === 0 && page.end > 0),
   ...(page.cursor ? { cursor: page.cursor } : {}),
 });
 

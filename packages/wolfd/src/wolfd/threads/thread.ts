@@ -292,7 +292,7 @@ export class ThreadRuntime {
 
   /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed, or left by a closed sub-agent. */
   private dropCardsIfOver(): void {
-    for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
+    for (const [id, { entry }] of this.cardOps.superseded()) this.cards.discard(id, entry);
     if ((this.runOver && !this.ownerRepliedAt) || this.host.child?.closed()) this.cards.dismissUnclaimed(true);
   }
 

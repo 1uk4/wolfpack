@@ -1,6 +1,6 @@
 /** Ask card end to end over /v1: real pi-durable turns, scripted model (no LLM). */
 import { wolfApi, type WolfApi } from "../testing/v1-helpers.js";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { oldAnswer, oldCompaction, oldReply, oldResult, oldUser, writeHistory } from "../testing/old-history.js";
@@ -272,6 +272,53 @@ describe("ask card (tool-raised, two-turn)", () => {
     expect(detail.busy).toBe(true);
     return { release, cards: detail.pendingCards! };
   };
+
+  it("a card superseded mid-turn stays closed until a new card reuses its call id: that one is open, survives a restart and can be answered", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cards-reuse-"));
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow = defineExtension({
+      name: "gate",
+      tools: [
+        defineTool({
+          name: "gate",
+          description: "wait",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            await held;
+            return { output: [{ type: "text" as const, text: "open" }] };
+          },
+        }),
+      ],
+    });
+    const ask = { ...plainCall({ question: "q" }), id: "call_0" };
+    const ok = fauxAssistantMessage("ok");
+    const start = (script: TestWolfOptions["script"]) => startTestWolf({ root, script, hooks: { extensions: (rt) => [plainCardExtension(rt), slow] } });
+    const open = async () => ((await tw!.client.getThread(tw!.home)).pendingCards ?? []).map((c) => c.callId);
+    const stored = () => readFileSync(join(root, "den", "superseded", `${encodeURIComponent(tw!.home)}.json`), "utf8");
+    try {
+      tw = await start([toolUse(ask, fauxToolCall("gate", {})), toolUse(ask), ok]);
+      await tw.client.submit(tw.home, "go", { whenBusy: "reject" });
+      await vi.waitFor(async () => expect(await open()).toEqual(["call_0"]));
+      await tw.client.submit(tw.home, "actually do this", { whenBusy: "followUp" });
+      expect(await open()).toEqual([]);
+      const before = stored();
+      release();
+      await vi.waitFor(async () => expect(await open()).toEqual(["call_0"]));
+      // Nothing is written when the new card is raised, so a stop at any point after its entry leaves this state.
+      expect(stored()).toBe(before);
+      await tw.stop();
+      tw = await start([ok]);
+      expect(await open()).toEqual(["call_0"]);
+      await answerPaged(tw.client, tw.home, "call_0", { answer: { value: "yes" } });
+      await drain(tw);
+      expect(await open()).toEqual([]);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("answering while a turn runs is accepted (steered), not 409; the model gets it in the same turn", async () => {
     let seen = "";
@@ -662,6 +709,20 @@ describe("cards closed without a transcript entry", () => {
     expect(await both(kid, parent)).toEqual([[card], [card]]);
     await answerPaged(tw!.client, kid, card, { answer: { value: "yes" } });
     await vi.waitFor(async () => expect(await both(kid, parent)).toEqual([[], []]));
+  }, 60_000);
+
+  it("a close stored by call id alone still keeps its card closed", async () => {
+    root = mkdtempSync(join(tmpdir(), "cards-closed-"));
+    const start = () => startTestWolf({ root, script: [toolUse(plainCall({ question: "q" }))], hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
+    tw = await start();
+    const feature = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-card0006" })).id;
+    await say(feature, "ask");
+    const [card] = await open(feature);
+    await tw.stop();
+    mkdirSync(join(root, "den", "superseded"), { recursive: true });
+    writeFileSync(join(root, "den", "superseded", `${encodeURIComponent(feature)}.json`), JSON.stringify({ [card!]: { pagesDone: 0 } }));
+    tw = await start();
+    expect(await open(feature)).toEqual([]);
   }, 60_000);
 
   it("deleting a thread removes its stored closes", async () => {

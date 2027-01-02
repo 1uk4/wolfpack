@@ -113,7 +113,7 @@ export function olderCardEntries(): (entry: Entry) => boolean {
 
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
-  private readonly raised = new Map<string, { card: Card; raisedAt: string }>();
+  private readonly raised = new Map<string, { card: Card; raisedAt: string; entry?: number }>();
   /** Cards wolfd raised itself (see `raiseExternal`). */
   private readonly external = new Map<string, { card: Card; raisedAt: string }>();
   /** External cards whose answer is being settled (a work item may be mid-creation): a chat message must not close them. */
@@ -207,13 +207,18 @@ export class CardTracker {
       }
       return closed;
     }
-    if (msg?.toolCallId && card) this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString() });
+    if (msg?.toolCallId && card) this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString(), entry: Number(entry.id) });
     return closed;
   }
 
-  /** Forget one card without an answer (a closed thread: nothing goes to the model). */
-  discard(callId: string): void {
-    this.drop(callId);
+  /** Forget one card without an answer (a closed thread: nothing goes to the model). With `entry`, only the card that entry raised. */
+  discard(callId: string, entry?: number): void {
+    if (entry === undefined || entry === this.entryOf(callId)) this.drop(callId);
+  }
+
+  /** The entry that raised the card now under `callId`: some providers reuse call ids. */
+  entryOf(callId: string): number | undefined {
+    return this.raised.get(callId)?.entry;
   }
 
   private drop(callId: string): void {

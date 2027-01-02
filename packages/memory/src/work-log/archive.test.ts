@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, readdirSync, utimesSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, readdirSync, utimesSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { appendArchive, appendDiscarded, findArchived, readArchive, archivePath, discardLogPath, poolDir } from "./work-pending.js";
@@ -75,6 +75,16 @@ describe("observation archive", () => {
     const errs: string[] = [];
     expect(appendArchive(root, [{ obs, outcome: "written", target: "x" }], (m) => errs.push(m))).toBe(false);
     expect(errs[0]).toContain("not written");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("an entry whose append failed is written by a retry in the same process", () => {
+    appendArchive(root, [{ obs, outcome: "written", target: "w" }]);
+    const retried = [{ obs: { ...obs, content: "retried" }, outcome: "written" as const, target: "w" }];
+    chmodSync(archivePath(root), 0o400);
+    expect(appendArchive(root, retried)).toBe(false);
+    chmodSync(archivePath(root), 0o600);
+    expect(appendArchive(root, retried)).toBe(true);
+    expect(readArchive(root).map((e) => e.content)).toEqual(["chose X", "retried"]);
   });
 
   it("keeps an id:outcome index: a second process's appends are seen, duplicates are never written", () => {

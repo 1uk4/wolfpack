@@ -378,6 +378,7 @@ export function Sidebar({
               offline={offline}
               dot={own}
               wolf={w}
+              dismissable
               afterOpen={() => {
                 if (phone) onClose?.();
               }}

@@ -105,6 +105,12 @@ const SCHEMA = `
   INSERT INTO conversations (id) VALUES (1);
   INSERT INTO conversations (id, owner_conversation_id) VALUES (5, 1);`;
 
+let writes = 0;
+const giveDistinctFileTime = (den: string): void => {
+  const at = new Date(T0 + ++writes * 1000);
+  fs.utimesSync(path.join(den, "session.sqlite"), at, at);
+};
+
 /**
  * A den with a pi-durable session.sqlite: conversation 1 is the wolf, 5 a subagent child. With `registry`,
  * the child is also named in wolfd/child-threads.json.
@@ -118,6 +124,7 @@ function makeDen(root: string, registry = true): string {
   ins.run(10, 1, record("claude-opus-5-5", T0));
   ins.run(11, 5, record("claude-sonnet-5-5", T0 + 300_000));
   db.close();
+  giveDistinctFileTime(den);
   if (registry) {
     fs.mkdirSync(path.join(den, "wolfd"));
     fs.writeFileSync(
@@ -132,6 +139,7 @@ const addEntry = (den: string, id: number, rec = record("claude-haiku-5-5", Date
   const db = openDb(path.join(den, "session.sqlite"));
   db.prepare("INSERT INTO entries VALUES (?, ?, ?)").run(id, 1, rec);
   db.close();
+  giveDistinctFileTime(den);
 };
 
 const optsFor = (den: string, ledgerDir: string) => ({ ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den, wolf: "howler", host: "local" }] });

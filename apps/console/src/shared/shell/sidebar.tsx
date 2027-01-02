@@ -1,51 +1,44 @@
 "use client";
-// The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the thread list grouped by wolf
-// (home row with the wolf's mark and presence, features indented under it, sub-agents compact beneath their thread), pinned wolves and the
-// Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle, the Pack panel and Settings. It is a flex
-// sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
-// navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
+// The owner's left sidebar; a click navigates the focused pane, and data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
-import { PHONE_ICON_RESERVE } from "../thread/bar-icon";
-import { PackPanel, usePackOpen } from "../../systems/pack/views/pack-panel";
-import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
-import { treeIndentClass } from "../ui/layout";
+import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Search, Server, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
+import { groupByMachine, type SidebarMachine } from "../pack/machine-groups";
+import { useMachinesShown } from "../pack/machines-pref";
 import { useIsWide } from "../ui/use-media";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
-import { ProgressRing } from "../ui/progress-ring";
-import { WorkingShimmer } from "../ui/working-shimmer";
 import { useBoundProgress } from "../../systems/work/hooks";
-import { isVisibleThread, wolfCounts, type WolfCounts } from "../thread/thread-lists";
+import { wolfCounts } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
-import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { publishSidebar, readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
+import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf, useFrameSlot } from "./frame-data";
 import {
-  HOME_ROLE,
-  NotifyToggle,
-  RemoveThreadDialog,
-  RowMenu,
-  SectionLink,
-  WOLF_DRAG,
-  WolfFoldButton,
-  WolfHeaderRow,
-  WolfPrefsMenu,
-  WolfRowBody,
-  SubagentRow,
-  type WolfFold,
-  WolfSheet,
-  useRouteDrag,
-  useWolfHandle,
-  wolfHex,
-  type WolfMenuProps,
-} from "./sidebar-parts";
-import { threadScore } from "./sidebar-search";
+  COLLAPSED_KEY,
+  COLLAPSED_MACHINES_KEY,
+  COLLAPSED_THREADS_KEY,
+  publishSidebar,
+  readCollapsed,
+  readSidebarOpen,
+  writeCollapsed,
+  writeSidebarOpen,
+} from "./sidebar-state";
+import { NotifyToggle, RemoveThreadDialog, SectionLink, WOLF_DRAG, WolfHeaderRow, type WolfFold, WolfSheet, type WolfMenuProps } from "./sidebar-parts";
+import { Den, dragsWolf } from "./sidebar/den";
+import { groupsOnScreen, MachineList } from "./sidebar/machine-list";
+import { SubagentRow } from "./sidebar/helper-row";
+import { markFailureSeen, useSeenFailures } from "./seen-failures";
+import { sumAttention } from "../thread/attention";
+import { failedOf, wolfAttention } from "./sidebar/wolf-attention";
+import { useRowStates } from "./sidebar/use-row-states";
+import { stateDemo } from "./sidebar/state-demo";
+import { Row, THREADS_PATH, threadRoute } from "./sidebar/thread-row";
+import { groupThreads, type Entry, type Group } from "./sidebar/groups";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
 import { AppUpdateRow } from "../../systems/pack/views/pack-update";
@@ -94,198 +87,6 @@ function storage(): Pick<Storage, "getItem" | "setItem"> {
   }
 }
 
-const THREADS_PATH = "/threads";
-const threadRoute = (id: string) => `${THREADS_PATH}?id=${encodeURIComponent(id)}`;
-/** The closing reason a thread carries when the owner closed it (a graduation reads differently and cannot be reopened). */
-const CLOSED_BY_OWNER = "Closed by you";
-
-function metaOf(t: AnyThreadSummary): string {
-  if (t.parentThreadId !== undefined) return t.agent ?? "agent";
-  if (t.status === "needs-you") return "needs you";
-  if (t.status === "busy") return "Working…";
-  if (t.closed) return "closed";
-  return t.kind === "home" ? HOME_ROLE : "";
-}
-
-interface Entry {
-  t: AnyThreadSummary;
-  kids: AnyThreadSummary[];
-}
-interface Group {
-  wolf: string;
-  rows: Entry[];
-}
-
-const flatOf = (gs: readonly Group[]): AnyThreadSummary[] => gs.flatMap((g) => g.rows.flatMap((r) => [r.t, ...r.kids]));
-
-interface RowProps {
-  t: AnyThreadSummary;
-  active: boolean;
-  selected: boolean;
-  nested: boolean;
-  indented: boolean;
-  offline: boolean;
-  dot: string | undefined;
-  progress?: { done: number; total: number } | undefined;
-  wolf: FrameWolf | undefined;
-  counts?: WolfCounts | undefined;
-  menu: WolfMenuProps | undefined;
-  fold?: WolfFold | undefined;
-  go: (route: string, e: MouseEvent) => void;
-  /** Runs after a subagent row opens its pane (the phone list closes itself). */
-  afterOpen?: () => void;
-  onRemove: (t: AnyThreadSummary) => void;
-  actions: ReturnType<typeof useFrameThreadActions>;
-  reload: () => void;
-  /** Shows a failed Close or Reopen to the owner. */
-  onError: (message: string | null) => void;
-}
-
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : "try again";
-}
-
-function Row({
-  t,
-  active,
-  selected,
-  nested,
-  indented,
-  offline,
-  dot,
-  progress,
-  wolf,
-  counts,
-  menu,
-  fold,
-  go,
-  afterOpen,
-  onRemove,
-  actions,
-  reload,
-  onError,
-}: RowProps): ReactNode {
-  const route = threadRoute(t.id);
-  const home = t.kind === "home";
-  const handle = useRouteDrag(route, useWolfHandle(home ? menu : undefined));
-  const meta = metaOf(t);
-  const working = t.status === "busy";
-  const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
-  const common = {
-    href: `#${route}`,
-    onClick: (e: MouseEvent) => go(route, e),
-    "aria-current": active ? ("page" as const) : undefined,
-    "data-testid": "session-row",
-    "data-selected": selected || undefined,
-    "data-offline": offline || undefined,
-    title: offline ? "offline" : undefined,
-    style: accent,
-  };
-  if (nested)
-    return <SubagentRow t={t} route={route} active={active} selected={selected} offline={offline} dot={dot} wolf={wolf} go={go} afterOpen={afterOpen} />;
-  if (home && wolf) {
-    return (
-      <div className={cn("group/row relative", offline && "opacity-50")} data-testid="row-wrap">
-        {fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
-        <a
-          {...common}
-          {...(handle as object)}
-          className={cn(
-            "relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3 text-left transition-colors hover:bg-accent",
-            fold ? "pl-8 max-md:pl-11" : "pl-3",
-            menu && "pr-9 max-md:pr-12",
-            active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
-            selected && !active && "bg-accent/60 ring-1 ring-border",
-          )}
-        >
-          {t.status === "needs-you" && !active ? (
-            <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" />
-          ) : null}
-          <WolfRowBody wolf={wolf} counts={counts} working={working} subtitle={meta === HOME_ROLE || !meta ? undefined : meta} />
-        </a>
-        {menu ? <WolfPrefsMenu {...menu} /> : null}
-      </div>
-    );
-  }
-  const feature = t.kind === "feature";
-  const closed = t.closed === true || t.archived === true;
-  const menuItems = feature
-    ? closed
-      ? [
-          ...(t.closedReason === CLOSED_BY_OWNER
-            ? [
-                {
-                  id: "reopen",
-                  label: "Reopen",
-                  onPick: () =>
-                    void actions.reopen(t.id).then(
-                      () => {
-                        onError(null);
-                        reload();
-                      },
-                      (e: unknown) => onError(`Could not reopen the thread: ${errText(e)}`),
-                    ),
-                },
-              ]
-            : []),
-          { id: "remove", label: "Remove…", onPick: () => onRemove(t) },
-        ]
-      : [
-          {
-            id: "close",
-            label: "Close thread",
-            onPick: () =>
-              void actions.close(t.id).then(
-                () => {
-                  onError(null);
-                  reload();
-                },
-                (e: unknown) => onError(`Could not close the thread: ${errText(e)}`),
-              ),
-          },
-        ]
-    : [];
-  return (
-    <div className="group/row relative" data-testid="row-wrap">
-      <a
-        {...common}
-        {...(handle as object)}
-        className={cn(
-          "relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent",
-          offline && "opacity-50",
-          indented && treeIndentClass(1),
-          (menuItems.length > 0 || (home && menu)) && "max-md:pr-12",
-          active && "bg-accent shadow-[inset_2px_0_0_var(--thread-accent)]",
-          selected && !active && "bg-accent/60 ring-1 ring-border",
-        )}
-      >
-        {!home ? (
-          <ProgressRing done={progress?.done ?? 0} total={progress?.total ?? 0} size={13}>
-            <span data-testid="thread-wolf-mark" className="grid size-[13px] shrink-0 place-items-center">
-              <WorkingShimmer size="inline" working={working} color={wolfHex(wolf?.color) ?? "currentColor"} />
-            </span>
-          </ProgressRing>
-        ) : null}
-        {t.status === "needs-you" && !active ? (
-          <span data-testid="needs-you-dot" role="img" aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-primary" />
-        ) : null}
-        <span className="min-w-0 grow">
-          <span className="flex items-center gap-1.5 truncate font-prose">
-            <span className="truncate">{t.title}</span>
-          </span>
-          {meta ? (
-            <span data-testid="session-meta" className={`block truncate text-xs ${working ? "text-foreground" : "text-muted-foreground"}`}>
-              {meta}
-            </span>
-          ) : null}
-        </span>
-      </a>
-      {menuItems.length > 0 ? <RowMenu label="Thread actions" testid="row-actions" items={menuItems} /> : null}
-      {home && menu ? <WolfPrefsMenu {...menu} /> : null}
-    </div>
-  );
-}
-
 /** Safety net for the wolves' online dots: presence.changed (and thread.changed) refresh them at once, so this only catches a missed event. Paused while the tab is hidden. */
 const ROSTER_POLL_MS = 60_000;
 
@@ -304,17 +105,28 @@ export function Sidebar({
   const phone = variant === "phone";
   /** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
   const page = variant === "page";
-  /** The page copy of the Pack panel shows on the phone only: at md+ the side sidebar already has one. */
+  /** The page copy of the footer shows on the phone only: at md+ the side sidebar already has one. */
   const wide = useIsWide();
   const { layout, ctl } = useLayout();
   const [open, setOpen] = useState(() => readSidebarOpen(storage()));
-  const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
+  const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsed(storage(), COLLAPSED_KEY));
+  const [foldedThreads, setFoldedThreads] = useState<string[]>(() => readCollapsed(storage(), COLLAPSED_THREADS_KEY));
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
-  const packState = usePackOpen();
-  const packOpen = packState[0] && (!page || !wide);
+  const MachinesFeed = useFrameSlot("sidebar.machines");
+  const Meters = useFrameSlot("sidebar.machine");
+  const WolfSlot = useFrameSlot("sidebar.wolf");
+  const Footer = useFrameSlot("sidebar.footer");
+  const [machinesOn, toggleMachines] = useMachinesShown();
+  const [machines, setMachines] = useState<SidebarMachine[] | null>(null);
+  const [foldedMachines, setFoldedMachines] = useState<string[]>(() => readCollapsed(storage(), COLLAPSED_MACHINES_KEY));
   const [denShown, setDenShown] = useState(false);
-  const [denOver, setDenOver] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const endDrag = () => {
+    clearTimeout(dragTimer.current);
+    setDragging(false);
+  };
   const [sheetWolf, setSheetWolf] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AnyThreadSummary | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -367,56 +179,37 @@ export function Sidebar({
     if (phone) onClose?.();
   };
 
-  const wolves = useMemo(() => (presence.status === "ready" ? presence.data : []), [presence]);
+  const wolves = useMemo(() => (presence.status === "ready" ? [...presence.data, ...stateDemo().wolves] : []), [presence]);
   const wolfByName = useMemo(() => new Map(wolves.map((w) => [w.name, w] as const)), [wolves]);
   const fetched = threads.status === "ready" ? threads.data : null;
   const all = useMemo(
-    () => (fetched === null ? null : (turns.base === fetched ? turns.list : []).reduce((l, d) => withTurnState(l, d.id, d.running), fetched)),
+    () =>
+      fetched === null
+        ? null
+        : [...(turns.base === fetched ? turns.list : []).reduce((l, d) => withTurnState(l, d.id, d.running), fetched), ...stateDemo().threads],
     [fetched, turns],
   );
   useEffect(() => {
     if (fetched !== null && turns.base !== fetched) setTurns({ base: fetched, list: [] });
   }, [fetched, turns.base]);
-  const groups = useMemo<Group[]>(() => {
-    const list = all ?? [];
-    const q = filter.trim().toLowerCase();
-    const score = (t: AnyThreadSummary) => threadScore(t, q);
-    const tops = list.filter((t) => t.parentThreadId === undefined && isVisibleThread(t) && (!onlyWolf || t.wolf === onlyWolf));
-    const byWolf = new Map<string, AnyThreadSummary[]>();
-    for (const t of tops) byWolf.set(t.wolf, [...(byWolf.get(t.wolf) ?? []), t]);
-    const ranked = [...byWolf.entries()]
-      .map(([wolf, rows]) => {
-        const scored = [...rows.filter((t) => t.kind === "home"), ...rows.filter((t) => t.kind !== "home")].flatMap((t) => {
-          const kids = list
-            .filter((k) => k.parentThreadId === t.id && isVisibleThread(k) && score(k) !== null)
-            .sort((a, b) => (score(b) ?? 0) - (score(a) ?? 0));
-          const own = score(t);
-          const best = Math.max(own ?? -1, ...kids.map((k) => score(k) ?? -1));
-          return best >= 0 ? [{ t, kids, best }] : [];
-        });
-        // Searching puts the best match first; with no search the list keeps its order.
-        const sorted =
-          q === ""
-            ? scored
-            : scored
-                .map((r, i) => ({ r, i }))
-                .sort((a, b) => b.r.best - a.r.best || a.i - b.i)
-                .map((x) => x.r);
-        return { wolf, rows: sorted.map(({ t, kids }) => ({ t, kids })), best: Math.max(-1, ...sorted.map((r) => r.best)) };
-      })
-      .filter((g) => g.rows.length > 0);
-    return q === ""
-      ? ranked
-      : ranked
-          .map((g, i) => ({ g, i }))
-          .sort((a, b) => b.g.best - a.g.best || a.i - b.i)
-          .map((x) => x.g);
-  }, [all, filter, onlyWolf]);
+  const seenFailures = useSeenFailures();
+  const groups = useMemo(() => groupThreads(all ?? [], filter, onlyWolf, seenFailures), [all, filter, onlyWolf, seenFailures]);
+  const openId = focusedPath === THREADS_PATH ? focusedThread : null;
+  useEffect(() => {
+    const open = all?.find((t) => t.id === openId);
+    if (open) markFailureSeen(open);
+  }, [openId, all]);
+  const lineOf = useRowStates(fetched, wolfByName, reload);
+  const needs = (t: AnyThreadSummary) => lineOf(t)?.kind === "needs-you";
+  const errored = (t: AnyThreadSummary) => lineOf(t)?.kind === "errored";
+  const belowWolf = (g: Group) => {
+    if (!wolfFolded(g.wolf)) return undefined;
+    const total = wolfAttention(g, wolfByName.get(g.wolf), needs, errored);
+    const home = g.rows.filter((r) => r.t.kind === "home").map((r) => r.t);
+    return { ...total, needsYou: total.needsYou - home.filter(needs).length, errored: total.errored - home.filter(errored).length, offline: 0 };
+  };
 
-  const parts = useMemo(
-    () => (isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs)),
-    [groups, prefs, isFiltering, onlyWolf],
-  );
+  const parts = isFiltering || onlyWolf ? { pinned: [], main: groups, hidden: [] } : partitionWolves(groups, prefs);
   const counts = useMemo(() => wolfCounts(all ?? []), [all]);
   const grouped = new Set(groups.map((g) => g.wolf));
   const headers = isFiltering || onlyWolf ? [] : wolves.filter((w) => !grouped.has(w.name));
@@ -424,9 +217,31 @@ export function Sidebar({
   const mainHeaders = headers.filter((w) => !prefs.pinned.includes(w.name) && !prefs.hidden.includes(w.name));
   const denHeaders = headers.filter((w) => prefs.hidden.includes(w.name));
   const denCount = new Set([...parts.hidden.map((g) => g.wolf), ...denHeaders.map((w) => w.name)]).size;
-  const denBadge = (all ?? []).filter((t) => t.status === "needs-you" && prefs.hidden.includes(t.wolf)).length;
+  const denBadge = (all ?? []).filter((t) => needs(t) && prefs.hidden.includes(t.wolf)).length;
   const denOpen = denShown && !isFiltering;
-  const walk = useMemo(() => [...flatOf(parts.pinned), ...flatOf(parts.main), ...(denOpen ? flatOf(parts.hidden) : [])], [parts, denOpen]);
+  const wolfFolded = (wolf: string) => !isFiltering && !onlyWolf && collapsed.includes(wolf);
+  /** The rows on screen: a folded wolf keeps only its home row, a folded thread drops its helpers. */
+  const onScreen = (g: Group): Entry[] =>
+    wolfFolded(g.wolf)
+      ? g.rows.filter((r) => r.t.kind === "home").map((r) => ({ ...r, kids: [] }))
+      : g.rows.map((r) => (!isFiltering && r.t.kind !== "home" && foldedThreads.includes(r.t.id) ? { ...r, kids: [] } : r));
+  /** The list above the Den, pinned wolves first; a wolf with no thread has only its header. */
+  const listed: { wolf: string; group?: Group; head?: FrameWolf }[] = [
+    ...parts.pinned.map((group) => ({ wolf: group.wolf, group })),
+    ...pinnedHeaders.map((head) => ({ wolf: head.name, head })),
+    ...parts.main.map((group) => ({ wolf: group.wolf, group })),
+    ...mainHeaders.map((head) => ({ wolf: head.name, head })),
+  ];
+  const byMachine = machinesOn && machines !== null && !isFiltering && !onlyWolf ? groupByMachine(machines, listed, (i) => i.wolf) : null;
+  const machineFolded = (m: SidebarMachine | null) => m !== null && foldedMachines.includes(m.id);
+  const listedGroups = groupsOnScreen(byMachine, machineFolded, [...parts.pinned, ...parts.main]);
+  const walk = [...listedGroups, ...(denOpen ? parts.hidden : [])].flatMap((g) => onScreen(g).flatMap((r) => [r.t, ...r.kids]));
+  const flip = (key: string, set: Dispatch<SetStateAction<string[]>>, id: string) =>
+    set((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      writeCollapsed(storage(), key, next);
+      return next;
+    });
 
   const menuFor = (wolf: string): WolfMenuProps => ({
     wolf,
@@ -436,7 +251,6 @@ export function Sidebar({
     onPin: () => save(togglePinned(prefs, wolf)),
     onHide: () => save(toggleHidden(prefs, wolf)),
   });
-  const dragsWolf = (e: { dataTransfer: DataTransfer }) => Array.from(e.dataTransfer.types).includes(WOLF_DRAG);
 
   // Open from the keyboard shortcut (⌘⇧F): the search field takes focus even while the panel slides in.
   useEffect(() => {
@@ -458,7 +272,6 @@ export function Sidebar({
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const field = e.currentTarget;
     if (e.key === "Escape") {
-      // leave the search
       e.stopPropagation();
       field.blur();
       return;
@@ -475,6 +288,7 @@ export function Sidebar({
       const target = walk[selected !== null && selected < count ? selected : 0];
       if (!target) return;
       e.preventDefault();
+      markFailureSeen(target);
       navTo(threadRoute(target.id));
       setSelected(null);
       field.blur();
@@ -483,60 +297,106 @@ export function Sidebar({
 
   const boundProgress = useBoundProgress(useMemo(() => (all ?? []).flatMap((t) => (t.boundWorkItem ? [t.boundWorkItem] : [])), [all]));
   const wolfOf = (name: string): FrameWolf | undefined => wolfByName.get(name);
+  /** With machines on a wolf shows its own figures; off, its machine's load ring. */
+  const wolfExtras = (wolf: string): { figures?: ReactNode; ring?: ReactNode } => {
+    if (!WolfSlot) return {};
+    return machinesOn ? { figures: <WolfSlot wolf={wolf} show="meta" /> } : { ring: <WolfSlot wolf={wolf} show="ring" /> };
+  };
   const renderGroup = (g: Group): ReactNode[] => {
     const w = wolfOf(g.wolf);
     const hasHome = g.rows.some((r) => r.t.kind === "home");
-    const folded = !isFiltering && !onlyWolf && collapsed.includes(g.wolf);
-    const toggle = () => {
-      const next = folded ? collapsed.filter((n) => n !== g.wolf) : [...collapsed, g.wolf];
-      setCollapsed(next);
-      writeCollapsedWolves(storage(), next);
-    };
-    const fold: WolfFold | undefined = isFiltering || onlyWolf ? undefined : { expanded: !folded, onToggle: toggle };
+    const under = g.rows.some((r) => r.t.kind !== "home" || r.kids.length > 0);
+    const fold: WolfFold | undefined =
+      isFiltering || onlyWolf || !under ? undefined : { expanded: !wolfFolded(g.wolf), onToggle: () => flip(COLLAPSED_KEY, setCollapsed, g.wolf) };
+    const active = (x: AnyThreadSummary) => focusedPath === THREADS_PATH && focusedThread === x.id;
+    const shownRows = onScreen(g);
+    const visible = new Set(shownRows.flatMap((r) => [r.t, ...r.kids]).map((x) => x.id));
+    const isHidden = (x: AnyThreadSummary) => active(x) && !visible.has(x.id);
+    const hides = (r: Entry) => r.kids.some(isHidden);
+    const holds = (t: AnyThreadSummary) =>
+      wolfFolded(g.wolf) && t.kind === "home" ? g.rows.some((r) => isHidden(r.t) || hides(r)) : g.rows.some((r) => r.t.id === t.id && hides(r));
     const head =
       w && !hasHome ? (
-        <WolfHeaderRow key={`wolf-header-${g.wolf}`} wolf={w} counts={counts.get(w.name)} menu={isFiltering ? undefined : menuFor(g.wolf)} fold={fold} />
+        <WolfHeaderRow
+          key={`wolf-header-${g.wolf}`}
+          wolf={w}
+          counts={counts.get(w.name)}
+          menu={isFiltering ? undefined : menuFor(g.wolf)}
+          fold={fold}
+          below={belowWolf(g)}
+          {...wolfExtras(g.wolf)}
+          holds={g.rows.some((r) => isHidden(r.t) || hides(r))}
+        />
       ) : null;
-    const lead = head ? [head] : [];
-    const homeId = g.rows.find((r) => r.t.kind === "home")?.t.id;
-    const visible = folded ? g.rows.filter((r) => r.t.id === homeId) : g.rows;
+    const picked = (x: AnyThreadSummary) => selected !== null && walk[selected]?.id === x.id;
+    const offline = w ? !w.online : false;
     return [
-      ...lead,
-      ...visible.flatMap(({ t, kids }) => {
+      ...(head ? [head] : []),
+      ...shownRows.flatMap(({ t, kids, helpers, running }) => {
         const own = threadAccent(t.id, t.settings?.color).hex;
-        const row = (x: AnyThreadSummary, nested: boolean) => (
+        const threadFold: WolfFold | undefined =
+          isFiltering || helpers === 0
+            ? undefined
+            : { expanded: !foldedThreads.includes(t.id), onToggle: () => flip(COLLAPSED_THREADS_KEY, setFoldedThreads, t.id) };
+        return [
           <Row
-            key={x.id}
-            t={x}
-            nested={nested}
-            indented={!nested}
-            active={focusedPath === THREADS_PATH && focusedThread === x.id}
-            selected={selected !== null && walk[selected]?.id === x.id}
-            offline={w ? !w.online : false}
-            dot={nested ? own : threadAccent(x.id, x.settings?.color).hex}
-            progress={x.boundWorkItem ? boundProgress.get(x.boundWorkItem) : undefined}
+            key={t.id}
+            t={t}
+            active={active(t)}
+            holds={holds(t)}
+            selected={picked(t)}
+            offline={offline}
+            dot={own}
+            progress={t.boundWorkItem ? boundProgress.get(t.boundWorkItem) : undefined}
             wolf={w}
             counts={counts.get(g.wolf)}
-            menu={x.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
-            fold={x.kind === "home" ? fold : undefined}
+            menu={t.kind === "home" && !isFiltering ? menuFor(g.wolf) : undefined}
+            fold={t.kind === "home" ? fold : threadFold}
+            running={t.kind === "home" ? 0 : running}
+            line={lineOf(t)}
+            {...(t.kind === "home" ? wolfExtras(g.wolf) : {})}
+            below={
+              t.kind === "home"
+                ? belowWolf(g)
+                : !isFiltering && foldedThreads.includes(t.id)
+                  ? sumAttention([failedOf(g.rows.find((r) => r.t.id === t.id)?.kids ?? [])])
+                  : undefined
+            }
             go={go}
-            afterOpen={() => {
-              if (phone) onClose?.();
-            }}
             onRemove={setRemoving}
             actions={actions}
             reload={() => void reload()}
             onError={setActionError}
-          />
-        );
-        return [row(t, false), ...(folded ? [] : kids.map((k) => row(k, true)))];
+          />,
+          ...kids.map((k) => (
+            <SubagentRow
+              key={k.id}
+              t={k}
+              route={threadRoute(k.id)}
+              active={active(k)}
+              selected={picked(k)}
+              offline={offline}
+              dot={own}
+              wolf={w}
+              afterOpen={() => {
+                if (phone) onClose?.();
+              }}
+            />
+          )),
+        ];
       }),
     ];
   };
-  const header = (w: FrameWolf) => <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} />;
-
+  const header = (w: FrameWolf) => (
+    <WolfHeaderRow key={`wolf-header-${w.name}`} wolf={w} counts={counts.get(w.name)} menu={menuFor(w.name)} {...wolfExtras(w.name)} />
+  );
+  const renderItem = (i: (typeof listed)[number]): ReactNode[] => (i.group ? renderGroup(i.group) : i.head ? [header(i.head)] : []);
   // A narrow desktop window closes the sidebar without touching the owner's choice; it comes back when the window widens.
   const shown = phone || page || (open && !narrow);
+  // The machine list is reported only while its feed is mounted: drop it with the feed rather than show it stale.
+  useEffect(() => {
+    if (!shown) setMachines(null);
+  }, [shown]);
   const openSidebar = () => {
     setOpen(true);
     if (narrow) expandWindow();
@@ -573,9 +433,8 @@ export function Sidebar({
   }
   // Phone Threads page: <main> scrolls it, so the aside grows with its content and keeps the tab bar clear itself.
   const phonePage = page && !wide;
-  // Folded, the Den sticks on top of the Pack footer (3.5rem: its p-2 top, row and mb-1, then the icon's reserve); open, it can be tall and stays in flow.
-  const stickyDen = phonePage && !packOpen && !denOpen;
-  const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
+  const wolvesOnline = wolves.filter((w) => w.online).length;
+  const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0 && !byMachine?.length;
   return (
     <aside
       aria-label="Sessions"
@@ -590,6 +449,7 @@ export function Sidebar({
             : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
       }
     >
+      {MachinesFeed ? <MachinesFeed watch={machinesOn && !isFiltering && !onlyWolf} onChange={setMachines} /> : null}
       {page ? null : phone ? (
         <div className="flex items-center gap-2 border-b border-border px-2 py-1">
           <button
@@ -636,7 +496,7 @@ export function Sidebar({
           ))}
         </nav>
       )}
-      <div className={cn("mx-3 mb-2 mt-2 items-center gap-2 text-xs", packOpen ? "hidden" : "flex")}>
+      <div className="mx-3 mb-2 mt-2 flex items-center gap-2 text-xs">
         <span className="uppercase tracking-widest text-muted-foreground/70">Sessions</span>
         <label className="relative min-w-0 grow">
           <input
@@ -655,20 +515,37 @@ export function Sidebar({
           />
           <Search aria-hidden="true" className="pointer-events-none absolute left-1.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
         </label>
+        {MachinesFeed ? (
+          <Hint label="Show machines">
+            <button
+              type="button"
+              aria-label="Show machines"
+              aria-pressed={machinesOn}
+              onClick={toggleMachines}
+              className="flex size-[34px] shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary max-md:size-11"
+            >
+              <Server className="size-4" aria-hidden="true" />
+            </button>
+          </Hint>
+        ) : null}
       </div>
       <div
         ref={listBox}
         id="session-list"
-        className={packOpen ? "hidden" : cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
+        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
+        onDragStart={(e) => {
+          // A layout change inside dragstart can cancel the drag, so the Den appears a tick later.
+          if (!dragsWolf(e)) return;
+          dragTimer.current = setTimeout(() => setDragging(true), 0);
+          // React never hears the dragend of a row that unmounted mid-drag.
+          e.target.addEventListener("dragend", endDrag, { once: true });
+        }}
         onDragOver={(e) => {
           if (dragsWolf(e)) e.preventDefault();
         }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDenOver(false);
-        }}
-        onDragEnd={() => setDenOver(false)}
+        onDragEnd={endDrag}
         onDrop={(e) => {
-          setDenOver(false);
+          endDrag();
           const w = e.dataTransfer.getData(WOLF_DRAG);
           if (!w) return;
           e.preventDefault();
@@ -686,88 +563,54 @@ export function Sidebar({
         ) : (
           <>
             {isFiltering ? null : <NeedsYouSection />}
-            {parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
+            {byMachine ? (
+              <MachineList
+                list={byMachine}
+                folded={machineFolded}
+                onToggle={(id) => flip(COLLAPSED_MACHINES_KEY, setFoldedMachines, id)}
+                renderItem={renderItem}
+                attention={(i) => wolfAttention(i.group, wolfByName.get(i.wolf), needs, errored)}
+                openThread={focusedPath === THREADS_PATH ? focusedThread : null}
+                Meters={Meters}
+              />
+            ) : (
               <>
-                <div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">
-                  Pinned
-                </div>
-                {parts.pinned.flatMap(renderGroup)}
-                {pinnedHeaders.map(header)}
+                {parts.pinned.length > 0 || pinnedHeaders.length > 0 ? (
+                  <>
+                    <div data-testid="pinned-label" className="px-3 py-1 text-xs uppercase tracking-widest text-muted-foreground/70">
+                      Pinned
+                    </div>
+                    {parts.pinned.flatMap(renderGroup)}
+                    {pinnedHeaders.map(header)}
+                  </>
+                ) : null}
+                {parts.main.flatMap(renderGroup)}
+                {mainHeaders.map(header)}
               </>
-            ) : null}
-            {parts.main.flatMap(renderGroup)}
-            {mainHeaders.map(header)}
+            )}
           </>
         )}
-        {!isFiltering && all !== null ? (
-          <div
-            data-testid="den"
-            onDragOver={(e) => {
-              if (dragsWolf(e)) {
-                e.preventDefault();
-                setDenOver(true);
-              }
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDenOver(false);
-            }}
-            onDrop={(e) => {
-              setDenOver(false);
-              const w = e.dataTransfer.getData(WOLF_DRAG);
-              if (!w) return;
-              e.preventDefault();
-              e.stopPropagation();
+        {!isFiltering && all !== null && (dragging || denCount > 0) ? (
+          <Den
+            count={denCount}
+            needYou={denBadge}
+            open={denOpen}
+            onToggle={() => setDenShown((v) => !v)}
+            onDropWolf={(w) => {
+              setDragging(false);
               save(hideWolf(prefs, w));
             }}
-            className={cn(
-              page ? "mt-auto pt-2" : "sticky bottom-0 mt-auto shrink-0 bg-background",
-              stickyDen && "sticky z-10 bg-background",
-              "rounded-xl border border-border/60 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none",
-              denOver && "bg-accent ring-2 ring-ring",
-            )}
-            style={stickyDen ? { bottom: `calc(3.5rem + ${PHONE_ICON_RESERVE})` } : undefined}
+            dragging={dragging}
           >
-            <Hint label="Den: drop a wolf here to hide it" side="right" block>
-              <button
-                type="button"
-                data-testid="den-toggle"
-                aria-expanded={denOpen}
-                onClick={() => setDenShown((v) => !v)}
-                className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
-              >
-                {denOpen ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
-                <Moon className="size-4" aria-hidden="true" />
-                <span>Den</span>
-                {denCount > 0 ? (
-                  <span data-testid="den-count" className="text-xs">
-                    {denCount}
-                    <span className="sr-only"> wolves in Den</span>
-                  </span>
-                ) : null}
-                {denBadge > 0 ? (
-                  <span data-testid="den-badge" className="ml-auto rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
-                    {denBadge}
-                    <span className="sr-only"> need you</span>
-                  </span>
-                ) : null}
-              </button>
-            </Hint>
-            {denOpen ? (
-              <div className="px-1 pb-1.5">
-                {parts.hidden.flatMap(renderGroup)}
-                {denHeaders.map(header)}
-              </div>
-            ) : null}
-          </div>
+            {parts.hidden.flatMap(renderGroup)}
+            {denHeaders.map(header)}
+          </Den>
         ) : null}
       </div>
-      {page && !wide ? (
-        // Folded, the row is stuck above the floating chat icon: main scrolls (and a banner makes even a short list scroll), so in flow it would pass under it.
-        <div
-          className={cn("p-2", packOpen ? "flex min-h-0 grow flex-col" : "sticky bottom-0 z-10 bg-background")}
-          style={{ paddingBottom: PHONE_ICON_RESERVE }}
-        >
-          <PackPanel state={packState} fill />
+      {page && !wide && Footer ? (
+        // Stuck to the bottom: main scrolls (and a banner makes even a short list scroll). The right padding keeps clear of the floating chat icon.
+        <div className="sticky bottom-0 z-10 bg-background pb-1 pl-2 pr-16">
+          <Footer online={wolvesOnline} total={wolves.length} />
         </div>
       ) : null}
       {sheetWolf !== null ? (
@@ -803,10 +646,10 @@ export function Sidebar({
         </div>
       ) : null}
       {page ? null : (
-        <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
+        <div className="shrink-0 px-3 pb-3 pt-2">
           <AppUpdateRow />
           <NotifyToggle onOpen={phone ? onClose : undefined} />
-          <PackPanel state={packState} fill />
+          {Footer ? <Footer online={wolvesOnline} total={wolves.length} /> : null}
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
               <SectionLink path={settings.path} label={settings.label} icon={Settings} current={isActive(activeGroup, "settings")} go={go}>

@@ -40,6 +40,7 @@ import { createHubConnectionRoutes } from "./server/routes/connections.js";
 import { createGoogleClientStore } from "./services/connections/google-client-store.js";
 import { createHubGoogleClientRoutes } from "./server/routes/google-client.js";
 import { createConnectionStore } from "./services/connections/connection-store.js";
+import { createHelperStore } from "./services/helpers/helper-store.js";
 import { createGates } from "./server/gates.js";
 import { type KbActivity } from "./services/kb/kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./server/socket.js";
@@ -71,6 +72,7 @@ import { createHubMessageRoutes } from "./server/routes/messages.js";
 import { createWolfMessageStore } from "./services/messages/wolf-messages.js";
 import { createMessageDelivery, type MessageDelivery } from "./services/messages/delivery.js";
 import { createHubSendKeyRoutes } from "./server/routes/send-keys.js";
+import { createHubHelperRoutes } from "./server/helper-routes.js";
 import { createSendKeyStore } from "./services/send-keys/send-key-store.js";
 import { createSendDelivery, type SendDelivery } from "./services/send-keys/send-delivery.js";
 import { createSendOutbox } from "./services/send-keys/send-outbox.js";
@@ -92,6 +94,7 @@ import { createLiveState } from "./services/registry/live-state.js";
 import { type LinkContributions } from "./services/contributions/link-contributions.js";
 import { type Link, type LinkTimers } from "./services/registry/link.js";
 import { recordLimitsOf } from "./services/workspaces/workspace-shapes.js";
+import { createLoadHistory } from "./services/registry/load-history.js";
 import { createWatchLeases } from "./services/registry/watch-leases.js";
 import { createMachinePresence, type MachinePresence } from "./services/registry/machine-presence.js";
 import { type CommandHub } from "./services/commands/commands.js";
@@ -317,6 +320,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
   const watchHook = { fn: (_on: boolean): void => {} }; // set by wirePack: asks the workers to send / stop live load
   const watchLeases = createWatchLeases({ now: opts.now ?? Date.now, onActive: (on) => watchHook.fn(on) });
+  const loadHistory = createLoadHistory(opts.now ?? Date.now);
   const presenceTimer = setInterval(() => {
     machinePresence.sweep();
     watchLeases.sweep();
@@ -443,6 +447,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       machineKeys,
       machinePresence,
       watchLeases,
+      loadHistory,
       watchHook,
       actorPresence,
       activityStats,
@@ -573,7 +578,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
-    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged(), { google: true });
+    const helperStore = createHelperStore(opts.dataDir, opts.now);
+    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged(), {
+      google: true,
+      helpers: {
+        dataDir: opts.dataDir,
+        store: helperStore,
+        hostOf: (wolf) => hostOf(wolf),
+      },
+    });
     const googleClient = createGoogleClientStore(opts.dataDir);
     const pruneConnections = () => {
       const wolves = registry.list("wolves") as { name: string; status?: string }[];
@@ -640,6 +653,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       announceRequestDecided,
       decideRequestOnce,
       connections,
+      helpers: helperStore,
       packRoutes,
       workspaceRoutes,
       writerActor,
@@ -650,6 +664,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableDomains,
       machinePresence,
       watchLeases,
+      loadHistory,
       loopScheduler,
       loopRuns,
       loopTimezone,
@@ -733,6 +748,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubApprovalsRoutes());
     router.register(createHubMessageRoutes());
     router.register(createHubSendKeyRoutes());
+    router.register(createHubHelperRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubLoopRunRoutes());

@@ -17,7 +17,7 @@ Object.assign(window, {
 
 const { AppUpdateRow, StaleBuildWatch } = await import("./pack-update.tsx");
 const { clearAllSent } = await import("../update-sent.ts");
-const { PackPanel } = await import("./pack-panel.tsx");
+const { SidebarFooter } = await import("./sidebar-footer.tsx");
 const { AppBridgeContext } = await import("../../../shared/shell/app-bridge.ts");
 
 afterEach(() => {
@@ -132,7 +132,6 @@ const withPresence = (h: ReturnType<typeof api>) => ({
   ...h.api,
   presence: { get: async () => presence },
 });
-const fold = (host: Element) => host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
 const headBtn = (host: Element) => host.querySelector("[data-testid=pack-update-button]") as HTMLButtonElement | null;
 const settle = () =>
   act(async () => {
@@ -141,34 +140,32 @@ const settle = () =>
   });
 
 describe("pack update", () => {
-  it("the header offers Update when a pack update is ready, runs it on click and does not fold Pack", async () => {
+  it("the footer offers Update when a pack update is ready, runs it on click", async () => {
     const h = api([row({ available: "0.5.2", current: "0.5.1" })]);
     const { host } = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: null, load: async () => null }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       { hash: "#/", api: withPresence(h) },
     );
     await settle();
     assert.equal(headBtn(host)!.textContent, "Update");
-    assert.equal(fold(host).getAttribute("aria-expanded"), "false");
     await act(async () => {
       headBtn(host)!.click();
       await tick();
     });
-    assert.equal(fold(host).getAttribute("aria-expanded"), "false");
     assert.deepEqual(
       h.sent.map((x) => (x as { body: unknown }).body),
       [{ kind: "update.run", args: {} }],
     );
   });
 
-  it("the header offers Reload when the deployed build id changed on focus, and nothing when it is unchanged", async () => {
+  it("the footer offers Reload when the deployed build id changed on focus, and nothing when it is unchanged", async () => {
     const stale = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: "a", load: async () => "b" }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       { hash: "#/", api: withPresence(api([])) },
     );
@@ -178,7 +175,7 @@ describe("pack update", () => {
     const none = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: "a", load: async () => "a" }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       { hash: "#/", api: withPresence(api([])) },
     );
@@ -190,7 +187,7 @@ describe("pack update", () => {
     const { host } = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: null, load: async () => null }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       {
         hash: "#/",
@@ -204,21 +201,15 @@ describe("pack update", () => {
     assert.ok(headBtn(host)!.querySelector("[data-spinner]"), "a loader spins beside the label");
   });
 
-  it("an open Pack shows the quiet line and a failed machine's row says update failed with Retry (clearFailed)", async () => {
+  it("the footer shows the quiet line and a failed machine's row says update failed with Retry (clearFailed)", async () => {
     const h = api([row({ state: "failed", available: "0.2.0", machine: "mac-a" })]);
     const { host } = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: null, load: async () => null }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       { hash: "#/", api: withPresence(h) },
     );
-    await settle();
-    assert.ok(host.querySelector("[data-testid=pack-update-line]") === null, "closed Pack has no line");
-    await act(async () => {
-      fold(host).click();
-      await tick();
-    });
     await settle();
     assert.match(text(host.querySelector("[data-testid=pack-update-line]")!), /0\.2\.0 ready/);
     const failed = host.querySelector("[data-testid=pack-machine-update-failed]")!;
@@ -243,24 +234,19 @@ describe("pack update", () => {
     const { host } = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: null, load: async () => null }} />
-        <PackPanel />
+        <SidebarFooter online={1} total={1} />
       </>,
       { hash: "#/", api: withPresence(h) },
     );
-    await settle();
-    await act(async () => {
-      fold(host).click();
-      await tick();
-    });
     await settle();
     const failed = host.querySelector("[data-testid=pack-machine-update-failed]")!;
     assert.match(text(failed), /update failed/);
     assert.equal(by(failed, /Retry/), undefined, "a hub row has no retry path, so no Retry");
   });
 
-  it("a folded Pack shows a destructive Retry for a failed machine and only a dot for a failed hub row", async () => {
+  it("the footer shows a destructive Retry for a failed machine and only a dot for a failed hub row", async () => {
     const h = api([row({ state: "failed", available: "0.2.0", machine: "mac-a" })]);
-    const m = await mountView(<PackPanel />, {
+    const m = await mountView(<SidebarFooter online={1} total={1} />, {
       hash: "#/",
       api: withPresence(h),
     });
@@ -276,7 +262,7 @@ describe("pack update", () => {
       args: { clearFailed: true },
     });
     unmountView();
-    const hub = await mountView(<PackPanel />, {
+    const hub = await mountView(<SidebarFooter online={1} total={1} />, {
       hash: "#/",
       api: withPresence(
         api([
@@ -299,12 +285,7 @@ describe("pack update", () => {
     h.api.machines.command = async () => {
       throw new Error("link down");
     };
-    const { host } = await mountView(<PackPanel />, { hash: "#/", api: withPresence(h) });
-    await settle();
-    await act(async () => {
-      fold(host).click();
-      await tick();
-    });
+    const { host } = await mountView(<SidebarFooter online={1} total={1} />, { hash: "#/", api: withPresence(h) });
     await settle();
     await act(async () => {
       by(host.querySelector("[data-testid=pack-machine-update-failed]")!, /Retry/)!.click();
@@ -314,9 +295,9 @@ describe("pack update", () => {
     assert.match(text(host.querySelector("[data-testid=pack-machine-error]")!), /Update failed: .*link down/);
   });
 
-  it("a folded Pack with a ready update and a failed machine shows a failure dot beside Update", async () => {
+  it("the footer with a ready update and a failed machine shows a failure dot beside Update", async () => {
     const h = api([row({ available: "0.5.2", machine: "mac-a" }), row({ name: "wolfd", state: "failed", available: "0.5.2", machine: "mac-a" })]);
-    const { host } = await mountView(<PackPanel />, { hash: "#/", api: withPresence(h) });
+    const { host } = await mountView(<SidebarFooter online={1} total={1} />, { hash: "#/", api: withPresence(h) });
     await settle();
     assert.equal(headBtn(host)!.textContent, "Update");
     assert.equal(host.querySelector("[data-testid=pack-update-failed-dot]")!.getAttribute("title"), "An update failed");

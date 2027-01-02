@@ -39,6 +39,9 @@
       "path": "../gateway"
     },
     {
+      "path": "../connections"
+    },
+    {
       "path": "../usage"
     },
     {

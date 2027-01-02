@@ -48,9 +48,9 @@ import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
-import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
-import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
-import { textOf } from "./thread-text.js";
+import { OwnerStops, StallWatchdog, OwnerCutFlag, ownerSteer } from "./stall-watchdog.js";
+import { textOf, unreadMessage } from "./thread-text.js";
+import { ThreadTimes } from "./thread-times.js";
 import { AttachmentError, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
@@ -92,6 +92,7 @@ export class ThreadRuntime {
   private turnStarts = 0;
   /** Newest turn start or end; after a restart, the newest message of the stored history. */
   private lastActiveAt?: string;
+  private readonly times = new ThreadTimes();
   private messages: ThreadMessage[] = [];
   private readonly cutFlag = new OwnerCutFlag();
   ownerInterrupting = (): boolean => this.cutFlag.on;
@@ -145,7 +146,10 @@ export class ThreadRuntime {
       () => this.ownerQueue.retire(),
       (message) => this.emit({ type: "error", message }),
     );
-    this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
+    this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => {
+      this.times.compacting(compacting);
+      this.emit({ type: "context-changed", compacting });
+    });
     this.watchdog = new StallWatchdog({
       threadId: summary.id,
       host,
@@ -496,15 +500,7 @@ export class ThreadRuntime {
 
   /** Tell the owner what became of messages an ended sub-agent never read. */
   sayUnread(state: string, kept: boolean, texts: readonly string[], files = false, dropped: readonly string[] = []): void {
-    const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
-    const said = JSON.stringify(texts.join("\n\n"));
-    const lost = dropped.length ? ` Not kept, as you did not write it: ${JSON.stringify(dropped.join("\n\n"))}` : "";
-    this.emit({
-      type: "error",
-      message: kept
-        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}${lost}`
-        : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
-    });
+    this.emit({ type: "error", message: unreadMessage(state, kept, texts, files, dropped) });
   }
 
   /** Withdraw a queued owner submission: see OwnerQueue.withdraw. */
@@ -539,6 +535,7 @@ export class ThreadRuntime {
       this.emit({ type: "turn-start", turnId });
       for (const text of [turnText(withoutCut(this.messages)), textOf(snap.generation?.message)]) if (text) this.emit({ type: "text-delta", turnId, text });
     } else {
+      if (this.running?.turnId !== turnId) this.times.newTurn();
       this.running = { turnId, startedAt: this.running?.turnId === turnId ? this.running.startedAt : new Date().toISOString() };
     }
     // A tool still executing in the snapshot (reattach / resync) must not look like model silence.
@@ -637,6 +634,7 @@ export class ThreadRuntime {
     const actor: Actor = draft.type === "turn-start" ? OPERATOR : draft.type === "error" ? SYSTEM : { id: this.host.name, kind: "wolf" };
     const full = stampEvent(draft, { threadId: this.summary.id, id: this.replay.nextId(), actor });
     this.replay.push(full);
+    this.times.event(full);
     if (draft.type === "turn-end") {
       this.running = null;
       this.lastActiveAt = new Date().toISOString();
@@ -699,12 +697,6 @@ export class ThreadRuntime {
     return (this.host.descendantsOf?.(this.summary.id) ?? []).flatMap((d) => d.cards.pendingAll());
   }
 
-  /** `turnStartedAt`: the running turn's start, or the start of the card answer that is about to begin one. */
-  private turnStartedField(): { turnStartedAt?: string } {
-    const at = this.running?.startedAt ?? (this.answer.count > 0 ? this.answer.startedAt : null);
-    return at ? { turnStartedAt: at } : {};
-  }
-
   threadSummary(): AnyThreadSummary {
     const base = this.isChild ? (this.host.child?.summary() ?? this.summary) : this.summary;
     const closed = this.isChild ? this.host.child?.closed() : undefined;
@@ -712,7 +704,8 @@ export class ThreadRuntime {
       ...base,
       ...closed,
       status: this.status(),
-      ...this.turnStartedField(),
+      // The running turn's start, or that of the card answer about to begin one.
+      ...this.times.fields(this.running?.startedAt ?? (this.answer.count > 0 ? this.answer.startedAt : null)),
       ...this.boundItemField(),
       ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings), ...(this.lastActiveAt ? { lastActiveAt: this.lastActiveAt } : {}) }),
     };

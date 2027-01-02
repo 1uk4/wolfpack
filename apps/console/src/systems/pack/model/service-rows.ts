@@ -22,6 +22,12 @@ export interface ServiceRowView extends Pick<ServiceRow, "id" | "label" | "reads
   switchedOff: string[];
 }
 
+export type ShownTool = ConnectionTool & { blockWaits?: true };
+
+const MODE_STATUS = { off: "off", allow: "allowed", ask: "ask" } as const;
+
+export const shownStatus = (t: ShownTool): ToolStatus => (t.blockWaits ? MODE_STATUS[t.mode] : t.status);
+
 function rowState(members: ServiceRowView["members"]): ServiceRowState {
   const listed = members.filter((m) => m.status !== "unavailable");
   if (listed.length === 0) return "unavailable";
@@ -38,7 +44,10 @@ function rowState(members: ServiceRowView["members"]): ServiceRowState {
 export function expandServiceRows(rows: readonly ServiceRow[], tools: readonly ConnectionTool[]): ServiceRowView[] {
   const byName = new Map(tools.map((t) => [t.name, t]));
   return rows.map(({ tools: names, ...row }) => {
-    const members = names.map((name) => ({ name, status: byName.get(name)?.status ?? "unavailable" }));
+    const members = names.map((name) => {
+      const tool = byName.get(name);
+      return { name, status: tool ? shownStatus(tool) : ("unavailable" as const) };
+    });
     const allow: ToolRule[] = [];
     const askable: ToolRule[] = [];
     const needsReview: ToolRule[] = [];

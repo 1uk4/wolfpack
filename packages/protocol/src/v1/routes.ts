@@ -219,7 +219,7 @@ export interface V1Route {
   path: string;
   authExempt: boolean;
   /** Set when the route takes its own credential in place of a login or token scope. A server must not open it to any scope. */
-  credential?: "send-key";
+  credential?: "send-key" | "enrol-code" | "helper-token";
   /** Permission ref for work routes, from WORK_ROUTE_PERMISSIONS (permissions.ts). */
   permission?: WorkPermission;
   params: z.ZodType;
@@ -298,7 +298,7 @@ export interface Def {
   body?: z.ZodType;
   response?: z.ZodType | null;
   stream?: "sse";
-  credential?: "send-key";
+  credential?: "send-key" | "enrol-code" | "helper-token";
   extra?: V1ErrorCode[];
   minimal?: boolean;
   note?: string;
@@ -720,7 +720,12 @@ export const V1_ROUTES: readonly V1Route[] = [
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
-    query: PageQuerySchema.extend({ wolf: z.string().optional(), all: z.enum(["0", "1"]).optional(), archived: z.enum(["0", "1"]).optional() }),
+    query: PageQuerySchema.extend({
+      wolf: z.string().optional(),
+      all: z.enum(["0", "1"]).optional(),
+      archived: z.enum(["0", "1"]).optional(),
+      failed: z.enum(["0", "1"]).optional(),
+    }),
     response: Items(AnyThreadSummarySchema),
     extra: machineErrs,
   }),
@@ -1163,6 +1168,12 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/prompts/:id",
   ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "POST /v1/send",
+  "POST /v1/helper/enrol",
+  "GET /v1/helper/changes",
+  "POST /v1/helper/ack",
+  "PUT /v1/helper/status",
+  "PUT /v1/helper/catalogue",
+  "PUT /v1/helper/ask",
   "GET /v1/wolves/:name/frame-file",
   "PUT /v1/wolves/:name/drain",
   "GET /v1/wolves/:name/drain",

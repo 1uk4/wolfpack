@@ -4,6 +4,8 @@ You can let a wolf use an online service, such as PostHog, by giving it a key fo
 
 How it works inside: [architecture/connections.md](architecture/connections.md).
 
+This page is about keys and sign-ins that the wolf keeps itself. On Linux, a key can instead be kept in the **locked helper**, a separate service you install by hand: see [its guide](../packages/helper/install.md). It is not offered to users yet. Gmail and Google Calendar do not work through it: the helper refuses Google connections, and they stay with the wolf.
+
 ## Before you start
 
 - To use a key, make a **read-only or limited key** at the service. The service's help pages say how. A limited key is the best protection you have: the wolf can never do more than the key can.

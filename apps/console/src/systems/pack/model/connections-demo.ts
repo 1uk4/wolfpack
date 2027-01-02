@@ -9,6 +9,7 @@ import {
   type ConnectionTool,
 } from "@wolfpack/protocol";
 import type { ConnectionsApi } from "../../../shared/query/connections-service";
+import { helperDemo } from "./helper-demo";
 import { POSTHOG_ROWS } from "./posthog-rows";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -140,6 +141,11 @@ const made = new Map<string, ConnectionsApi>();
 export function demoConnections(scenario: string): ConnectionsApi {
   const existing = made.get(scenario);
   if (existing) return existing;
+  if (scenario.startsWith("helper")) {
+    const api = helperDemo(scenario, `demo:${scenario}:`);
+    made.set(scenario, api);
+    return api;
+  }
   let rows = scenario === "empty" || scenario === "nokey" ? [] : [...states(), ...signInStates(), ...causeStates()];
   const tools: Record<string, ConnectionTool[]> = {
     "cn-posthog": posthogTools(),

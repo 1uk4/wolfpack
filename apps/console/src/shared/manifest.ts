@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import type { SidebarMachine } from "./pack/machine-groups";
 import type { PanelScope } from "./panel-scope";
 
 /** The systems of the new console (13-console.md §2). */
@@ -140,6 +141,12 @@ export interface SlotProps {
   "thread.workspace": { wolf: string; threadId: string; onClose(): void; sheet?: boolean };
   /** Actions on a work item's detail page (Loops contributes "Make it a loop"). `disabled` is the page's own write gate; `prompt` is the item's working document. */
   "work.actions": { id: string; title: string; domain: string; assignee?: string; prompt?: string; isLoop?: boolean; disabled: boolean; onDone?(): void };
+  "sidebar.machines": { watch: boolean; onChange(machines: SidebarMachine[] | null): void };
+  /** A machine row's load rings, and its graph as a full-width block after them: the row must wrap. */
+  "sidebar.machine": { id: string };
+  "sidebar.wolf": { wolf: string; show: "meta" | "ring" };
+  /** `online` and `total` count wolves, the Den included. */
+  "sidebar.footer": { online: number; total: number };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

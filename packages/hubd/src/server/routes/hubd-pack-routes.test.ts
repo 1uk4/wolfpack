@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, type PackFile } from "@wolfpack/protocol";
 import { createHubServer as createRawHubServer, type HubServer } from "../../server.js";
@@ -16,9 +16,22 @@ import { loadOrCreateSigningKey } from "../../adapters/signing-key.js";
 import { exportHub, importHub } from "../../services/export/export.js";
 import { installScript } from "../pages/install-script.js";
 
+/** The disk itself fails for a read of a file with this text in it. */
+const unreadableText = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const readFile = async (...args: Parameters<typeof real.readFile>) => {
+    const out = await real.readFile(...args);
+    if (unreadableText.value && String(out).includes(unreadableText.value)) throw Object.assign(new Error("EIO"), { code: "EIO" });
+    return out;
+  };
+  return { ...real, default: { ...real, readFile }, readFile };
+});
+
 const tmp: string[] = [];
 const servers: HubServer[] = [];
 afterEach(async () => {
+  unreadableText.value = undefined;
   while (servers.length) await servers.pop()!.close();
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
@@ -606,4 +619,12 @@ describe("retire", () => {
     expect(status).toBe(200);
     for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("owner");
   });
+});
+
+it("a save of the service blocks stays a success without a helper, though the pack could not be read again", async () => {
+  const { call } = await start();
+  const etag = (await call("GET", "/v1/pack")).headers.get("etag")!;
+  unreadableText.value = "blocked.example.com";
+  const res = await call("PATCH", "/v1/pack", { patch: { serviceBlocks: [{ service: "https://blocked.example.com" }] } }, { "If-Match": etag });
+  expect(res.status).toBe(200);
 });

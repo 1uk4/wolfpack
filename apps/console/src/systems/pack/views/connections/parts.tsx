@@ -17,10 +17,15 @@ export function LinkButton({ href, children, primary }: { href: string; children
   );
 }
 
-export function NotProtected({ signIn }: { signIn?: boolean }): ReactNode {
+export function NotProtected({ signIn, keptBy }: { signIn?: boolean; keptBy?: string }): ReactNode {
   return (
     <div className="flex flex-col items-start gap-1.5 rounded-xl border border-border px-3.5 py-3 text-sm">
       <Chip tone="warn">Not protected</Chip>
+      {keptBy ? (
+        <p>
+          The {signIn ? "sign-in" : "key"} is kept by {keptBy}.
+        </p>
+      ) : null}
       <p>
         <span className="sr-only">Not protected. </span>
         {signIn ? SIGN_IN_NOT_PROTECTED : NOT_PROTECTED}

@@ -1,0 +1,51 @@
+[Unit]
+Description=Wolfpack locked helper
+Requires=wolfpack-helper-confirm.socket
+After=wolfpack-helper-confirm.socket
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=wolfpack-helper
+Group=wolfpack-helper
+Sockets=wolfpack-helper-confirm.socket
+ExecStart=/usr/local/lib/wolfpack-helper/node /usr/local/lib/wolfpack-helper/helper.mjs serve --confirm-fd 3
+Restart=on-failure
+RestartSec=1
+StateDirectory=wolfpack-helper
+StateDirectoryMode=0700
+RuntimeDirectory=wolfpack-helper
+RuntimeDirectoryMode=0755
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryMax=200M
+# Keys held in memory never reach the swap.
+MemorySwapMax=0
+TasksMax=64
+# MemoryDenyWriteExecute stays off: Node's JIT needs W+X pages.
+
+[Install]
+WantedBy=multi-user.target

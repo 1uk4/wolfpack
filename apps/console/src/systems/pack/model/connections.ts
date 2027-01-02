@@ -75,17 +75,31 @@ export function signInFailureText(failure: Failed, google: boolean): string {
 }
 
 export function connectionChip(c: Connection): { tone: "ok" | "warn" | "bad"; text: string } {
-  if (c.state === "disconnecting") return { tone: "warn", text: "Disconnect pending" };
+  const helper = c.runsOn === "helper";
+  if (c.state === "disconnecting") return { tone: "warn", text: helper ? "Disconnecting" : "Disconnect pending" };
+  if (helper && c.protection?.reasons.includes("helper-not-set-up")) return { tone: "warn", text: "Helper not set up" };
+  if (helper && c.protection?.reasons.includes("helper-record-unreadable")) return { tone: "warn", text: "Helper record unreadable" };
+  if (c.movedFrom && c.keyPending) return { tone: "warn", text: "Waiting for the wolf" };
+  if (helper && c.waiting) return { tone: "warn", text: "Waiting for confirmation" };
+  if (helper && c.helperRefusal) return { tone: c.state === "connected" ? "warn" : "bad", text: "Not applied" };
+  if (helper && (c.keyPending || c.state === "waiting")) return { tone: "warn", text: "Waiting for the computer" };
   if (c.state === "off") return { tone: "warn", text: "Off" };
   if (c.state === "needs_sign_in") return { tone: "warn", text: c.failure?.reason === "private_network" ? "Needs approval" : "Needs sign-in" };
   if (c.state === "waiting") return { tone: "warn", text: "Waiting for the wolf" };
   if (c.state === "key_failed") return { tone: "bad", text: c.failure?.reason === "private_network" ? "Needs approval" : "Key failed" };
   if (c.keyPending) return { tone: "warn", text: "Checking new key" };
-  return c.failure && c.auth === "key" ? { tone: "warn", text: "New key failed" } : { tone: "ok", text: "Connected" };
+  if (c.failure && c.auth === "key") return { tone: "warn", text: "New key failed" };
+  if (helper && c.protection?.reasons.includes("helper-version-went-back")) return { tone: "warn", text: "Helper went back" };
+  if (helper && c.protection?.reasons.includes("helper-not-reporting")) return { tone: "warn", text: "Helper not reporting" };
+  return { tone: "ok", text: "Connected" };
 }
 
-export const isPending = (c: Connection): boolean =>
-  c.keyPending || c.signInPending !== undefined || c.signOutPending === true || c.state === "waiting" || c.state === "disconnecting";
+export function isPending(c: Connection): boolean {
+  if (c.runsOn === "helper" && c.state === "disconnecting" && c.failure?.reason === "revoke_failed") return false;
+  return (
+    c.keyPending || c.waiting === true || c.signInPending !== undefined || c.signOutPending === true || c.state === "waiting" || c.state === "disconnecting"
+  );
+}
 
 export const TOOL_GROUPS = ["Says it only reads", "Says it can delete or destroy", "Other or unsaid"] as const;
 
@@ -113,6 +127,14 @@ export function recall(name: string): string | undefined {
     return window.localStorage.getItem(name) ?? remembered.get(name);
   } catch {
     return remembered.get(name);
+  }
+}
+export function forget(name: string): void {
+  remembered.delete(name);
+  try {
+    window.localStorage.removeItem(name);
+  } catch {
+    return;
   }
 }
 export function remember(name: string, fingerprint: string): void {

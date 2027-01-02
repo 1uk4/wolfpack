@@ -13,6 +13,7 @@ import {
 import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { CAPABILITIES, providerForSlot, usesOf } from "@wolfpack/client/runtime";
 import { gradePackHealth } from "../../services/health/pack-health.js";
+import { packBlocks } from "./connections.js";
 import { noLocal, type PackReply } from "./pack-routes.js";
 import { ifMatchOf } from "../../services/work/work-reads.js";
 import { checkV1Body, parseBody, readJson, send, sendResult } from "../http.js";
@@ -56,6 +57,7 @@ export const PACK_ROUTE_NAMES = [
   "hubMachineCommand",
   "hubPutConsolePresence",
   "hubPutPresenceWatch",
+  "hubGetLoadHistory",
   "hubDeletePresenceWatch",
   "hubGetKeyUses",
   "hubPutKeyUses",
@@ -70,8 +72,15 @@ const putOrPatchPack: Handler = async (ctx, { req, res, identity, m }) => {
   ctx.gates.packWriter(req, identity);
   const body = (await ctx.readBody(req)) as Record<string, unknown> | null;
   const ifMatch = ifMatchOf(req.headers["if-match"]);
-  if (m.name === "hubPutPack") return sendPack(req, res, await ctx.packRoutes.put(body?.pack, ifMatch));
-  return sendPack(req, res, await ctx.packRoutes.patch(body?.patch, ifMatch));
+  const put = m.name === "hubPutPack";
+  const blocks = async () => JSON.stringify(await packBlocks(ctx).catch(() => undefined));
+  const before = put ? await blocks() : undefined;
+  const out = put ? await ctx.packRoutes.put(body?.pack, ifMatch) : await ctx.packRoutes.patch(body?.patch, ifMatch);
+  const patched = body?.patch as { serviceBlocks?: unknown } | undefined;
+  // A whole pack that is saved for something else must not ask for a rejected unblock again.
+  const saved = put ? (await blocks()) !== before : patched?.serviceBlocks !== undefined;
+  if (out.status === 200 && saved) await ctx.connections.helpers.blocksSaved(() => packBlocks(ctx));
+  return sendPack(req, res, out);
 };
 
 const listMachines: Handler = async (ctx, { req, res }) => {
@@ -227,6 +236,8 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   return send(res, 200, { ok: true });
 };
 
+const LOAD_HISTORY_WAIT_MS = 1500;
+
 /** Live-load watch lease, one per tab: key = token id + ":" + the optional `x-wolfpack-watch-id` header (1-64 of [A-Za-z0-9_-], else "default"). */
 const watchKey = (identity: Parameters<Handler>[1]["identity"], ctx: Parameters<Handler>[0], req: Parameters<Handler>[1]["req"]) => {
   const h = req.headers["x-wolfpack-watch-id"];
@@ -240,6 +251,11 @@ const putPresenceWatch: Handler = async (ctx, { req, res, identity }) => {
 const deletePresenceWatch: Handler = async (ctx, { req, res, identity }) => {
   ctx.watchLeases.release(watchKey(identity, ctx, req));
   res.writeHead(204).end();
+};
+
+const getLoadHistory: Handler = async (ctx, { res, identity }) => {
+  ctx.gates.deviceCaller(identity);
+  return send(res, 200, await ctx.loadHistory.read(LOAD_HISTORY_WAIT_MS));
 };
 
 const getKeyUses: Handler = async (ctx, { res, identity }) => {
@@ -308,6 +324,7 @@ export function createHubPackRoutes(): Record<Name, Handler> {
     hubPutConsolePresence: putConsolePresence,
     hubPutPresenceWatch: putPresenceWatch,
     hubDeletePresenceWatch: deletePresenceWatch,
+    hubGetLoadHistory: getLoadHistory,
     hubGetKeyUses: getKeyUses,
     hubPutKeyUses: putKeyUses,
   };

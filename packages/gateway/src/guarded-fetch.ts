@@ -36,6 +36,8 @@ export interface FetchPolicy {
   approvedPrivateOrigin: string | undefined;
   keyHeader: { name: string; value: string };
   maxResponseBytes: number;
+  /** Of one answer, counted before it is parsed. */
+  maxResponseValues?: number | undefined;
   /** Once aborted, no request that has not left yet is sent. Ones already sent carry on. */
   retired?: AbortSignal | undefined;
 }
@@ -175,13 +177,35 @@ function headersOf(response: http.IncomingMessage): Headers {
   return headers;
 }
 
-async function* cappedChunks(op: Operation, response: http.IncomingMessage, max: number) {
+/** Counts commas and opening brackets outside strings: about one for each JSON value. */
+function valueCounter() {
+  let count = 0;
+  let inString = false;
+  let escaped = false;
+  return (chunk: Buffer) => {
+    for (const byte of chunk) {
+      // No JSON string holds LF or CR, and either ends an event stream's line: a stray quote counts for one line only.
+      if (byte === 10 || byte === 13) inString = escaped = false;
+      else if (escaped) escaped = false;
+      else if (inString) {
+        if (byte === 92) escaped = true;
+        else if (byte === 34) inString = false;
+      } else if (byte === 34) inString = true;
+      else if (byte === 44 || byte === 91 || byte === 123) count++;
+    }
+    return count;
+  };
+}
+
+async function* cappedChunks(op: Operation, response: http.IncomingMessage, max: number, maxValues = Infinity) {
   let size = 0;
+  const values = maxValues === Infinity ? undefined : valueCounter();
   try {
     for await (const chunk of response as AsyncIterable<Buffer>) {
       size += chunk.byteLength;
       op.bytes += chunk.byteLength;
       if (size > max || op.bytes > op.maxBytes) throw op.fail("too_large", "the service's answer is too large");
+      if (values && values(chunk) > maxValues) throw op.fail("too_large", "the service's answer has too many values");
       yield chunk;
     }
   } catch (error) {
@@ -228,7 +252,9 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
     const empty = status === 202 || status === 204 || status === 205 || (!awaitsAnswer && status < 300);
     if (empty) response.destroy();
     try {
-      const body = empty ? null : (Readable.toWeb(Readable.from(cappedChunks(op, response, policy.maxResponseBytes))) as ReadableStream<Uint8Array>);
+      const body = empty
+        ? null
+        : (Readable.toWeb(Readable.from(cappedChunks(op, response, policy.maxResponseBytes, policy.maxResponseValues))) as ReadableStream<Uint8Array>);
       return new Response(body, { status, headers: headersOf(response) });
     } catch {
       throw refuse("server_error", "the service's answer could not be used");

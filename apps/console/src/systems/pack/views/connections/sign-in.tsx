@@ -5,8 +5,10 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { refusalText } from "../../../../shared/app/refusal";
 import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
-import { useConnectionWrites, type KeyTrust, useConnectionsOnline } from "../../hooks";
+import type { KeyTrust } from "../../connection-trust";
+import { useConnectionWrites, useConnectionsOnline } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT, signInFailureText, staleSignIn } from "../../model/connections";
+import { visible } from "../../model/helper";
 import { PermissionsDiff } from "./google-permissions";
 import { TrustNotice } from "./key-form";
 import { useDemo } from "./demo";
@@ -105,7 +107,7 @@ function Offer({
     const r = await finishSignIn.run({ id: c.id, body: { attemptId, changeId, fingerprint: trust.fingerprint, sealed } });
     setSealing(false);
     if (r.ok) return onFinished();
-    if (r.error.code !== "conflict") return fail(refusalText(r.error));
+    if (r.error.code !== "conflict") return fail(visible(refusalText(r.error)));
     onRefused();
     fail(REFUSED);
   };
@@ -223,7 +225,7 @@ export function SignIn({
         ...(privateOrigin === new URL(c.url).origin ? { privateOrigin } : {}),
       },
     });
-    if (!r.ok) return setError(refusalText(r.error));
+    if (!r.ok) return setError(visible(refusalText(r.error)));
     setRefused(null);
   };
   const button = (label: string, primary = true, approve?: string) =>
@@ -239,7 +241,7 @@ export function SignIn({
   const permissions = c.service === "google" && failure?.reason === "wrong_permissions" ? failure.permissions : undefined;
   const noProject = c.service === "google" && failure?.reason === "address_refused" && failure.message === GOOGLE_NO_PROJECT;
   const wrongClient = c.service === "google" && failure !== undefined && signInFailureCause(failure)?.kind === "client_refused";
-  const reason = failure && (noProject ? "The wolf got no Google project from the hub." : signInFailureText(failure, c.service === "google"));
+  const reason = failure && (noProject ? "The wolf got no Google project from the hub." : visible(signInFailureText(failure, c.service === "google")));
   const enterClient = wrongClient ? (
     <Button disabled={!writes} onClick={onEnterClient}>
       Enter the Client ID and Secret again

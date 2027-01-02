@@ -7,7 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections } from "./connections.js";
+import { createConnections } from "@wolfpack/connections";
 
 const KEY = "round-trip-key-0123456789";
 const cleanup: (() => unknown)[] = [];

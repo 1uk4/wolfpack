@@ -34,6 +34,7 @@ export * from "./schema/hub/wolf-settings.js";
 export * from "./link.js";
 export * from "./schema/cards/command.js";
 export * from "./schema/pack/inventory.js";
+export * from "./schema/pack/load-history.js";
 export * from "./schema/activity/presence.js";
 export * from "./schema/hub/models.js";
 export * from "./schema/hub/needs-you.js";

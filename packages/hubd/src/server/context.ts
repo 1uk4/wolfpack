@@ -64,6 +64,7 @@ export interface HubCtx {
   /** The hub clock (`opts.now`), read per call. */
   readonly now: () => number;
   readonly connections: import("../services/connections/connection-store.js").ConnectionStore;
+  readonly helpers: import("../services/helpers/helper-store.js").HelperStore;
   /** The pack/machine/wolf route service (a reference). */
   readonly packRoutes: ReturnType<typeof createPackRoutes>;
   /** Tells revoke listeners a token id is gone (a reference). */
@@ -71,6 +72,7 @@ export interface HubCtx {
   /** The KB domains an identity may read; undefined = all (a reference). */
   readonly readableDomains: (id: AuthIdentity) => Set<string> | undefined;
   readonly machinePresence: MachinePresence;
+  readonly loadHistory: import("../services/registry/load-history.js").LoadHistory;
   /** Console live-load watch leases. */
   readonly watchLeases: import("../services/registry/watch-leases.js").WatchLeases;
   /** The loop scheduler (work-wolfpack-lTlf2Is): loop run results land here. */

@@ -94,13 +94,35 @@ export function createNeedsYou(deps: {
     return { id: cur, title: str(threads.get(cur)?.title) };
   }
 
-  function cardItems(wolf: string, a: WolfAnswer): NeedsYouItem[] {
+  function threadsById(a: WolfAnswer): Map<string, Row> {
     const threads = new Map<string, Row>();
     for (const t of a.threads) {
       const r = asRow(t);
       const id = str(r?.id);
       if (r && id) threads.set(id, r);
     }
+    return threads;
+  }
+
+  function threadFields(threadId: string, threads: Map<string, Row>) {
+    const title = str(threads.get(threadId)?.title);
+    const h = host(threadId, threads);
+    return {
+      threadId,
+      ...(title ? { threadTitle: title } : {}),
+      ...(h.id !== threadId ? { hostThreadId: h.id, ...(h.title ? { hostTitle: h.title } : {}) } : {}),
+    };
+  }
+
+  function offeredBy(row: Row, card: Row | undefined): string[] {
+    if (card?.tool !== "task_graduate" || row.heldSkip || row.heldAnswer || !Array.isArray(card.fields)) return [];
+    const picked = (card.fields as unknown[]).map(asRow).find((f) => f?.id === "picked");
+    const options = Array.isArray(picked?.options) ? (picked.options as unknown[]) : [];
+    return options.flatMap((o) => str(asRow(o)?.value) ?? []);
+  }
+
+  function cardItems(wolf: string, a: WolfAnswer, offered: Set<string>): NeedsYouItem[] {
+    const threads = threadsById(a);
     const out: NeedsYouItem[] = [];
     for (const c of a.cards) {
       const r = asRow(c);
@@ -111,16 +133,14 @@ export function createNeedsYou(deps: {
       const thread = threads.get(threadId);
       if (thread?.closed === true && thread.kind !== "loop") continue;
       const card = asRow(r.card);
-      const h = host(threadId, threads);
+      for (const id of offeredBy(r, card)) offered.add(id);
       out.push({
         key: `card:${wolf}:${threadId}:${callId}`,
         kind: "card",
         raisedAt,
         headline: cardHeadline(card),
         wolf,
-        threadId,
-        ...(str(threads.get(threadId)?.title) ? { threadTitle: str(threads.get(threadId)?.title) } : {}),
-        ...(h.id !== threadId ? { hostThreadId: h.id, ...(h.title ? { hostTitle: h.title } : {}) } : {}),
+        ...threadFields(threadId, threads),
         callId,
         ...(card ? { card: card as NeedsYouItem["card"] } : {}),
         ...(r.heldAnswer ? { heldAnswer: r.heldAnswer as NeedsYouItem["heldAnswer"] } : {}),
@@ -185,6 +205,16 @@ export function createNeedsYou(deps: {
     };
   }
 
+  function originOf(r: ApprovalRequest, served: Map<string, WolfAnswer>) {
+    const { wolf, thread } = r.requestedBy ?? {};
+    if (r.kind === "conflict" || r.kind === "reassign" || !wolf || !thread) return {};
+    const a = served.get(wolf);
+    if (!a) return {};
+    const threads = threadsById(a);
+    const row = threads.get(thread);
+    return row && row.closed !== true ? { wolf, ...threadFields(thread, threads) } : {};
+  }
+
   const order = (a: NeedsYouItem, b: NeedsYouItem): number => ms(a.raisedAt) - ms(b.raisedAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const cursorOf = (i: NeedsYouItem): string => Buffer.from(`${ms(i.raisedAt)}\n${i.key}`).toString("base64url");
   function afterCursor(cursor: string): ((i: NeedsYouItem) => boolean) | undefined {
@@ -232,10 +262,13 @@ export function createNeedsYou(deps: {
       const stale = [...new Set(got.unavailable)].sort();
       let items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
+      const served = new Map<string, WolfAnswer>();
+      const offered = new Set<string>();
       for (const [name, c] of cache) {
         if (!visibleWolf(name)) continue;
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
-        items.push(...cardItems(name, c.answer));
+        served.set(name, c.answer);
+        items.push(...cardItems(name, c.answer, offered));
       }
       // A message request has no work item, so no domain: only a caller who reads everything sees it.
       const pendingAll = deps
@@ -258,7 +291,10 @@ export function createNeedsYou(deps: {
         const asked = deps.toolAskIds?.();
         items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(`${i.wolf}:${String(i.card.meta["askId"])}`)));
       }
-      for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
+      for (const r of visible) {
+        if (r.kind === "graduate" && offered.has(r.workId)) continue;
+        items.push({ ...requestItem(r, r.workId ? titles?.get(r.workId) : undefined), ...originOf(r, served) });
+      }
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];
       const loopAlive = loopIds.length ? deps.existing?.(loopIds) : undefined;

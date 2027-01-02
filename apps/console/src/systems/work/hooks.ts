@@ -1,30 +1,20 @@
 "use client";
 // Work's hooks: the only thing Work's views call for data. Each one takes its ids as arguments (never the route), so the same hook can run twice
 // at once with different ids. Query hooks return { data, error, isLoading, isFetching, refresh }; mutation hooks { run, busy, error }.
-import type { V1ClientError } from "@wolfpack/client";
 import { useRuntime } from "../../shared/app/app";
-import { refusalText } from "../../shared/app/refusal";
 import { useSlotViews } from "../../shared/slots";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import type { ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView } from "../../shared/sdk";
+import type { DirectGraduateBody, DirectGraduateView, GraduationView } from "../../shared/sdk";
 import { useWolfThreads } from "../../shared/query/frame-hooks";
 import type { ThreadFact } from "./model/threads";
 import { useMemo } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { domainOfWorkId, tasksByParent, type Tally } from "./model/thread-progress";
-import {
-  keys,
-  mutations,
-  queries,
-  type DecideManyResult,
-  type WriteResult,
-  type UpdateVars,
-  type WorkDetail,
-  type WorkList,
-  type WorkspaceOption,
-} from "./service";
+import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
-export type { DecideManyResult, WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
+export { explainWorkError, useApprovals, useDecideRequest, useDecideRequests } from "../../shared/query/requests-hooks";
+export type { DecideManyResult } from "./service";
+export type { WorkDetail, WorkList, WorkspaceOption, UpdateVars, WriteResult };
 
 function useApi() {
   return useRuntime().client.api;
@@ -54,10 +44,6 @@ export function useWorkItem(id: string | null): QueryShape<WorkDetail> {
 export function useMoveTargets(workspace: string, enabled: boolean): QueryShape<WorkList> {
   const api = useApi();
   return useServiceQuery(enabled ? queries.moves(api, workspace) : null);
-}
-
-export function useApprovals(): QueryShape<ApprovalRow[]> {
-  return useServiceQuery(queries.requests(useApi()));
 }
 
 export function useGraduation(id: string | null): QueryShape<GraduationView> {
@@ -101,13 +87,6 @@ export function useHoldWork(): MutationShape<{ id: string; etag: string }, unkno
 export function useUnholdWork(): MutationShape<{ id: string; etag: string }, unknown> {
   return useServiceMutation(mutations.unhold(useApi()));
 }
-export function useDecideRequests(): MutationShape<{ decisions: { id: string; action: "approve" | "reject" }[] }, DecideManyResult> {
-  return useServiceMutation(mutations.decideMany(useApi()));
-}
-
-export function useDecideRequest(): MutationShape<{ rid: string; decision: "approve" | "reject" }, unknown> {
-  return useServiceMutation(mutations.decide(useApi()));
-}
 export function usePreviewGraduation(): MutationShape<{ id: string }, unknown> {
   return useServiceMutation(mutations.previewGraduation(useApi()));
 }
@@ -118,14 +97,6 @@ export function useConfirmGraduation(): MutationShape<{ id: string; token: strin
 /** Owner only: graduate now, sending `contributions` with `via` from the caller. Refreshes the item, the lists and the graduation status. */
 export function useGraduateDirect(): MutationShape<{ id: string } & DirectGraduateBody, DirectGraduateView> {
   return useServiceMutation(mutations.graduateDirect(useApi()));
-}
-
-/** A failed write in the owner's words: a stale etag is "Changed elsewhere", and a conflict shows the hub's own text. */
-export function explainWorkError(e: V1ClientError): string {
-  if (e.code === "precondition_failed") return "Changed elsewhere; reloaded.";
-  if (e.code === "conflict") return e.message;
-  if (e.code === "preview_stale") return "The preview changed, review it again.";
-  return refusalText(e);
 }
 
 /** Every row of the loaded lists. As the `combine` of useQueries its result keeps its identity while the data is unchanged. */

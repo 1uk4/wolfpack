@@ -15,9 +15,8 @@ function enabled(systems: readonly Pick<SystemManifest, "id" | "required" | "lin
 }
 
 /**
- * Where an item is answered. A card goes to its host thread (the parent thread for a sub-agent's card); an approval or conflict to the Work
- * approvals tab. The bell lives in the shell, so it works with any system off: Threads missing falls back to the plain `#/threads?id=` address
- * (the same one the Threads manifest builds), and Work off means no link (the row is still shown, and still answerable in place).
+ * Where an item is answered. A card goes to its host thread (the parent thread for a sub-agent's card); everything else to the Needs you page.
+ * With Threads missing a card falls back to the plain `#/threads?id=` address (the same one the Threads manifest builds).
  */
 export function itemHref(
   item: NeedsYouItem,
@@ -30,8 +29,7 @@ export function itemHref(
     const link = enabled(systems, hidden, "thread")?.links["item"] as ((id: string) => string) | undefined;
     return link ? link(id) : `#/threads?id=${encodeURIComponent(id)}`;
   }
-  const approvals = enabled(systems, hidden, "work")?.links["approvals"] as (() => string) | undefined;
-  return approvals ? approvals() : null;
+  return "#/needs-you";
 }
 
 /** "3 min ago" style age, coarse on purpose. */

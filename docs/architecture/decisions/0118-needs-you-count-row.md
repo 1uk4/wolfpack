@@ -1,6 +1,6 @@
 # 0118: Needs you is one count row that opens Work
 
-Status: accepted (work-wolfpack-mMeFVv2). Supersedes the part of 0115 that put the item rows in the sidebar.
+Status: superseded by [0132](0132-needs-you-page.md) (was accepted, work-wolfpack-mMeFVv2). Supersedes the part of 0115 that put the item rows in the sidebar.
 
 ## Decision
 

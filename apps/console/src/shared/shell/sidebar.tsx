@@ -40,7 +40,7 @@ import { stateDemo } from "./sidebar/state-demo";
 import { Row, THREADS_PATH, threadRoute } from "./sidebar/thread-row";
 import { groupThreads, type Entry, type Group } from "./sidebar/groups";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
-import { NeedsYouSection } from "./needs-you-section";
+import { NavCount } from "./nav-count";
 import { AppUpdateRow } from "../../systems/pack/views/pack-update";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
@@ -51,13 +51,14 @@ export interface SidebarNavItem extends NavEntry {
 
 const GROUPS: readonly { group: NavGroup; label: string; path: string }[] = [
   { group: "threads", label: "Threads", path: "/threads" },
+  { group: "needs-you", label: "Needs you", path: "/needs-you" },
   { group: "work", label: "Work", path: "/work" },
   { group: "loops", label: "Loops", path: "/loops" },
   { group: "knowledge", label: "Knowledge", path: "/kb" },
   { group: "settings", label: "Settings", path: "/settings" },
 ];
 
-/** The sidebar's links (Work, Loops, Knowledge, Settings), one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
+/** The sidebar's links (Needs you, Work, Loops, Knowledge, Settings), one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
 export function sidebarNav(systems: readonly SystemManifest[]): SidebarNavItem[] {
   const all = systems.flatMap((s) => s.nav.filter((n) => n.group !== undefined && s.routes.some((r) => r.id === n.route)));
   return GROUPS.flatMap((g) => {
@@ -456,7 +457,9 @@ export function Sidebar({
       {page ? null : (
         <nav aria-label="Sections" className="mx-3 mb-2 flex flex-col gap-1.5">
           {sections.map((n) => (
-            <SectionLink key={n.path} path={n.path} label={n.label} icon={n.icon} current={isActive(activeGroup, n.group)} go={go} />
+            <SectionLink key={n.path} path={n.path} label={n.label} icon={n.icon} current={isActive(activeGroup, n.group)} go={go}>
+              {n.group === "needs-you" ? <NavCount className="ml-auto" /> : null}
+            </SectionLink>
           ))}
         </nav>
       )}
@@ -526,7 +529,6 @@ export function Sidebar({
           <p className="px-2 py-4 text-sm text-muted-foreground">{isFiltering ? "No sessions match." : "No sessions yet."}</p>
         ) : (
           <>
-            {isFiltering ? null : <NeedsYouSection />}
             {byMachine ? (
               <MachineList
                 list={byMachine}

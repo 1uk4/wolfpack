@@ -6,6 +6,7 @@ import { PaneHost } from "../panes/pane-host";
 import { PaneProvider } from "../panes/pane-context";
 import { ChatBarHost } from "../chat-bar/chat-bar";
 import { DesktopNoticeClicks } from "./desktop-notice-click";
+import { NavCount } from "./nav-count";
 import { NeedsYouNotify } from "./needs-you-notify";
 import { RunawayNotifier } from "./runaway-notifier";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
@@ -15,8 +16,9 @@ import { applyOldLocation, useRoute } from "./route-seam";
 import { useViewportVars } from "./use-viewport-vars";
 
 const link =
-  "flex min-h-11 min-w-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-neutral-500/15 aria-[current=page]:font-medium";
-const barLink = `${link} flex-1 flex-col justify-center gap-0 text-xs`;
+  "flex min-h-11 min-w-11 items-center gap-2 rounded-md text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-neutral-500/15 aria-[current=page]:font-medium";
+// Six tabs at 390 px: almost no side padding, so the longest label fits on one line.
+const barLink = `${link} relative flex-1 flex-col justify-center gap-0 whitespace-nowrap px-0.5 text-xs`;
 
 /** True from the `md` breakpoint (768px) up. False until known (no matchMedia: server, tests), which is the phone layout. */
 function useDesktop(): boolean {
@@ -34,7 +36,7 @@ function useDesktop(): boolean {
 
 /**
  * The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17.
- * `notify` mounts the needs-you notifications once, whatever the layout; the list is the pinned section in the Threads list.
+ * `notify` mounts the needs-you notifications once, whatever the layout.
  */
 function ShellFrame({
   systems,
@@ -88,6 +90,7 @@ function ShellFrame({
           <a key={i.href} href={i.href} aria-current={isActive(group, i.group)} className={barLink}>
             <i.icon className="size-5" />
             {i.label}
+            {i.group === "needs-you" ? <NavCount className="absolute left-1/2 top-0.5 ml-1.5" /> : null}
           </a>
         ))}
       </nav>

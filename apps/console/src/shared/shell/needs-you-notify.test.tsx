@@ -5,7 +5,6 @@ import { afterEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { V1ClientError } from "@wolfpack/client/browser";
 
-const { NeedsYouSection } = await import("./needs-you-section.tsx");
 const { NeedsYouNotify } = await import("./needs-you-notify.tsx");
 const { DesktopNoticeClicks } = await import("./desktop-notice-click.tsx");
 const { SystemsProvider } = await import("./systems-context.tsx");
@@ -77,7 +76,6 @@ function fakeApi(first: unknown) {
 }
 const section = (systems: unknown[], hidden: string[] = []) => (
   <SystemsProvider systems={systems as never} hidden={hidden as never}>
-    <NeedsYouSection />
     <NeedsYouNotify />
   </SystemsProvider>
 );
@@ -134,18 +132,6 @@ const page = (visibility: "visible" | "hidden", focused = visibility === "visibl
   Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
   Object.defineProperty(document, "hasFocus", { value: () => focused, configurable: true });
 };
-
-describe("needs-you section", () => {
-  it("shows one count row linking to the Work needs-you list, with no rows or buttons", async () => {
-    const m = await mountView(section([threadSystem, workSystem]), { hash: "#/", api: fakeApi(answer([card, approval])).api });
-    await act(async () => {
-      await tick();
-    });
-    assert.equal(text(m.host.querySelector("[data-testid=needs-you-count]")!), "2");
-    assert.equal(m.host.querySelector("[data-testid=needs-you-section]")!.getAttribute("href"), "#/work?tab=approvals");
-    assert.equal(document.body.querySelectorAll("li, button").length, 0);
-  });
-});
 
 const handOff = {
   ...card,

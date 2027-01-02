@@ -5,6 +5,8 @@ import { useIsWide } from "../../../../shared/ui/use-media";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useMemo } from "react";
 import { useComposerDeps, useDraftPort, useThreadApi } from "../../hooks";
+import { useRuntime } from "../../../../shared/app/app";
+import { useWantedCall } from "../../../../shared/chat-bar/run/wanted-card";
 import { createDrafts } from "../../model/drafts";
 import { appendTranscript } from "../../model/dictation";
 import { useSharedThreadSession } from "../../model/session";
@@ -22,11 +24,20 @@ export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefin
  * the older ones of the thread itself are replaced (the server only tells us later, and their answers would be refused as gone).
  * Cards of a subagent or another thread are separate queues and stay.
  */
-export function livePaged(cards: readonly PendingCard[], threadId: string): PendingCard[] {
+export function livePaged(cards: readonly PendingCard[], threadId: string, wanted?: string | null): PendingCard[] {
   const paged = cards.filter((c) => c.card.paged && !isHandoffCard(c));
   const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
   const newest = paged.filter(own).at(-1);
-  return paged.filter((c) => !own(c) || c === newest);
+  return paged.filter((c) => !own(c) || c === newest || c.callId === wanted);
+}
+
+const keptAsks = new WeakMap<object, Map<string, Map<string, KeptAsk>>>();
+function keptOf(client: object, threadId: string): Map<string, KeptAsk> {
+  const threads = keptAsks.get(client) ?? new Map<string, Map<string, KeptAsk>>();
+  keptAsks.set(client, threads);
+  const asks = threads.get(threadId) ?? new Map<string, KeptAsk>();
+  threads.set(threadId, asks);
+  return asks;
 }
 
 export function Sheet({
@@ -44,16 +55,21 @@ export function Sheet({
   const demo = useAskDemo(threadId);
   const cards = useMemo(() => (demo.length ? [...realCards, ...demo] : realCards), [realCards, demo]);
   const closed = useSupersededAsks();
-  const paged = livePaged(cards, threadId).filter((c) => !closed.has(c.callId));
+  const call = useWantedCall(threadId);
+  const wanted = inBar ? call : null;
+  const paged = livePaged(cards, threadId, wanted).filter((c) => !closed.has(c.callId));
   // The cursor is the call id, so a refetch or a settle elsewhere never jumps to another card.
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(wanted);
+  useEffect(() => {
+    if (wanted) setCursor(wanted);
+  }, [wanted]);
   // Cards the owner put away (TH-11.5, .17): a reopen strip stands in; a new card opens expanded.
   const [away, setAway] = useState<ReadonlySet<string>>(new Set());
   // In the bar the questionnaire shows only after the owner opens it (badge or minimized icon); an arriving card never opens it.
   const barOpen = useAskOpened(threadId);
   // TH-11.18: each card keeps its answers, page and note while another is shown; cards no longer queued lose theirs.
-  const kept = useRef(new Map<string, KeptAsk>());
-  for (const id of [...kept.current.keys()]) if (!paged.some((c) => c.callId === id)) kept.current.delete(id);
+  const kept = keptOf(useRuntime(), threadId);
+  if (cards.length) for (const id of [...kept.keys()]) if (!cards.some((c) => c.callId === id)) kept.delete(id);
   const wide = useIsWide();
   const port = useDraftPort();
   const { dictationEnv } = useComposerDeps();
@@ -103,8 +119,8 @@ export function Sheet({
       threadId={p.threadId || threadId}
       pending={p}
       {...(dictationEnv ? { dictationEnv } : {})}
-      {...(kept.current.has(p.callId) ? { kept: kept.current.get(p.callId)! } : {})}
-      onKeep={(k) => kept.current.set(p.callId, k)}
+      {...(kept.has(p.callId) ? { kept: kept.get(p.callId)! } : {})}
+      onKeep={(k) => kept.set(p.callId, k)}
       onCollapse={(note) => {
         handOff(note);
         putAway();

@@ -1,6 +1,5 @@
 /** Dev-only screenshot aid: localStorage "wolfpack.dev.messageDemo" = 1..2 adds sample wolf message rows; they never reach the hub. Inert in production builds. */
 import type { PendingCard } from "@wolfpack/protocol";
-import type { ApprovalRow } from "../../sdk";
 
 const sample = (id: string, to: string, text: string): PendingCard =>
   ({
@@ -22,22 +21,6 @@ export function messageDemoCards(): PendingCard[] {
     return [];
   }
 }
-
-/** The same samples as approval requests, for the Approvals page. Deciding one is refused by the hub: it knows no such request. */
-export const messageDemoRequests = (): ApprovalRow[] =>
-  messageDemoCards().map((c) => {
-    const meta = c.card.meta as { messageId: string; from: string; to: string; text: string };
-    return {
-      ...meta,
-      id: `apr-${meta.messageId}`,
-      kind: "message",
-      requestedBy: { wolf: meta.from },
-      requestedAt: new Date().toISOString(),
-      preview: null,
-      target: null,
-      status: "pending",
-    };
-  });
 
 export const isDemoMessage = (id: string): boolean => id.startsWith("msg-demo-");
 

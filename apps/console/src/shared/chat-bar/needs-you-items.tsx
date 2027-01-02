@@ -6,6 +6,11 @@ import { threadPaneRoute } from "./chat-bar-io";
 import { useFrameNeedsYou } from "../shell/frame-data";
 import type { NeedsYouItem } from "../thread/needs-you";
 
+export function useNeedsYouTotal(): number | undefined {
+  const { load } = useFrameNeedsYou();
+  return load.status === "ready" ? load.data.counts.total : undefined;
+}
+
 /** The pending cards, read from the hub's needs-you list (it refreshes on the needs-you topic, no polling) and shaped as the den model wants them. Only while `enabled`. */
 export function useNeedsYouItems(enabled: boolean): NeedsYouItem[] {
   const { load } = useFrameNeedsYou();

@@ -2,6 +2,7 @@ import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NeedsYouItem } from "@wolfpack/protocol";
 import { createNeedsYou } from "../activity/needs-you.js";
+import { createNeedsYouStore } from "../activity/needs-you-store.js";
 import type { PushFiles } from "../../ports/push-files.js";
 import { createPushNotifier } from "./notifier.js";
 import { createPushStore } from "./store.js";
@@ -470,17 +471,21 @@ async function shared(fanoutMs = 0) {
   const disk = new Map<string, string>();
   const files: PushFiles = { read: async (n) => disk.get(n), write: async (n, t) => void disk.set(n, t), setAside: async () => {} };
   const phone = browser("phone");
-  const wolf = { cards: [] as unknown[], fanouts: 0 };
-  const ny = createNeedsYou({
-    readWolves: async () => {
-      wolf.fanouts++;
-      const cards = [...wolf.cards];
-      if (fanoutMs) await new Promise((done) => setTimeout(done, fanoutMs));
-      return { answers: new Map([["alpha", { cards, threads: [] }]]), unavailable: [], wolves: ["alpha"] };
-    },
-    pendingRequests: () => [],
-    now: () => Date.now(),
-  });
+  const wolf = { cards: [] as unknown[], fanouts: 0, offline: false };
+  const makeNeedsYou = () =>
+    createNeedsYou({
+      store: createNeedsYouStore(files, () => {}),
+      readWolves: async () => {
+        wolf.fanouts++;
+        const cards = [...wolf.cards];
+        if (fanoutMs) await new Promise((done) => setTimeout(done, fanoutMs));
+        const answers = new Map(wolf.offline ? [] : [["alpha", { cards, threads: [] }]]);
+        return { answers, unavailable: wolf.offline ? ["alpha"] : [], wolves: ["alpha"] };
+      },
+      pendingRequests: () => [],
+      now: () => Date.now(),
+    });
+  let ny = makeNeedsYou();
   const sent: string[] = [];
   const build = async () => {
     const store = await createPushStore(files, () => {});
@@ -516,6 +521,7 @@ async function shared(fanoutMs = 0) {
     changed: () => notifier.changed(),
     async restart() {
       await notifier.stop();
+      ny = makeNeedsYou();
       notifier = await build();
       notifier.start();
     },
@@ -560,6 +566,19 @@ describe("push notifier on a shared needs-you answer", () => {
     await r.pass(100);
     r.raise("first");
     await r.pass(5 * SEC);
+    expect(r.sent).toEqual(["first"]);
+  });
+
+  it("does not push a card again when the hub restarts while its computer is offline and the computer returns", async () => {
+    const r = await shared();
+    await r.pass(15 * SEC);
+    r.raise("first");
+    await r.pass(15 * SEC);
+    r.wolf.offline = true;
+    await r.restart();
+    await r.pass(30 * MIN);
+    r.wolf.offline = false;
+    await r.pass(6 * MIN);
     expect(r.sent).toEqual(["first"]);
   });
 

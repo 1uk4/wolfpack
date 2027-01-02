@@ -1,7 +1,8 @@
 /** Seam: createSdkThreadApi().approveGraduations against a fake work client, injected sleep and clock. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createSdkThreadApi } from "./index.ts";
+import { createSdkThreadApi } from "../../systems/thread/api/index.ts";
+import { approvePicks, cancelSuperseded, hasApprovals } from "./approve-graduations.ts";
 
 type Req = { id: string; workId: string; kind: string; status: string; requestedBy: { wolf: string }; requestedAt: string };
 const RAISED = "2026-12-27T09:00:00.000Z";
@@ -53,6 +54,24 @@ function setup(lists: (Req[] | Error)[] | ((ms: number) => Req[]), failDecides =
 }
 
 describe("approveGraduations", () => {
+  it("stops a poll only for a newer graduation card of the same wolf that offers one of its picks", () => {
+    let signal: AbortSignal | undefined;
+    const api = { approveGraduations: (_i: string[], _w: string, _r: string, s?: AbortSignal) => ((signal = s), new Promise<void>(() => undefined)) };
+    const card = (values: string[], wolf = "howler") => ({
+      tool: "task_graduate",
+      meta: { wolf },
+      fields: [{ id: "picked", kind: "multi" as const, label: "Pick", options: values.map((value) => ({ value, label: value })) }],
+    });
+    approvePicks(api as never, "t", { callId: "c1", card: card(["a"]), raisedAt: at(0) }, { picked: { value: ["a"] } });
+    const listed = (callId: string, seconds: number, values: string[], wolf?: string) => ({ callId, raisedAt: at(seconds), card: card(values, wolf) });
+    cancelSuperseded(api as never, [listed("c1", 60, ["a"]), listed("c0", -60, ["a"]), listed("c2", 60, ["b"]), listed("c3", 60, ["a"], "other")]);
+    cancelSuperseded(api as never, []);
+    assert.equal(signal!.aborted, false);
+    cancelSuperseded(api as never, [listed("c4", 60, ["a", "b"])]);
+    assert.equal(signal!.aborted, true);
+    assert.equal(hasApprovals(api as never), false);
+  });
+
   it("approves only pending graduate requests for the picked ids", async () => {
     const s = setup([[req("r1", "a"), req("r2", "b"), req("r3", "a", "archive"), req("r4", "a", "graduate", "approved")]]);
     await s.approve(["a"]);

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect } from "react";
 import { useRuntime } from "../app/app";
-import { loadOf, useServiceMutation, useServiceQuery, type Load } from "./hooks";
-import { demoAskApi, isDemoAsk, surfaceDemoAskIds } from "../tool-ask/demo";
+import { useServiceMutation, useServiceQuery } from "./hooks";
+import { demoAskApi, isDemoAsk } from "../tool-ask/demo";
 import { toolAskMutations, toolAskQueries, type ToolAskApi } from "./tool-asks-service";
 
 const POLL_MS = 5000;
@@ -26,9 +26,4 @@ export function useToolAsk(id: string) {
 
 export function useToolAskDecision(id: string) {
   return useServiceMutation(toolAskMutations.decide(useApi(id)));
-}
-
-export function usePendingToolAsks(): { ids: string[]; load: Load<string[]>; retry: () => Promise<void> } {
-  const q = useServiceQuery(toolAskQueries.pending(useRuntime().client.api.work));
-  return { ids: [...(q.data ?? []), ...surfaceDemoAskIds()], load: loadOf(q), retry: q.refresh };
 }

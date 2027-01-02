@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readdirSync, existsSync, mkdirSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
+import { CreateApprovalRequestBodySchema } from "@wolfpack/protocol";
 import createTasksExtension from "./unified-tasks.js";
 import { registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/wolfd/memory";
 
@@ -141,6 +142,26 @@ afterEach(() => {
 });
 
 describe("task_graduate files an owner-approval request and never graduates", () => {
+  it("a request names the thread it came from: the conversation's, a sub-agent's owner's, and none when unknown", async () => {
+    mkdirSync(join(den, "factory"), { recursive: true });
+    writeFileSync(join(den, "factory", "conv-threads.json"), JSON.stringify({ "conv-1": "howler/t-one" }));
+    const archive = async (conversationId: number, conversation?: unknown) => {
+      const t = add({ kind: "task", title: "Old", stage: "shipped" });
+      await tool("task_stage").execute({ to: "archived", id: t.id }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId, conversation } as never);
+      const { body } = filed.at(-1)!;
+      expect(CreateApprovalRequestBodySchema.parse(body).thread).toBe(body.thread);
+      return body.thread;
+    };
+    expect(await archive(1)).toBe("howler/t-one");
+    expect(await archive(7, { classify: async () => ({ kind: "task", ownerConversationId: 1 }), classifyOther: async () => ({ kind: "root" }) })).toBe(
+      "howler/t-one",
+    );
+    expect(await archive(9)).toBeUndefined();
+    const f = ready();
+    await run("task_graduate", { id: f.id });
+    expect(filed.at(-1)!.body).toMatchObject({ kind: "graduate", thread: "howler/t-one" });
+  });
+
   it("files the request with the preview set, names its id, and sends nothing", async () => {
     const f = ready();
     const r = await run("task_graduate", { id: f.id });
@@ -388,12 +409,15 @@ describe("task_graduate ids: one multi-select card for several finished items", 
       laterResults: [],
     };
     expect(offer.card).toBeDefined();
+    mkdirSync(join(den, "factory"), { recursive: true });
+    writeFileSync(join(den, "factory", "conv-threads.json"), JSON.stringify({ "conv-1": "howler/home" }));
     hub = 201;
     filed.length = 0;
     const r = await runCard({ ids: [a.id, b.id], reconcile: true }, { latestCard: async () => pickedAnswer, classify: async () => ({ kind: "main" }) });
     const t = r.content[0].text;
     expect(t).toMatch(new RegExp(`${a.id}: picked, approval request \\S+ filed`));
     expect(t).toMatch(new RegExp(`${b.id}: picked, approval request \\S+ filed`));
+    expect(filed.map((x) => x.body.thread)).toEqual(["howler/home", "howler/home"]);
   });
 
   it("reconcile after the request was filed says the approval is pending, not that the preview expired; an archived item says archived", async () => {

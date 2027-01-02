@@ -10,9 +10,7 @@
  * Cards open in a pane (useOpenThread); the bar never changes the layout otherwise. Only the chip, the switcher and the shortcuts are eager; the input half
  * (chat-bar-composer.tsx) loads on first expand.
  *
- * F17e: not carried over because the piece they hang on is not in this console yet: the paged `ask` sheet (the ask files), the page half of the
- * visualization mode (the bar's half is here; the page that publishes setVizActive waits for the frame pane), the frame pane (frame chips show, but opening
- * one has no pane yet), the needs-you / approvals badge (its extra is off).
+ * F17e: not carried over yet: the page half of the visualization mode (the page that publishes setVizActive waits for the frame pane), the frame pane, the needs-you / approvals badge (its extra is off).
  */
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
@@ -56,6 +54,8 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { useOwnerRows } from "./rows/owner-rows";
+import { useWantedPending, useWantedSheet, WantedCardWatch } from "./run/wanted-card";
+import { useNeedsYouTotal } from "./needs-you-items";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
@@ -585,7 +585,7 @@ function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => voi
 /** The icon with nothing attached: it opens the owner's home thread (the bar attaches it) when there is one. */
 function DetachedIcon({ phone, dictation }: { phone: boolean; dictation: BarDictation }) {
   const api = useAttachedThread()!;
-  const needsYou = api.groups.reduce((n, g) => n + g.needsYou, 0);
+  const needsYou = useNeedsYouTotal() ?? api.groups.reduce((n, g) => n + g.needsYou, 0);
   return (
     <BarIcon
       phone={phone}
@@ -731,7 +731,7 @@ function Bar({
   // Images dropped on the bar (floating or docked) attach through the composer (bar-drop.ts); `dropping` lights the bar up.
   const { dropping, props: dropProps } = useBarDrop(docked);
   const minimized = api.minimized && !swap;
-  const needsYouTotal = groups.reduce((n, g) => n + g.needsYou, 0);
+  const hubTotal = useNeedsYouTotal();
   const wolfColor = api.wolves.find((w) => w.name === target.wolf)?.color;
   const allThreads = useMemo(() => Object.values(api.threads).flatMap((l) => l ?? []), [api.threads]);
   const color = barAccent(attachedThread ?? { id: target.threadId }, allThreads, wolfColor).hex;
@@ -746,12 +746,13 @@ function Bar({
   const unsplit = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
   const { cards: rawCards, count: messageCount, lead } = useOwnerRows(unsplit, target.threadId, session);
   const queueProps = { rows: [...snapshot.queuedRows, ...queuedDemoRows()], lead };
+  const wanted = useWantedPending(target.threadId, rawCards.pending);
   const cards: BarCards = {
     ...rawCards,
-    pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],
+    pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : wanted,
     peek: BAR_EXTRAS.peek ? rawCards.peek : null,
     superseded: BAR_EXTRAS.cards ? rawCards.superseded : [],
-    error: BAR_EXTRAS.cards ? rawCards.error : null,
+    error: BAR_EXTRAS.cards || wanted.length ? rawCards.error : null,
   };
   const [sheet, setSheet] = useState(false); // phone only: the dock can expand into a full-screen sheet (chevron)
   const inset = useKeyboardInset(phone);
@@ -773,8 +774,7 @@ function Bar({
   );
   // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise). The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
   const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
-  /** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
-  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length + messageCount);
+  const badgeCount = hubTotal ?? rawCards.pending.length + messageCount;
   const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
   useEffect(() => {
     publishBarAskHost(hostsAsk ? target.threadId : null);
@@ -803,6 +803,7 @@ function Bar({
     opener.current = forCard ? "strip" : "chevron";
     setSheet(true);
   };
+  useWantedSheet(phone && !minimized ? wanted : [], sheet, openSheet, setSheet);
   // The sheet is a modal: focus goes in on open and back to what opened it on close; Esc closes it from anywhere; the page behind does not scroll.
   useEffect(() => {
     if (!sheet) {
@@ -849,7 +850,8 @@ function Bar({
       first.focus();
     }
   };
-  const hasSurface = (BAR_EXTRAS.cards || BAR_EXTRAS.peek) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
+  const hasSurface =
+    (BAR_EXTRAS.cards || BAR_EXTRAS.peek || wanted.length > 0) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
 
   // Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
   const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
@@ -1297,6 +1299,7 @@ export function ChatBarHost() {
   return (
     <AttachedThreadProvider>
       <ChatBar />
+      <WantedCardWatch />
     </AttachedThreadProvider>
   );
 }

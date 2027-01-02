@@ -42,6 +42,7 @@ export const NeedsYouQuerySchema = z.strictObject({
   cursor: z.string().min(1).max(512).optional(),
   /** `message`: also wolf message requests; `tool_call`: those and waiting tool calls. A client that does not ask could not parse or show them. */
   include: z.enum(["message", "tool_call"]).optional(),
+  held: z.literal("1").optional(),
 });
 export type NeedsYouQuery = z.infer<typeof NeedsYouQuerySchema>;
 
@@ -54,7 +55,7 @@ export const NeedsYouSchema = pageSchema(NeedsYouItemSchema).extend({
     conflict: z.number().int().nonnegative(),
     loop: z.number().int().nonnegative(),
   }),
-  /** Wolves the hub could not read just now (offline, asleep, slow, bad answer). Their cards come from the last good answer, up to 60 s old. */
+  /** Wolves the hub could not read just now (offline, asleep, slow, bad answer). Their cards come from the last good answer: up to 60 s old, or of any age with `held=1`. */
   stale: z.array(z.string()),
 });
 export type NeedsYou = z.infer<typeof NeedsYouSchema>;

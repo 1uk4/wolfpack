@@ -1,10 +1,13 @@
 /** Graduation, needs-you and KB-domain read helpers (moved verbatim out of createHubServer). */
+import { join } from "node:path";
 import { OWNER_ASSIGNEE, roleCan, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { loadWorkState } from "@wolfpack/kb-store/client";
 import { listDomainDirs } from "@wolfpack/kb-read/graph";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { graduationHolders } from "@wolfpack/work";
 import { HubError } from "./errors.js";
+import { createPushFiles } from "../ports/push-files.js";
+import { createNeedsYouStore } from "../services/activity/needs-you-store.js";
 import type { AuthIdentity } from "../services/auth/auth.js";
 import { createGraduationJobs, graduationEngine } from "../services/graduation/graduation-job.js";
 import { createNeedsYou } from "../services/activity/needs-you.js";
@@ -72,13 +75,15 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`);
     }
   };
-  // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
+  // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with each wolf's last answer kept on disk.
   /** A wolf's thread list: the v1 page {items,next}, or the legacy {threads} of an older wolfd. */
   const threadList = (b: unknown): unknown[] => {
     const o = b as { items?: unknown; threads?: unknown } | null;
     return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : [];
   };
+  const needsYouStore = createNeedsYouStore(createPushFiles(join(opts.dataDir, "needs-you")), (m) => console.error(m));
   const needsYou = createNeedsYou({
+    store: needsYouStore,
     decidedMessages: () => d.wolfMessages.decidedIds(),
     readWolves: async () => {
       const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, `/v1/threads?wolf=${encodeURIComponent(w)}`]);
@@ -280,6 +285,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     announceMessageDecided,
     announceGraduated,
     needsYou,
+    needsYouStore,
     flushObservations,
     graduationJobs,
     readableDomains,

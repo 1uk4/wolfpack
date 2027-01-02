@@ -1,6 +1,6 @@
 "use client";
 import { ArrowLeft, ChevronDown, Loader2 } from "lucide-react";
-import { KindBadge } from "./approvals";
+import { KindBadge } from "../../../shared/needs-you/kind-badge";
 import { useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import {

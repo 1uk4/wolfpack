@@ -1322,7 +1322,7 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
       for (const o of [{ fileToken: null }, { mintStatus: 403 }]) {
         const r = await pair(["3231", "--print-url"], o);
         expect({ code: r.code, out: r.out, opened: r.opened }).toEqual({ code: 1, out: [], opened: [] });
-        expect(r.err.join("\n")).toMatch(/Pack → Devices → add device/);
+        expect(r.err.join("\n")).toMatch(/Settings → Connections → Pair a new device/);
         expect(r.err.join("\n")).toContain("wolfpack run preview -- token");
         expect(r.err.join("\n")).not.toContain("FILE-TOKEN-0123456789");
       }
@@ -1347,7 +1347,7 @@ describe("agent slots through `wolfpack run preview -- slot`", () => {
     const none = await get("wt-a");
     // Key parts only, not the whole wording: the console route, the hubd pair command for a browser token, and the command to run here.
     for (const text of [none.err, JSON.parse(none.out[0]).tokenSetup.join("\n")]) {
-      expect(text).toMatch(/Pack → Devices → add device/);
+      expect(text).toMatch(/Settings → Connections → Pair a new device/);
       expect(text).toMatch(/hubd pair --kind browser --label "preview [^"]+"/);
       expect(text).not.toContain("--kind console");
       expect(text).toContain("wolfpack run preview -- token");

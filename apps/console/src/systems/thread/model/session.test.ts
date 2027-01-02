@@ -1342,6 +1342,23 @@ describe("ThreadSession detail read in mid-turn", () => {
   const old = row("entry-1", "assistant", "old reply", "2026-12-03T09:00:00.000Z");
   const prompt = row("entry-2", "user", "go", started);
 
+  it("keeps a replayed command running, and its output and end still land", () => {
+    const s = replayed();
+    const tool = { turnId: "turn-1", callId: "c1", name: "bash" };
+    const shown = () => {
+      const part = s.getSnapshot().messages.flatMap((m) => m.parts.filter((p) => p.type === "tool-bash"));
+      return part.map((p) => [p.state, p.output]);
+    };
+    s.applyEvent(ev(3, { ...tool, type: "tool-start", args: { command: "make" } }));
+    const stored = { ...row("entry-3", "assistant", "one ", started), tools: [{ callId: "c1", name: "bash", args: { command: "make" }, textOffset: 4 }] };
+    s.applyDetail(midTurn([old, prompt, stored as ReturnType<typeof msg>]));
+    assert.deepEqual(shown(), [["input-streaming", undefined]]);
+    s.applyEvent(ev(4, { ...tool, type: "tool-update", output: "line 1" }));
+    assert.deepEqual(shown(), [["input-streaming", "line 1"]]);
+    s.applyEvent(ev(5, { ...tool, type: "tool-end", result: "line 1", isError: false }));
+    assert.equal(shown()[0]![0], "output-available");
+  });
+
   it("keeps the replayed text, and the deltas after it still land", () => {
     const s = replayed();
     s.applyDetail(midTurn([old, prompt]));

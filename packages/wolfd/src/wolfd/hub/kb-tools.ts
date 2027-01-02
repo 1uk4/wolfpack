@@ -57,7 +57,11 @@ export function createKbTools(mirror: KbMirror, hub?: { url: string; token: stri
       parameters: Type.Object({
         query: Type.String(),
         domain: Type.Optional(Type.String()),
-        section: Type.Optional(Type.String({ description: "Section title or id, subsections included. Much better outside matches are added, marked." })),
+        section: Type.Optional(
+          Type.String({
+            description: "Section title or id, subsections included. Outside matches are added, marked, when they are much better or nothing inside matches.",
+          }),
+        ),
         limit: Type.Optional(Type.Number({ description: "Default 10." })),
       }),
       execute: async (a) => {

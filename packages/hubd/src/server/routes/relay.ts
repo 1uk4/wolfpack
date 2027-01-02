@@ -3,6 +3,7 @@ import { LINK_RELAY_MAX_BODY, THREAD_COLOR_KEYS, findV1Route, wolfForRoute } fro
 import { EventEmitter } from "node:events";
 import { type ServerResponse } from "node:http";
 import { HubError } from "../errors.js";
+import { envelope } from "../../services/relay/errors.js";
 import { OWNER_DEVICE_RELAY_ROUTES } from "../../services/auth/scope-policy.js";
 import type { Handler } from "../router.js";
 
@@ -50,7 +51,9 @@ class BufferedRes extends EventEmitter {
     this.headers[k] = v;
   }
   write(c: string | Buffer) {
-    this.chunks.push(Buffer.from(c));
+    const chunk = Buffer.from(c);
+    this.chunks.push(chunk);
+    this.writableLength += chunk.length;
     return true;
   }
   end(c?: string | Buffer) {
@@ -66,6 +69,7 @@ class BufferedRes extends EventEmitter {
     return this;
   }
   replay(res: ServerResponse) {
+    if (!this.writableFinished) return envelope(res, 502, "engine_error", "the machine did not finish its answer", true);
     res.writeHead(this.status || 502, this.headers as never);
     res.end(Buffer.concat(this.chunks));
   }
@@ -135,7 +139,7 @@ const relayFallback: Handler = async (ctx, { req, res, url, params, identity, m 
     else await relay.listThreads(out, url.searchParams);
     await buf.finished;
     if (res.destroyed) return;
-    return buf.status === 200 ? sendRevalidated(req, res, buf.headers, Buffer.concat(buf.chunks)) : buf.replay(res);
+    return buf.status === 200 && buf.writableFinished ? sendRevalidated(req, res, buf.headers, Buffer.concat(buf.chunks)) : buf.replay(res);
   }
   if (!wolf) throw new HubError("not_found", `no wolf in ${url.pathname}`);
   if (isThread) {
@@ -165,7 +169,7 @@ const relayFallback: Handler = async (ctx, { req, res, url, params, identity, m 
     const buf = new BufferedRes();
     await relay.handle(req, buf as unknown as ServerResponse, wolf, relayPath, pre);
     await buf.finished;
-    if (buf.status !== 200) return buf.replay(res);
+    if (buf.status !== 200 || !buf.writableFinished) return buf.replay(res);
     let view: Record<string, unknown>;
     try {
       view = JSON.parse(Buffer.concat(buf.chunks).toString("utf8")) as Record<string, unknown>;

@@ -161,6 +161,27 @@ describe("hub thread relay", () => {
     expect(await changed.json()).toEqual({ items: [{ id: "alpha/sub1", wolf: "alpha", title: "renamed" }], next: null });
   });
 
+  it("never passes off a list the machine broke off after its head as a complete answer", async () => {
+    await machine("box", ["alpha"], (m, r) => {
+      m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json" } });
+      m.send({ t: "chunk", id: r.id, seq: 0, enc: "b64", data: Buffer.from('{"items":[').toString("base64") });
+      m.send({ t: "rerr", id: r.id, code: "boom" });
+    });
+    const r = await get("/v1/threads?wolf=alpha");
+    expect(r.status).toBe(502);
+    expect(r.headers.get("etag")).toBeNull();
+  });
+
+  it("stops holding a list that outgrows the relay's buffer cap", async () => {
+    await machine("box", ["alpha"], (m, r) => {
+      m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json" } });
+      const data = "x".repeat(LINK_RELAY_CHUNK_BYTES);
+      for (let seq = 0; seq < 70; seq++) m.send({ t: "chunk", id: r.id, seq, enc: "utf8", data });
+      m.send({ t: "end", id: r.id });
+    });
+    expect((await get("/v1/threads?wolf=alpha")).status).toBe(502);
+  });
+
   it("sends the thread list again when only the unavailable wolves changed", async () => {
     await machine("box", ["alpha"], (m, r) => json(m, r, 200, { items: [], next: null }));
     const before = await get("/v1/threads");

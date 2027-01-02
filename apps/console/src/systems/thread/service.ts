@@ -2,7 +2,7 @@
 // plain reads and writes (the settings write, the dictation token, the draft store). Nothing here reads the route or the runtime.
 // The thread list and one thread's view go through the `ThreadApi` port this builds: it carries the SSE watch (`runThreadWatch` in ./api, a stream that
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
-import type { QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
 import type { SubagentSummary, ThreadCost, ThreadCostSplit, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
@@ -157,14 +157,21 @@ const cardRule: EventRule = {
   },
 };
 
+export const dropFirstRead = (client: QueryClient, queryKey: QueryKey): Promise<void> =>
+  client.cancelQueries({ queryKey, predicate: (q) => q.state.data === undefined });
+
 /** `thread.child-updated {threadId}` refetches that thread's children; a resync (the stream reconnected) refetches all of them. No poll. */
 const childrenRule: EventRule = {
-  keys: (ev) => {
-    if (ev.type === "stream.resync" || ev.type === "resync") return [keys.allChildren()];
+  keys: (ev, client) => {
+    const changed = (queryKey: QueryKey): QueryKey[] => {
+      if (client) void dropFirstRead(client, queryKey);
+      return [queryKey];
+    };
+    if (ev.type === "stream.resync" || ev.type === "resync") return changed(keys.allChildren());
     if (ev.type !== "thread.child-updated") return [];
     const data = ev["data"] as { threadId?: unknown } | undefined;
     const id = data?.threadId ?? ev["threadId"];
-    return typeof id === "string" && id !== "" ? [keys.children(id)] : [];
+    return typeof id === "string" && id !== "" ? changed(keys.children(id)) : [];
   },
 };
 

@@ -54,6 +54,31 @@ describe("sub-agent list reads on the parent's turn state", () => {
   });
 });
 
+describe("a change during the sub-agent list's first read", () => {
+  it("reads again, so the older answer is not kept", async () => {
+    const answers: ((state: string) => void)[] = [];
+    const read = () => new Promise<never>((resolve) => answers.push((state) => resolve([{ id: "c1", state }] as never)));
+    let setBusy: (b: boolean) => void = () => {};
+    let shown: string | undefined;
+    function View() {
+      const [busy, set] = useState(false);
+      setBusy = set;
+      shown = useSubagentChildren(read, "t1", busy, busy).children[0]?.state;
+      return null;
+    }
+    await mountView(<View />, { hash: "#/", api: {} });
+    await act(async () => setBusy(true));
+    await act(() => tick(15, { settle: false }));
+    assert.equal(answers.length, 2);
+    await act(async () => {
+      answers[1]!("running");
+      answers[0]!("done");
+    });
+    await act(() => tick());
+    assert.equal(shown, "running");
+  });
+});
+
 describe("bound work record reads on the turn state", () => {
   it("reads again when the turn ends, not when it starts", async () => {
     let reads = 0;

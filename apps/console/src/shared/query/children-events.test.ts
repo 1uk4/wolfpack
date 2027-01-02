@@ -1,7 +1,7 @@
 /** Seam: thread service events table + query: a thread's children refresh on thread.child-updated for that thread and on stream resync, with no poll. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 const { startEventBridge } = await import("./event-bridge.ts");
 const thread = await import("../../systems/thread/service.ts");
@@ -64,6 +64,25 @@ describe("thread children refresh", () => {
     startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
     hub.resync();
     assert.deepEqual(stale(c), ["t1", "t2"]);
+  });
+
+  it("a child-updated during a thread's first read starts a new read instead of keeping the older answer", async () => {
+    const c = new QueryClient();
+    const answers: ((id: string) => void)[] = [];
+    const def = thread.queries.children(() => new Promise<never>((r) => answers.push((id) => r([{ id }] as never))), "t1");
+    const view = new QueryObserver(c, def);
+    const off = view.subscribe(() => {});
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    hub.emit({ type: "thread.child-updated", data: { threadId: "t1" } });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(answers.length, 2);
+    answers[1]!("new");
+    answers[0]!("old");
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(c.getQueryData(def.queryKey), [{ id: "new" }]);
+    off();
+    c.clear();
   });
 
   it("the children query reads through the given reader for that thread", async () => {

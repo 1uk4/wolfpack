@@ -3,19 +3,20 @@ import { useEffect, useMemo, useRef } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useServiceQuery } from "../../../shared/query/hooks";
-import { queries } from "../service";
+import { dropFirstRead, queries } from "../service";
 import { mayHaveLiveChild } from "./children";
 
 const NONE: SubagentSummary[] = [];
 
 const asked = new Set<string>();
-/** One read for all consumers of a render, which replaces an older read still on its way (its answer may predate the change). */
+/** One read for all consumers of a render. It replaces an older read still on its way, the first one included: that answer may predate the change. */
 function readAfresh(client: QueryClient, queryKey: QueryKey): void {
   const key = JSON.stringify(queryKey);
   if (asked.has(key)) return;
   asked.add(key);
-  queueMicrotask(() => {
+  queueMicrotask(async () => {
     asked.delete(key);
+    await dropFirstRead(client, queryKey);
     void client.refetchQueries({ queryKey, exact: true });
   });
 }

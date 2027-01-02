@@ -1,12 +1,24 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useServiceQuery } from "../../../shared/query/hooks";
 import { queries } from "../service";
 import { mayHaveLiveChild } from "./children";
 
 const NONE: SubagentSummary[] = [];
+
+const asked = new Set<string>();
+/** One read for all consumers of a render, which replaces an older read still on its way (its answer may predate the change). */
+function readAfresh(client: QueryClient, queryKey: QueryKey): void {
+  const key = JSON.stringify(queryKey);
+  if (asked.has(key)) return;
+  asked.add(key);
+  queueMicrotask(() => {
+    asked.delete(key);
+    void client.refetchQueries({ queryKey, exact: true });
+  });
+}
 
 export interface ChildrenState {
   children: SubagentSummary[];
@@ -16,14 +28,15 @@ export interface ChildrenState {
 }
 
 /**
- * The children of thread `id`, in the shared cache: `thread.child-updated` and a stream reconnect invalidate it, so nothing polls. `turnKey` (the
- * parent's status) reads once more when the turn ends (`parentBusy` true to false) and, while a child is not settled, on every change.
+ * The children of thread `id`, in the shared cache, never polled. Read again on `thread.child-updated`, a stream reconnect, the end of a turn, a new
+ * `helperCall` (null: transcript not loaded) and, while a child is not settled, every change of `turnKey` (the parent's status).
  */
 export function useSubagentChildren(
   read: ((id: string) => Promise<SubagentSummary[]>) | undefined,
   id: string,
   turnKey?: unknown,
   parentBusy = false,
+  helperCall: string | null = null,
 ): ChildrenState {
   const def = useMemo(() => (read ? queries.children(read, id) : null), [read, id]);
   const q = useServiceQuery(def);
@@ -31,16 +44,21 @@ export function useSubagentChildren(
   const client = useQueryClient();
   const wasBusy = useRef(parentBusy);
   const first = useRef(true);
+  const lastCall = useRef(helperCall);
+  const lastTurn = useRef(turnKey);
   useEffect(() => {
     const ended = wasBusy.current && !parentBusy;
+    const called = lastCall.current !== null && helperCall !== null && lastCall.current !== helperCall;
+    const turned = lastTurn.current !== turnKey;
     wasBusy.current = parentBusy;
+    lastCall.current = helperCall;
+    lastTurn.current = turnKey;
     if (first.current) {
       first.current = false;
       return;
     }
-    if (def && (ended || mayHaveLiveChild(client.getQueryData(def.queryKey))))
-      void client.refetchQueries({ queryKey: def.queryKey, exact: true }, { cancelRefetch: false });
-  }, [turnKey]); // oxlint-disable-line react-hooks/exhaustive-deps
+    if (def && (ended || called || (turned && mayHaveLiveChild(client.getQueryData(def.queryKey))))) readAfresh(client, def.queryKey);
+  }, [turnKey, helperCall]); // oxlint-disable-line react-hooks/exhaustive-deps
   return {
     children: q.data ?? NONE,
     error: q.error !== null && q.data === undefined,

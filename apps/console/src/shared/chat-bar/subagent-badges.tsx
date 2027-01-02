@@ -49,10 +49,10 @@ export function SubagentBadgesView({ items, now, onOpen }: { items: readonly Chi
 }
 
 /** The bar's sub-agent badges for the attached thread; the elapsed time ticks each second while any is live. A badge opens the child's transcript in the thread system's modal. */
-export function SubagentBadges({ api, threadId, busy }: { api: ThreadApi; threadId: string; busy?: boolean }) {
+export function SubagentBadges({ api, threadId, busy, helperCall }: { api: ThreadApi; threadId: string; busy?: boolean; helperCall?: string | null }) {
   // Stable per api: a new function each render would restart the poll (and loop) on every render.
   const read = useMemo(() => (api.listChildren ? (id: string) => api.listChildren!(id) : undefined), [api]);
-  const { children } = useSubagentChildren(read, threadId, busy, busy ?? false);
+  const { children } = useSubagentChildren(read, threadId, busy, busy ?? false, helperCall);
   const items = children as readonly (SubagentSummary & ChildThread)[];
   const [now, setNow] = useState(() => Date.now());
   const opener = useSubagentModal();

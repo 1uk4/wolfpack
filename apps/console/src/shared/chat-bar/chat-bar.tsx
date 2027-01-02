@@ -82,6 +82,7 @@ import { useDockSlot } from "./dock-slot";
 import { FocusThreadButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
+import { lastHelperCall } from "../../systems/thread/model/children";
 import { zClass } from "../ui/z-layers";
 import { useKeyboardInset } from "./use-keyboard-inset";
 import { isFinishedRun, loopName } from "../thread/loop-run";
@@ -856,7 +857,9 @@ function Bar({
   const hasSurface = (BAR_EXTRAS.cards || BAR_EXTRAS.peek) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
 
   // Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
-  const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
+  const subagentChip = vizOn ? null : (
+    <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} helperCall={snapshot.thread ? lastHelperCall(snapshot.messages) : null} />
+  );
   const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
   const locate = <FocusThreadButton target={target} />;
   const head = (controls: React.ReactNode, isPhone: boolean) => (

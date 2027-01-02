@@ -59,7 +59,7 @@ import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./thread-header";
 import { ThreadStatus } from "./thread-status";
 import { ThreadStats } from "./header/thread-stats";
-import { activeChildren } from "../model/children";
+import { activeChildren, lastHelperCall } from "../model/children";
 import { TurnTimer } from "./header-items";
 import { StallNotice } from "./stall-notice";
 import { ThreadSkeleton } from "./thread-skeleton";
@@ -226,8 +226,9 @@ function ThreadPageBody({
   const canWrite = typeof api.update === "function";
   const [removing, setRemoving] = useState(false);
 
+  const helperCall = useMemo(() => (snapshot.thread ? lastHelperCall(snapshot.messages) : null), [snapshot.thread, snapshot.messages]);
   const listChildren = useMemo(() => (api.listChildren ? (cid: string) => api.listChildren!(cid) : undefined), [api]);
-  const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
+  const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning, helperCall);
   const { openSubagent } = useSubagentModal();
   const openChildById = (cid: string) => {
     const c = kids.find((k) => k.id === cid);

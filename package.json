@@ -32,6 +32,7 @@
     "check:names": "node scripts/check-names.mjs .",
     "check:packages": "node scripts/check-packages.mjs .",
     "check:tests": "node scripts/check-tests.mjs .",
+    "check:writing": "node scripts/check-writing.mjs",
     "check:imports": "node scripts/check-imports.mjs .",
     "check:knip": "knip",
     "check:rules": "node packages/lint-rules/src/check-rules.mjs",

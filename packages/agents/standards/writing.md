@@ -1,6 +1,6 @@
 # Writing standard
 
-Use this when you write a doc, a pull request, a commit message or a knowledge entry. The reader was not there and cannot ask you.
+Use this when you write a doc, a pull request, a commit message or a knowledge entry. The reader was not there and cannot ask you. `pnpm check:writing [files]` warns about long sentences, filler phrases and em dashes.
 
 ## When rules clash
 

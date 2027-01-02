@@ -79,7 +79,14 @@ export async function check({ keep = false, only } = {}) {
       const outsider = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)", marker], { stdio: "ignore" });
       try {
         const absent = [`${home}/.ssh`, `${home}/.config`, `${home}/.wolfpack`, `${home}/.claude`, other, "/run", "/var", "/root"];
-        const list = [...absent, home, path.dirname(root), os.tmpdir(), `${s.dir}/hub`, root];
+        const node = process.execPath;
+        const shown = [root, s.dir];
+        const down = path
+          .relative(home, path.dirname(node))
+          .split(path.sep)
+          .map((_, i, parts) => path.join(home, ...parts.slice(0, i + 1)))
+          .filter((dir) => node.startsWith(`${home}/`) && !shown.some((t) => dir === t || dir.startsWith(`${t}/`)));
+        const list = [...absent, home, ...down, path.dirname(root), os.tmpdir(), `${s.dir}/hub`, root];
         const write = [`${root}/.probe`, `${s.dir}/service-requests.jsonl`, "/usr/.probe", `${s.dir}/wolves/w1/work/probe`];
         const seen = JSON.parse(await say("w1", `!probe ${JSON.stringify({ list, write, marker })}`));
         const listed = Object.fromEntries(list.map((p, i) => [p, seen.list[i]]));
@@ -93,7 +100,7 @@ export async function check({ keep = false, only } = {}) {
             `${dir} shows ${found.join(", ")}`,
           );
         };
-        only(home, root, s.dir);
+        for (const dir of [home, ...down]) only(dir, ...shown, node);
         only(path.dirname(root), root);
         only(os.tmpdir(), root, s.dir);
         need(listed[`${s.dir}/hub`].length === 0, "the hub data is visible");

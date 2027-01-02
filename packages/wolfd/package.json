@@ -42,6 +42,7 @@
     "@earendil-works/pi-ai": "^1.4.0",
     "@earendil-works/pi-durable": "^1.4.0",
     "@wolfpack/agents": "*",
+    "@wolfpack/connections": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/gateway": "*",
     "@wolfpack/usage": "*",

@@ -1,11 +1,12 @@
 "use client";
-import type { ConnectionKind, ConnectionTool, ToolRule, ToolStatus } from "@wolfpack/protocol";
+import { googleBlocks, type Connection, type ConnectionKind, type ConnectionTool, type ServiceBlock, type ToolRule, type ToolStatus } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { TOOL_GROUPS, toolGroup } from "../../model/connections";
 import { POSTHOG_ROWS } from "../../model/posthog-rows";
-import { expandServiceRows, type ServiceRowView } from "../../model/service-rows";
+import { expandServiceRows, shownStatus, type ServiceRowView, type ShownTool } from "../../model/service-rows";
+import { visible } from "../../model/helper";
 import { HINT, INPUT } from "./parts";
 
 const PAGE = 25;
@@ -15,7 +16,17 @@ const STATUS_CHIP: Partial<Record<ToolStatus, { tone: "warn" | "idle"; text: str
   unavailable: { tone: "idle", text: "Unavailable" },
 };
 type Save = (rules: ToolRule[], note?: string) => void;
-const switchedText = (names: string[]) => `${names.length === 1 ? "it" : "they"} changed: ${names.join(", ")}.`;
+const BLOCK_WAITS = { tone: "warn" as const, text: "Block not in force yet" };
+const chipOf = (t: ShownTool) => (t.blockWaits ? BLOCK_WAITS : STATUS_CHIP[t.status]);
+
+export function markWaitingBlocks(c: Connection, added: ServiceBlock[], tools: ConnectionTool[]): ShownTool[] {
+  if (c.runsOn !== "helper" || !added.length) return tools;
+  const origin = new URL(c.url).origin;
+  const mine = (c.service === "google" ? googleBlocks(added) : added).filter((b) => b.service === c.service || b.service === origin);
+  return tools.map((t) => (t.status === "blocked" && mine.some((b) => b.tool === undefined || b.tool === t.name) ? { ...t, blockWaits: true } : t));
+}
+const switchedText = (names: string[]) => `${names.length === 1 ? "it" : "they"} changed: ${names.map(visible).join(", ")}.`;
+const PENDING = <Chip tone="warn">Waiting for the computer</Chip>;
 
 function Choice({
   name,
@@ -59,7 +70,11 @@ const Item = ({ children }: { children: ReactNode }): ReactNode => (
 );
 
 const MEMBER_TEXT: Partial<Record<ToolStatus, string>> = { allowed: "Allowed", ask: "Ask first" };
-const memberText = (s: ToolStatus) => STATUS_CHIP[s]?.text ?? MEMBER_TEXT[s] ?? "Off";
+const memberText = (s: ToolStatus, t: ShownTool | undefined) => {
+  const mode = MEMBER_TEXT[s] ?? "Off";
+  if (t?.blockWaits) return `${mode}. ${BLOCK_WAITS.text}`;
+  return (t ? chipOf(t)?.text : STATUS_CHIP[s]?.text) ?? mode;
+};
 
 function mixedText(row: ServiceRowView): string {
   const count = (s: ToolStatus) => row.members.filter((m) => m.status === s).length;
@@ -68,14 +83,18 @@ function mixedText(row: ServiceRowView): string {
   return `${parts.filter(Boolean).join(", ")}.`;
 }
 
-function rowNote(row: ServiceRowView): string | null {
+function rowNote(row: ServiceRowView, waits: number): string | null {
   const count = (s: ToolStatus) => row.members.filter((m) => m.status === s).length;
   const blocked = count("blocked");
   const missing = count("unavailable");
   const parts: string[] = [];
   if (row.state === "partly") parts.push(mixedText(row));
-  if (blocked || missing) {
-    const why = [blocked ? `${blocked} blocked for the pack` : "", missing ? `${missing} not offered by the service now` : ""].filter(Boolean);
+  if (blocked || waits || missing) {
+    const why = [
+      blocked ? `${blocked} blocked for the pack` : "",
+      waits ? `${waits} ${waits === 1 ? "block" : "blocks"} not in force yet` : "",
+      missing ? `${missing} not offered by the service now` : "",
+    ].filter(Boolean);
     parts.push(`${row.members.length - blocked - missing} of ${row.members.length} available (${why.join(", ")}).`);
   }
   return parts.length ? parts.join(" ") : null;
@@ -101,10 +120,10 @@ function Confirm({
         <ul className="text-xs">
           {names.map(({ name, description }) => (
             <li key={name} className="[overflow-wrap:anywhere]">
-              <code>{name}</code>
+              <code>{visible(name)}</code>
               {description ? (
                 <span className="block max-h-40 overflow-y-auto whitespace-pre-wrap text-muted-foreground">
-                  <bdi>{description}</bdi>
+                  <bdi>{visible(description)}</bdi>
                 </span>
               ) : null}
             </li>
@@ -135,11 +154,13 @@ function ReviewButtons({ askFirst, only, disabled, review }: ReviewProps): React
   ));
 }
 
-function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
+function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools: ShownTool[]; disabled: boolean; save: Save }): ReactNode {
   const [confirming, setConfirming] = useState<{ review: boolean; mode: "allow" | "ask"; hashes: string } | null>(null);
   const partly = row.members.some((m) => m.status === "ask") ? "Mixed" : "Partly allowed";
-  const chip = row.state === "partly" ? { tone: "warn" as const, text: partly } : STATUS_CHIP[row.state as ToolStatus];
-  const note = rowNote(row);
+  const waiting = tools.filter((t) => t.blockWaits && row.members.some((m) => m.name === t.name));
+  const stateChip = waiting.length && row.state !== "changed" ? BLOCK_WAITS : STATUS_CHIP[row.state as ToolStatus];
+  const chip = row.state === "partly" ? { tone: "warn" as const, text: partly } : stateChip;
+  const note = rowNote(row, waiting.length);
   const changed = row.needsReview.map((r) => r.tool);
   const rulesFor = (review: boolean, mode: "allow" | "ask"): ToolRule[] => {
     if (review) return mode === "ask" ? row.reviewAsk : row.needsReview;
@@ -162,6 +183,7 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
     <Item>
       <span className="min-w-0 flex-[1_1_12rem]">
         {row.label} {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
+        {tools.some((t) => t.pending && row.members.some((m) => m.name === t.name)) ? PENDING : null}
         <span className={`block ${HINT}`}>{row.reads}</span>
         {row.warning ? <span className="block text-xs font-medium">Warning: {row.warning}</span> : null}
         {note ? <span className="block text-xs">{note}</span> : null}
@@ -177,8 +199,8 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
       />
       {changed.length ? (
         <div className="flex w-full flex-col items-start gap-1 text-xs">
-          <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
-          {row.wasAsk.length ? <span className="[overflow-wrap:anywhere]">Was Ask first before: {row.wasAsk.join(", ")}</span> : null}
+          <span className="[overflow-wrap:anywhere]">{changed.map(visible).join(", ")}</span>
+          {row.wasAsk.length ? <span className="[overflow-wrap:anywhere]">Was Ask first before: {row.wasAsk.map(visible).join(", ")}</span> : null}
           <span className="flex flex-wrap gap-2">
             <ReviewButtons askFirst={row.wasAsk.length > 0} disabled={disabled} review={(m) => confirm(true, m)} />
           </span>
@@ -209,7 +231,11 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
         <ul className="flex flex-col gap-1 py-1 text-xs">
           {row.members.map((m) => (
             <li key={m.name} className="[overflow-wrap:anywhere]">
-              <code>{m.name}</code>: {memberText(m.status)}
+              <code>{visible(m.name)}</code>:{" "}
+              {memberText(
+                m.status,
+                tools.find((t) => t.name === m.name),
+              )}
             </li>
           ))}
         </ul>
@@ -245,8 +271,10 @@ export function ToolItem({
 }): ReactNode {
   const [more, setMore] = useState(false);
   const [reviewing, setReviewing] = useState<{ hash: string; mode: "allow" | "ask" } | null>(null);
-  const chip = STATUS_CHIP[tool.status];
+  const chip = chipOf(tool);
+  const status = shownStatus(tool);
   const description = locked ? "" : (tool.description ?? "");
+  const shown = visible(description);
   const rulesFor = (mode: "allow" | "ask"): ToolRule[] =>
     !locked && tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode, hash: tool.hash }] : [];
   const allow = noAllow ? [] : rulesFor("allow");
@@ -255,13 +283,13 @@ export function ToolItem({
   return (
     <Item>
       <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
-        <bdi>{label ?? tool.name}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
+        <bdi>{label ?? visible(tool.name)}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null} {tool.pending ? PENDING : null}
         {description ? (
-          <span className={`block whitespace-pre-wrap ${HINT} ${more ? "" : "line-clamp-2"}`}>
-            <bdi>{description}</bdi>
+          <span className={`whitespace-pre-wrap ${HINT} ${more ? "block" : "line-clamp-2"}`}>
+            <bdi>{shown}</bdi>
           </span>
         ) : null}
-        {description.length > 120 ? (
+        {shown.length > 40 || shown.includes("\n") ? (
           <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="min-h-11 text-xs underline md:min-h-6">
             {more ? "Show less" : "Show all"}
           </button>
@@ -274,8 +302,8 @@ export function ToolItem({
         ) : null}
       </span>
       <Choice
-        name={label ?? tool.name}
-        pressed={tool.status === "allowed" ? "allow" : tool.status === "ask" ? "ask" : "off"}
+        name={label ?? visible(tool.name)}
+        pressed={status === "allowed" ? "allow" : status === "ask" ? "ask" : "off"}
         allow={changed ? [] : allow}
         ask={changed ? [] : ask}
         off={[{ tool: tool.name, mode: "off" }]}
@@ -299,11 +327,11 @@ export function ToolItem({
         <Confirm
           text={
             <span className="block whitespace-pre-wrap [overflow-wrap:anywhere]">
-              <bdi>{description || "The service gives no description."}</bdi>
+              <bdi>{visible(description) || "The service gives no description."}</bdi>
             </span>
           }
           names={[{ name: tool.name }]}
-          label={`Confirm: ${reviewing.mode === "ask" ? "ask first for" : "allow"} ${tool.name}`}
+          label={`Confirm: ${reviewing.mode === "ask" ? "ask first for" : "allow"} ${visible(tool.name)}`}
           onCancel={() => setReviewing(null)}
           onConfirm={() => {
             setReviewing(null);
@@ -333,14 +361,37 @@ function ToolGroupList({ title, tools, disabled, save }: { title: string; tools:
   );
 }
 
-export function Tools({ service, tools, disabled, save }: { service: ConnectionKind; tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
+const ASK_WAITS = (
+  <p className={HINT}>Giving a tool more access starts once you confirm it on the computer. Going from Allow to Ask first needs no confirmation.</p>
+);
+
+export function Tools({
+  service,
+  tools,
+  disabled,
+  held = false,
+  save,
+}: {
+  service: ConnectionKind;
+  tools: ConnectionTool[];
+  disabled: boolean;
+  held?: boolean;
+  save: Save;
+}): ReactNode {
   const [search, setSearch] = useState("");
-  if (service === "posthog") return <PostHogRows tools={tools} disabled={disabled} save={save} />;
+  if (service === "posthog")
+    return (
+      <>
+        {held ? ASK_WAITS : null}
+        <PostHogRows tools={tools} disabled={disabled} save={save} />
+      </>
+    );
   const needle = search.trim().toLowerCase();
   const found = needle ? tools.filter((t) => `${t.name}\n${t.description ?? ""}`.toLowerCase().includes(needle)) : tools;
   return (
     <div className="flex flex-col gap-2">
       <p className={HINT}>The service says this about itself. It is not proof.</p>
+      {held ? ASK_WAITS : null}
       <input
         type="search"
         aria-label="Search tools"

@@ -64,6 +64,7 @@ import type {
   ThreadContextSchema,
   ThreadGitSchema,
   ThreadCostSchema,
+  ThreadCostSplitSchema,
   ThreadDetailSchema,
   ThreadModelSchema,
   ThreadPatchSchema,
@@ -636,6 +637,7 @@ export const ops = {
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
     /** The thread's token and cost totals from the usage ledger; `partial` when older ledger rows were left out. */
     cost: op<{ path: Id }, I<typeof ThreadCostSchema>>("GET", "/v1/threads/:id/cost"),
+    costSplit: op<{ path: Id }, I<typeof ThreadCostSplitSchema>>("GET", "/v1/threads/:id/cost-split"),
     /** The thread page git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` without a git workspace. */
     git: op<{ path: Id }, I<typeof ThreadGitSchema>>("GET", "/v1/threads/:id/git"),
     /** The thread's settings (tier, model, workspace) as wolfd answers them. */

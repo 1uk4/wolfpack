@@ -2,8 +2,7 @@ import type { ToolContext, ToolResult } from "@wolfpack/engine/extension";
 import type { ApprovalPort, ApprovalRequest, ListedTool } from "@wolfpack/gateway";
 import type { ConnectionRulesResponse } from "@wolfpack/protocol";
 import { loadThreads } from "../threads/threads.js";
-import type { Connections } from "./connections.js";
-import { ToolAskRefused, type ToolAskContext, type ToolAskPort } from "./tool-asks.js";
+import { ToolAskRefused, type Connections, type ToolAskContext, type ToolAskPort } from "@wolfpack/connections";
 
 type Service = ConnectionRulesResponse["connections"][number];
 
@@ -32,6 +31,13 @@ export interface AskFirstDeps {
 
 const answer = (text: string, isError: boolean): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError } : {}) });
 
+/** The thread a call's result goes back to: a subagent's answer goes to the thread that owns it. No record: the home thread. */
+export async function askingThread(den: string, c: ToolContext): Promise<string | undefined> {
+  const own = await c.conversation?.classify();
+  const owner = String(own?.kind === "task" ? own.ownerConversationId : c.conversationId);
+  return loadThreads(den).find((t) => t.conversationId === owner)?.id;
+}
+
 export function createAskFirst(d: AskFirstDeps): AskFirst {
   async function file(s: Service, tool: ListedTool, request: ApprovalRequest, c: ToolContext): Promise<{ id?: string; said: [ToolResult, string] }> {
     const held = d.connections.connection(s.id);
@@ -40,11 +46,8 @@ export function createAskFirst(d: AskFirstDeps): AskFirst {
     const stopped = () => ({ said: [answer("Not sent: the turn was stopped.", true), "stopped"] as [ToolResult, string] });
     let filing = false;
     try {
-      const own = await c.conversation?.classify();
+      const thread = await askingThread(d.den, c);
       if (c.signal?.aborted) return stopped();
-      // A subagent's answer goes to the thread that owns it. No record: the home thread.
-      const owner = String(own?.kind === "task" ? own.ownerConversationId : c.conversationId);
-      const thread = loadThreads(d.den).find((t) => t.conversationId === owner)?.id;
       const tokens = (await credential.tokens?.()) ?? [];
       const port = d.asks.port({
         service: s.service,

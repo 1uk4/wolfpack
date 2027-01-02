@@ -1,0 +1,37 @@
+{
+  "name": "@wolfpack/helper",
+  "description": "The locked helper: holds service keys under its own user, serves one socket per wolf user and applies only hub-signed changes.",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./main": "./dist/main.js",
+    "./install-main": "./dist/install/main.js",
+    "./confirm-main": "./dist/confirm/main.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"no lint configured for @wolfpack/helper\"",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/helper/src"
+  },
+  "dependencies": {
+    "@wolfpack/client": "*",
+    "@wolfpack/connections": "*",
+    "@wolfpack/gateway": "*",
+    "@wolfpack/protocol": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
+}

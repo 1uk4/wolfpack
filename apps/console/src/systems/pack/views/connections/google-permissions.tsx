@@ -2,6 +2,7 @@
 import type { Permissions } from "@wolfpack/protocol";
 import type { ReactNode } from "react";
 import { GOOGLE_PERMISSIONS_URL, permissionDifference } from "../../model/google";
+import { visible } from "../../model/helper";
 
 const TICK_ALL = "Sign in again and leave every box ticked.";
 
@@ -16,7 +17,7 @@ export function PermissionsLink(): ReactNode {
 const Names = ({ label, names }: { label: string; names: string[] }): ReactNode => (
   <p className="[overflow-wrap:anywhere]">
     <bdi>
-      {label}: {names.join(", ")}
+      {label}: {visible(names.join(", "))}
     </bdi>
   </p>
 );

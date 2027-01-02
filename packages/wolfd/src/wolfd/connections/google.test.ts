@@ -9,7 +9,7 @@ import { fakeGoogleApi, googleUrl, storedSignIn, TOKEN } from "./__fixtures__/go
 import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
 import { fakeService, signInState, type SignInState } from "./__fixtures__/service.js";
-import { createConnections, type Connections } from "./connections.js";
+import { createConnections, type Connections } from "@wolfpack/connections";
 
 const ID = "cn-g";
 let den = "";

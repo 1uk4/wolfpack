@@ -1,6 +1,6 @@
 import { createV1Client } from "@wolfpack/client";
 import { connectionSealContext, generateMachineKeyPair, googleClientSealContext, signInSealContext, unseal } from "@wolfpack/client/runtime";
-import type { ConnectionsHub, SealPort, ToolAsksHub } from "../ports/connections.js";
+import type { ConnectionsHub, RuleSource, SealPort, ToolAsksHub } from "@wolfpack/connections";
 import type { HubTarget } from "../ports/hub.js";
 
 export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, googleClientSealContext, signInSealContext, unseal };
@@ -43,7 +43,7 @@ export function toolAsksHub(target: HubTarget, name: string, limits: Limits = {}
   };
 }
 
-export function connectionsHub(target: HubTarget, name: string, limits: Limits = {}): ConnectionsHub {
+export function connectionsHub(target: HubTarget, name: string, limits: Limits = {}): ConnectionsHub & RuleSource {
   const api = connectionsApi(target, limits);
   return {
     registerKey: (publicKey) => api.registerKey({ path: { name }, body: { publicKey } }),

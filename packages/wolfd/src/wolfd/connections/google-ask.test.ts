@@ -11,9 +11,9 @@ import { fakeGoogleApi, googleUrl, storedSignIn, TOKEN } from "./__fixtures__/go
 import { testOptions } from "./__fixtures__/options.js";
 import { fakeService, signInState } from "./__fixtures__/service.js";
 import { createAskFirst } from "./ask-first.js";
-import { createConnections, type Connections } from "./connections.js";
-import { createToolAsks } from "./tool-asks.js";
+import { createConnections, createToolAskLedger, createToolAsks, type Connections } from "@wolfpack/connections";
 import { createServiceToolsExtension } from "./tools.js";
+import { denFolder } from "./den-folder.js";
 
 const ID = "cn-g";
 const GUESTS = ["bob@example.com", "carol@example.com"];
@@ -57,9 +57,10 @@ afterEach(async () => {
 const engine = createEngine;
 function createEngine() {
   return createToolAsks({
-    den,
+    ledger: createToolAskLedger(denFolder(den)),
     wolf: "w1",
     hub: toolAsksHub({ url: hub.url, token: "t" }, "w1"),
+    authorize: async (id, claim) => (await toolAsksHub({ url: hub.url, token: "t" }, "w1").claim(id, claim)).ask,
     withConnection: connections.withConnection,
     toolHash: connections.toolHash,
     runFor: connections.runFor,

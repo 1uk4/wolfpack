@@ -23,6 +23,7 @@ export type StoredConnection = Omit<Connection, "wolf" | "keyPending" | "signInP
   seedRules?: true;
   pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number; revokeAll?: true };
   signingOut?: { changeId: string; seq: number };
+  helperId?: string;
 };
 
 const PENDING_KINDS = ["key", "disconnect", "sign_in_start", "sign_in_finish"] as const;
@@ -42,7 +43,8 @@ function parseState(wolf: string, raw: unknown): WolfState {
   for (const id of s.usedChangeIds) ConnectionChangeIdSchema.parse(id);
   for (const c of s.connections) {
     c.auth ??= "key";
-    const { hasKey, allow, ask, capturedAt, omitted, seedRules, pending, signingOut, ...rest } = c;
+    const { hasKey, allow, ask, capturedAt, omitted, seedRules, pending, signingOut, helperId, ...rest } = c;
+    need(rest.runsOn !== "helper" || typeof helperId === "string");
     need(rest.auth === "oauth" || rest.keyHeader !== undefined);
     if (signingOut) {
       need(Number.isInteger(signingOut.seq));

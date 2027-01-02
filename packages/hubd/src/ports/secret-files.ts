@@ -29,6 +29,7 @@ export interface SecretFilesPort {
   mtimeMs(path: string): number;
   /** Permission bits (`mode & 0o777`). Throws when it cannot be statted. */
   permissions(path: string): number;
+  owner(path: string): number;
   /** Create the lock exclusively (`wx`, mode 0600) holding `nonce`. Throws EEXIST when it is taken. */
   createLock(lock: string, nonce: string): void;
   /** Remove the lock only while it still holds `nonce`. Throws when the lock cannot be read. */
@@ -84,6 +85,7 @@ export function createSecretFilesPort(): SecretFilesPort {
       }
       if (opts?.durable) syncDirectory(dirname(file));
     },
+    owner: (path) => statSync(path).uid,
     stat(path) {
       const st = statSync(path, { bigint: true });
       return { mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, size: st.size, ino: st.ino, mtimeMs: Number(st.mtimeMs) };

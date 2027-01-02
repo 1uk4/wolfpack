@@ -27,7 +27,6 @@ import { SubagentModalProvider } from "./subagent-modal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { StatusPanel } from "./status-panel";
-import { CompactionSize } from "./compaction-size";
 import { ThreadGitRow } from "./thread-git-row";
 import { useThreadContext } from "./use-thread-context";
 import { useRefreshOnWolfSettings } from "../../../shared/query/frame-hooks";
@@ -59,6 +58,8 @@ import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./thread-header";
 import { ThreadStatus } from "./thread-status";
+import { ThreadStats } from "./header/thread-stats";
+import { activeChildren } from "../model/children";
 import { TurnTimer } from "./header-items";
 import { StallNotice } from "./stall-notice";
 import { ThreadSkeleton } from "./thread-skeleton";
@@ -305,7 +306,6 @@ function ThreadPageBody({
       <StatusPanel
         key={id}
         threadId={id}
-        context={threadContext}
         feature={taskModel ?? null}
         objects={blocks}
         {...(boundTask ? { boundTask } : {})}
@@ -316,16 +316,6 @@ function ThreadPageBody({
           setHiddenTick((n) => n + 1);
         }}
         onOpenWork={openTask}
-        turnRunning={turnRunning}
-        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} /> } : {})}
-        {...(api.compact
-          ? {
-              onCompact: async () => {
-                await api.compact!(id);
-                await refreshContext();
-              },
-            }
-          : {})}
         onOpenView={(kind, vid) => {
           if (!hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), kind)) return;
           if (openPanel("viewer", { kind, id: vid })) return;
@@ -372,12 +362,53 @@ function ThreadPageBody({
     });
     if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
   }
+  const head = snapshot.thread as { kind?: string; parentThreadId?: string; turnStartedAt?: string } | null;
+  const statsKind = head?.parentThreadId || head?.kind === "subagent" ? "helper" : isHome ? "home" : "feature";
+  const questions = snapshot.cards.filter((c) => !isHandoffCard(c)).reduce((n, c) => n + c.card.fields.length, 0);
   usePaneHeader(
     inPane && active
       ? {
           title: headTitle,
           leading: lead,
-          status: <ThreadStatus threadId={id} working={working} activity={snapshot.activity} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
+          status: (
+            <ThreadStatus
+              threadId={id}
+              working={working}
+              activity={snapshot.activity}
+              state={snapshot.connection}
+              facts={{
+                turnStartedAt: head?.turnStartedAt ?? listed?.turnStartedAt,
+                compacting: threadContext?.compacting === true,
+                questions,
+                needsYou: (loaded ? snapshot.thread?.status : listed?.status) === "needs-you",
+              }}
+            />
+          ),
+          ...(loaded
+            ? {
+                stats: (
+                  <ThreadStats
+                    key={id}
+                    threadId={id}
+                    wolf={snapshot.thread?.wolf ?? wolfName ?? ""}
+                    kind={statsKind}
+                    context={threadContext}
+                    tasks={taskModel ?? null}
+                    helpers={activeChildren(kids)}
+                    turnRunning={turnRunning}
+                    mergeTarget={(snapshot.thread as { mergeTarget?: string } | null)?.mergeTarget ?? listed?.mergeTarget}
+                    {...(api.compact
+                      ? {
+                          onCompact: async () => {
+                            await api.compact!(id);
+                            await refreshContext();
+                          },
+                        }
+                      : {})}
+                  />
+                ),
+              }
+            : {}),
           items: panelItems,
           actions: menu,
         }

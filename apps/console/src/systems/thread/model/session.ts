@@ -4,7 +4,7 @@
 import type { Attachment, CardAnswers, PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
-import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
+import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type LiveTurn, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
@@ -150,6 +150,33 @@ function readableError(text: string | null): string | null {
 }
 
 const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
+
+function cutResumedTurn(row: ThreadMessage, live: LiveTurn): ThreadMessage {
+  const first = live.tools[0];
+  const tools = row.tools ?? [];
+  const i = tools.findLastIndex((t) => t.callId === first?.callId);
+  if (i < 0 || !tools.slice(0, i).some((t) => t.card) || !tools.slice(i).every((t, n) => t.callId === live.tools[n]?.callId)) return row;
+  const end = tools[i]!.textOffset;
+  const own = first!.textOffset;
+  if (end === undefined || own === undefined) return row;
+  const head = row.text.slice(0, Math.max(0, end - own));
+  const sure = end >= own && row.text.slice(head.length, end) === live.text.slice(0, own) && (own === 0 || head === "" || head.endsWith("\n\n"));
+  return { ...row, tools: tools.slice(0, i), text: sure ? head.replace(/\n\n$/, "") : row.text };
+}
+
+function keepLive(view: ThreadView, detail: ThreadDetail): ThreadView {
+  const since = Date.parse(detail.turnStartedAt ?? "");
+  const prior = detail.messages.findLast((m) => m.role === "assistant" && m.compaction === undefined && Date.parse(m.at) < since);
+  const next = detail.messages[detail.messages.indexOf(prior!) + 1];
+  const prompted = next?.role === "user" && !(Date.parse(next.at) > since);
+  const messages = detail.messages.flatMap((m) => {
+    if (m === prior) return [prompted ? m : cutResumedTurn(m, view.live!)];
+    if (m.role !== "assistant" || m.compaction !== undefined || !(Date.parse(m.at) >= since)) return [m];
+    const { tools: _t, ...row } = m;
+    return m.objects ? [{ ...row, text: "" }] : [];
+  });
+  return { ...viewFromDetail({ ...detail, messages }), live: view.live, lastEventId: view.lastEventId };
+}
 
 /** The closed cards of the loaded messages. A call whose card is still pending is not settled. */
 function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Record<string, CardCall> {
@@ -381,7 +408,8 @@ export class ThreadSession {
   /** A thread read through getThread (the detail fallback, or the /api source). */
   applyDetail = (detail: ThreadDetail): void => {
     const loaded = [...this.older, ...this.view.messages];
-    this.view = this.withoutClosed(viewFromDetail(detail));
+    const next = detail.busy && this.view.live ? keepLive(this.view, detail) : viewFromDetail(detail);
+    this.view = this.withoutClosed(next);
     this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
     this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
     this.change();

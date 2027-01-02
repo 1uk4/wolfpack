@@ -64,6 +64,9 @@ describe("thread cost", () => {
       since: first.since,
     });
     expect(typeof first.since).toBe("string");
+    const split = await tw.client.v1.threads.costSplit({ path: { id: tw.home } });
+    expect(split.own).toMatchObject({ calls: 2, apiUsd: 0.75 });
+    expect(split.featureThreads).toMatchObject({ calls: 1, apiUsd: 9 });
     expect((await tw.client.v1.threads.cost({ path: { id: other } })).input).toBe(100);
     // A subscription row lands in notionalUsd, never in apiUsd.
     appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "acme-llm", billing: "subscription" }]);

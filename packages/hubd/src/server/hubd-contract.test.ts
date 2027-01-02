@@ -3,9 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
+import { generateMachineKeyPair, helperTokenSealContext, unseal } from "@wolfpack/client/runtime";
 import { V1_ROUTES } from "@wolfpack/protocol";
 import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/testing";
 import { createHubServer, type HubServer } from "../server.js";
+import { loadOrCreateHelperKey } from "../adapters/helper-key.js";
+import { createHelperStore } from "../services/helpers/helper-store.js";
 import { bearer, seedTokens, standardCast, workerTokenFor } from "../testing/tokens.js";
 import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "../testing/fixture.js";
 
@@ -16,6 +19,7 @@ const operator: Record<string, string> = {};
 const wolf: Record<string, string> = {};
 const wolf2: Record<string, string> = {};
 const sender: Record<string, string> = {};
+const helper: Record<string, string> = {};
 // Real ids for the `:param` routes, so a 404 means a missing route rather than a missing item. Wolf w1 and host h1 come from standardCast; the fixture domain is seeded.
 const thread = "w1%2Fhome";
 const fixtures: Record<string, string> = {};
@@ -93,6 +97,7 @@ for (const r of [
   "GET /v1/threads/:id/context",
   "GET /v1/threads/:id/git",
   "GET /v1/threads/:id/cost",
+  "GET /v1/threads/:id/cost-split",
   "GET /v1/threads/:id/cards/:callId",
   "PUT /v1/threads/:id/cards/:callId/pages/:page/draft",
   "PUT /v1/threads/:id/cards/:callId/note",
@@ -198,6 +203,22 @@ beforeAll(async () => {
     body: JSON.stringify({ wolf: "w1", label: "fixture" }),
   });
   Object.assign(sender, bearer(((await made.json()) as { key: string }).key));
+  loadOrCreateHelperKey(dataDir);
+  const helperKeys = await generateMachineKeyPair();
+  const enrolled = await fetch(`${url}/v1/helper/enrol`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: createHelperStore(dataDir).mintCode("h1").code,
+      hostId: "h1",
+      helperId: "helper-contract",
+      publicKey: helperKeys.publicKey,
+      wolves: [{ user: "alpha", wolfIds: ["w1"] }],
+    }),
+  });
+  const { sealedToken } = (await enrolled.json()) as { sealedToken: string };
+  const context = helperTokenSealContext({ hostId: "h1", helperId: "helper-contract" });
+  Object.assign(helper, bearer((await unseal(helperKeys.privateKeyPkcs8, sealedToken, context)).key));
   // A pending approval request, for the reject route's fixture id.
   const filed = await fetch(`${url}/v1/work/${seeded.tasks[1]}/requests`, {
     method: "POST",
@@ -241,12 +262,17 @@ for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
 const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));
 const MACHINE_ONLY = new Set(["POST /v1/limits"]);
 const SEND_KEY_ONLY = new Set(["POST /v1/send"]);
+const HELPER_ONLY = new Set(["GET /v1/helper/changes", "POST /v1/helper/ack", "PUT /v1/helper/status", "PUT /v1/helper/catalogue", "PUT /v1/helper/ask"]);
 runConformanceSuite(() => url, {
   headers: operator,
   mode: "strict",
   fixtures,
   routes: probed.filter(
-    (r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`) && !SEND_KEY_ONLY.has(`${r.method} ${r.path}`),
+    (r) =>
+      !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) &&
+      !MACHINE_ONLY.has(`${r.method} ${r.path}`) &&
+      !SEND_KEY_ONLY.has(`${r.method} ${r.path}`) &&
+      !HELPER_ONLY.has(`${r.method} ${r.path}`),
   ),
 });
 runConformanceSuite(() => url, {
@@ -263,4 +289,11 @@ runConformanceSuite(() => url, {
   routes: probed.filter((r) => MACHINE_ONLY.has(`${r.method} ${r.path}`)),
 });
 runConformanceSuite(() => url, { headers: wolf, mode: "strict", fixtures, routes: probed.filter((r) => OWN_WOLF_ONLY.has(`${r.method} ${r.path}`)) });
+runConformanceSuite(() => url, {
+  headers: helper,
+  mode: "strict",
+  fixtures,
+  undeclaredProbes: [],
+  routes: probed.filter((r) => HELPER_ONLY.has(`${r.method} ${r.path}`)),
+});
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

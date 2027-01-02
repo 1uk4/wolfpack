@@ -64,6 +64,48 @@ export const ThreadCostSchema = z
   })
   .strict();
 export type ThreadCost = z.infer<typeof ThreadCostSchema>;
+
+/** Sums over a set of model calls. The three USD kinds are never summed; `otherUsd` also holds calls with no billing tag. `unpriced` calls have no known price: show "not counted", never $0. */
+export const CostSumsSchema = z
+  .object({
+    calls: z.number().int().nonnegative(),
+    input: z.number().nonnegative(),
+    output: z.number().nonnegative(),
+    cacheRead: z.number().nonnegative(),
+    cacheWrite: z.number().nonnegative(),
+    apiUsd: z.number().nonnegative(),
+    notionalUsd: z.number().nonnegative(),
+    otherUsd: z.number().nonnegative(),
+    unpriced: z.number().int().nonnegative(),
+  })
+  .strict();
+export type CostSums = z.infer<typeof CostSumsSchema>;
+/**
+ * A thread's cost with its helpers (GET /v1/threads/:id/cost-split). `total` = `own` + every `byAgent` row. Its own route because
+ * `ThreadCostSchema` is strict: an older console would reject new fields there, and an older wolfd answers 404 here.
+ */
+export const ThreadCostSplitSchema = z
+  .object({
+    total: CostSumsSchema,
+    own: CostSumsSchema,
+    helperCount: z.number().int().nonnegative(),
+    byAgent: z.array(z.object({ agent: z.string(), count: z.number().int().nonnegative(), sums: CostSumsSchema }).strict()),
+    /** Helpers included; `taskId` null is the work between tasks. */
+    byTask: z.array(z.object({ taskId: z.string().nullable(), sums: CostSumsSchema }).strict()),
+    /** The owner's calendar date now, and the last 10 days with calls, newest first, helpers included. */
+    today: z.string(),
+    byDay: z.array(z.object({ day: z.string(), sums: CostSumsSchema }).strict()),
+    /** The most expensive helpers, dearest first, at most 5. */
+    topHelpers: z.array(
+      z.object({ id: z.string(), name: z.string().optional(), agent: z.string(), taskId: z.string().optional(), sums: CostSumsSchema }).strict(),
+    ),
+    /** Home thread only: all feature threads with their helpers. Never part of `total`. */
+    featureThreads: CostSumsSchema.optional(),
+    partial: z.boolean(),
+    since: IsoSchema.optional(),
+  })
+  .strict();
+export type ThreadCostSplit = z.infer<typeof ThreadCostSplitSchema>;
 // ---- /header git tree ---------------------------------------------------------------------------------------------
 
 // --------------------------------------------------------------- events

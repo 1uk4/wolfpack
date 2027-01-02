@@ -19,7 +19,7 @@ const action = (over: Partial<Extract<AskAction, { argsJson: string }>> = {}): A
 
 const ask = (name: string, over: Partial<ShownAsk> = {}): ShownAsk => ({
   id: `ask-demo-${name}`,
-  action: action(),
+  action: action(over.helperUser ? { summary: "" } : {}),
   state: "pending",
   filedAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + 23 * 3_600_000).toISOString(),
@@ -61,6 +61,10 @@ const samples = (): ShownAsk[] => [
   ask("expired", { state: "expired" }),
   ask("void", { state: "void", reason: "the tool's definition changed" }),
   ask("fail"),
+  ask("helper", { helperUser: "builder" }),
+  ask("helper-approved", { helperUser: "builder", state: "approved" }),
+  ask("helper-error", { helperUser: "builder", state: "done", serviceError: true }),
+  ask("helper-unknown", { helperUser: "builder", state: "unknown" }),
 ];
 
 export const isDemoAsk = (id: string): boolean => (process.env.NODE_ENV !== "production" || DESIGN_CATALOGUE_ENABLED) && id.startsWith("ask-demo-");
@@ -84,7 +88,7 @@ export const demoAskApi: ToolAskApi = {
   getRequest: async ({ path }) => {
     const found = asks().get(path.rid);
     if (!found) throw refuse("not_found", "no such request");
-    return { request: { kind: "tool_call", ask: found } } as never;
+    return { request: { kind: "tool_call", ask: found, helperUser: found.helperUser } } as never;
   },
   listRequests: async () => ({ requests: [] }),
   approveRequest: async ({ path }) => decide(path.rid, "approved"),

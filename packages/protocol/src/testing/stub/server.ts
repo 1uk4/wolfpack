@@ -273,6 +273,12 @@ export class StubServer {
         this.thread(params.id);
         return this.json(res, 200, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
       }
+      case "getThreadCostSplit": {
+        this.thread(params.id);
+        const zero = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 };
+        const today = new Date().toISOString().slice(0, 10);
+        return this.json(res, 200, { total: zero, own: zero, helperCount: 0, byAgent: [], byTask: [], today, byDay: [], topHelpers: [], partial: false });
+      }
       case "getThreadGit": {
         const t = this.thread(params.id);
         const ws = t.summary.workspace;

@@ -1,7 +1,7 @@
 "use client";
 // Thread's hooks: what /threads calls to get its adapter and the composer's ports.
 import { useQueryClient } from "@tanstack/react-query";
-import type { ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
+import type { ThreadCost, ThreadCostSplit, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -16,6 +16,7 @@ import {
   featureThreadQuery,
   workRecordQuery,
   costQuery,
+  costSplitQuery,
   draftPortFor,
   gitQuery,
   keys,
@@ -81,6 +82,11 @@ export function useThreadGit(threadId: string): QueryShape<ThreadGit | null> {
 /** One thread's usage totals (null: the server does not know the thread). Refreshed by `useThreadTurnEnd`. */
 export function useThreadCost(threadId: string): QueryShape<ThreadCost | null> {
   return useServiceQuery(costQuery(useRuntime().client.api, threadId));
+}
+
+export function useThreadCostSplit(threadId: string | null): QueryShape<ThreadCostSplit | null> {
+  const api = useRuntime().client.api;
+  return useServiceQuery(threadId ? costSplitQuery(api, threadId) : null);
 }
 
 /** Call with the thread's working flag: when a turn ends (true to false) the git row and cost are read again, and the cost once more COST_SETTLE_MS later (cancelled on unmount). */

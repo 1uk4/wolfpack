@@ -68,7 +68,17 @@ import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
-import { barCardClass, barReserve, clearReserve, floatingBottom, fullHeightRoute, FLOATING_MAX_HEIGHT, paneSections, reservedPanes } from "./bar-reserve";
+import {
+  barCardClass,
+  barReserve,
+  clearReserve,
+  floatingBottom,
+  fullHeightRoute,
+  FLOATING_MAX_HEIGHT,
+  paneSections,
+  reservedPanes,
+  viewportBottom,
+} from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
 import { setVizMode, useVizActive } from "./viz-mode";
@@ -392,7 +402,7 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, window.innerHeight));
+      root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, viewportBottom()));
       const secs = paneSections();
       const panes = secs.map((s) => {
         const index = Number(s.dataset.pane);

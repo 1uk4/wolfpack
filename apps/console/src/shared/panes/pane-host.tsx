@@ -224,7 +224,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
               data-pane={i}
               data-focused={layout.focus === i ? "true" : undefined}
               style={style}
-              className={`relative flex min-w-0 flex-col md:min-h-0 data-bar-reserve:pb-(--chat-bar-reserve) ${split ? "overflow-y-auto overflow-x-hidden" : "flex-1 md:overflow-y-auto md:overflow-x-hidden"}`}
+              className={`relative flex min-w-0 flex-col md:min-h-0 data-bar-reserve:pb-[max(0px,calc(var(--chat-bar-reserve)_-_var(--tab-bar-h)))] ${split ? "overflow-y-auto overflow-x-hidden" : "flex-1 md:overflow-y-auto md:overflow-x-hidden"}`}
               onPointerDownCapture={() => ctl.focus(i)}
               onFocusCapture={() => ctl.focus(i)}
               onClick={(e) => onLinkClick(e, i, ctl)}

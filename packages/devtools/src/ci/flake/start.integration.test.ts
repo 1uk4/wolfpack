@@ -3,7 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runCollect } from "./collect.js";
+import { runFinish } from "./finish.js";
 import { testId } from "./parse.js";
+import { writeProof } from "./proof.js";
 import { runStart, type StartPort } from "./start.js";
 import { contentHash, type Git } from "./state.js";
 
@@ -44,15 +47,15 @@ const line = JSON.stringify({
   ...{ job: "j", sha: "a", branch: "b", date: "2026-03-01T00:00:00Z", url: "u", status: "confirmed" },
 });
 
-function start(...argv: string[]): Promise<void> {
-  const port: StartPort = {
+function port(gh: StartPort["gh"] = () => "[]"): StartPort {
+  return {
     home: join(root, "flakes"),
     self: { pid: 100, pidStart: "me" },
     processStart: () => undefined,
     packageBuild: () => ({ cmd: "build", args: [] }),
     buildSteps: () => [],
     step: async () => "ok",
-    gh: () => "[]",
+    gh,
     git,
     readLog: () => `${line}\n`,
     appendLog: () => {},
@@ -60,8 +63,9 @@ function start(...argv: string[]): Promise<void> {
     print: () => {},
     warn: () => {},
   };
-  return runStart([id, ...argv], port);
 }
+
+const start = (...argv: string[]): Promise<void> => runStart([id, ...argv], port());
 
 const worktree = (): string => join(root, "flakes", "runs", id, "worktree");
 const inTree = (args: string[]): string => git(["-C", worktree(), ...args]).trim();
@@ -109,6 +113,41 @@ describe("ci flake start on a real repository", () => {
     await expect(start()).rejects.toMatchObject({ exitCode: 6 });
     expect(readFileSync(join(worktree(), "fix.ts"), "utf8")).toBe("work\n");
     expect(inTree(["rev-parse", "HEAD"])).toBe(head);
+  });
+
+  it("keeps a collected run until it is finished", async () => {
+    await start();
+    writeFileSync(join(worktree(), "fix.ts"), "work\n");
+    inTree(["add", "-A"]);
+    inTree(["commit", "-qm", "fix"]);
+    inTree(["push", "-q", "origin", `flake/${id}`]);
+    const dir = join(root, "flakes", "runs", id);
+    const { baseSha } = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as { baseSha: string };
+    writeProof(dir, { id, baseSha, tree: contentHash(git, worktree()), flags: [] } as unknown as Parameters<typeof writeProof>[1]);
+    const body = join(root, "body.md");
+    writeFileSync(body, "Fix.\n");
+
+    const prs: { headRefName: string }[] = [];
+    const github = port((args) => {
+      const of = (flag: string) => args[args.indexOf(flag) + 1]!;
+      if (args[1] === "create") {
+        const pr = { url: "https://example.test/pr/1", body: of("--body"), headRefName: of("--head"), baseRefName: of("--base"), state: "OPEN" };
+        prs.push({ ...pr, isCrossRepository: false } as (typeof prs)[number]);
+        return pr.url;
+      }
+      const head = args.includes("--head") ? of("--head") : undefined;
+      const found = prs.filter((p) => !head || p.headRefName === head);
+      return JSON.stringify(found.map((p) => ({ ...p, headRefOid: git(["ls-remote", "origin", `refs/heads/${p.headRefName}`]).split("\t")[0] })));
+    });
+    const collect = () => runCollect([id, "--body", body], github);
+    await collect();
+    later();
+    await expect(start()).rejects.toMatchObject({ exitCode: 6, message: expect.stringContaining(`ci flake collect ${id} --body <file>\` again`) });
+    expect(existsSync(join(worktree(), "fix.ts"))).toBe(true);
+    await collect();
+    await runFinish([id, "--outcome", "fixed"], github);
+    await start();
+    expect(existsSync(join(worktree(), "fix.ts"))).toBe(false);
   });
 
   it("hashes worktree content, untracked files included, without touching the index", async () => {

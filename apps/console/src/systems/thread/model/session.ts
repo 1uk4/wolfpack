@@ -4,7 +4,7 @@
 import type { Attachment, CardAnswers, PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
-import { activityLabel, emptyThreadView, finishedBefore, keepLive, keptWhole, reduceThread, viewFromDetail, type ThreadView } from "./index";
+import { activityLabel, emptyThreadView, keepLive, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
@@ -402,11 +402,7 @@ export class ThreadSession {
       const loaded = [...this.older, ...this.view.messages];
       this.view = this.withoutClosed(reduceThread(this.view, event));
       const tail = event.thread.messages.at(-1);
-      let movedToLive = this.view.messages.at(-1)?.id === tail?.id ? undefined : tail?.id;
-      if (movedToLive !== undefined && finishedBefore(tail!, loaded, this.view.live)) {
-        this.view = keptWhole(this.view, tail!);
-        movedToLive = undefined;
-      }
+      const movedToLive = this.view.messages.at(-1)?.id === tail?.id ? undefined : tail?.id;
       this.swapBase(
         loaded.filter((m) => m.id !== movedToLive),
         this.view.messages,

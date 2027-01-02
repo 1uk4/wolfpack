@@ -15,9 +15,13 @@ fi
 if [ "$#" -eq 0 ]; then
   # tests sit next to their sources, so collect recursively.
   set -- $(find src scripts -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) | sort)
-  # CONSOLE_TEST_SHARD=N/M (CI) runs only shard N of M of the sorted list; unset runs everything.
+  # CONSOLE_TEST_SHARD=N/M (CI) runs only shard N of M (split by time); unset runs everything.
   if [ -n "${CONSOLE_TEST_SHARD:-}" ]; then
-    set -- $(node scripts/shard-files.mjs "$CONSOLE_TEST_SHARD" "$@")
+    if ! shard=$(node scripts/shard-files.mjs "$CONSOLE_TEST_SHARD" "$@") || [ -z "$shard" ]; then
+      echo "test.sh: shard $CONSOLE_TEST_SHARD: the split failed or gave no files" >&2
+      exit 1
+    fi
+    set -- $shard
   fi
 fi
 REPORTERS=()

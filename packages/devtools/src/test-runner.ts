@@ -433,6 +433,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         ? [
             resolved.bin,
             "--test",
+            "--test-force-exit",
             `--test-timeout=${o.fileTimeoutMs ?? CONSOLE_FILE_TIMEOUT_MS}`,
             `--test-concurrency=${o.settings.workersPerRun}`,
             ...(plan.namePattern !== undefined ? [`--test-name-pattern=${plan.namePattern}`] : []),

@@ -27,7 +27,7 @@ import { placeholdersIn as placeholdersOf } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "@wolfpack/engine/providers/dropped-call.js";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import { childInstructions, describeChange } from "./delivery-text.js";
+import { childInstructions, describeChange, freshStartPrompt } from "./delivery-text.js";
 import { contractText } from "./zod-contract.js";
 import * as mem from "@wolfpack/memory";
 import * as cons from "@wolfpack/memory/consolidation";
@@ -532,6 +532,13 @@ function deliveryEntries(): CatalogEntry[] {
       "main wolf; written by wolfd, no model call",
       "packages/wolfd/src/wolfd/threads/task-notice.ts describeChange",
       describeChange({ stage: "in_build", record: "a" }, { stage: "shipped", record: "b" }),
+    ),
+    del(
+      "fresh-start-page",
+      "Fresh start: write the handoff page",
+      "home thread, when the owner presses Fresh start",
+      "packages/prompts/src/delivery-text.ts freshStartPrompt",
+      freshStartPrompt("<press id>", "<notes side file>", "<date>"),
     ),
     del(
       "ask-answer-submitted",

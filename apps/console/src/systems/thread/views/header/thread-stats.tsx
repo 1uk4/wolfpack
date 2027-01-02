@@ -7,6 +7,7 @@ import { useThreadCost, useThreadCostSplit } from "../../hooks";
 import type { FeatureModel } from "../../model/feature-progress";
 import { costFigure, money, ringOf, todayFigure, type Figure, type Ring } from "../../model/header/thread-stats";
 import { costLabel } from "../../model/thread-meta";
+import type { FreshStartButton } from "../fresh-start";
 import { ThreadDetails } from "./thread-details";
 import { useCompaction, useDetailsOpen } from "./use-thread-details";
 
@@ -60,6 +61,7 @@ export function ThreadStats({
   turnRunning = false,
   onCompact,
   mergeTarget,
+  fresh,
 }: {
   threadId: string;
   wolf: string;
@@ -70,6 +72,7 @@ export function ThreadStats({
   turnRunning?: boolean;
   onCompact?: (() => Promise<unknown>) | undefined;
   mergeTarget?: string | undefined;
+  fresh?: FreshStartButton | undefined;
 }): ReactNode {
   const helper = kind === "helper";
   const costQ = useThreadCost(threadId);
@@ -155,7 +158,7 @@ export function ThreadStats({
           mergeTarget={mergeTarget}
           splitQ={splitQ}
           costQ={costQ}
-          compaction={{ ...compaction, turnRunning, available: onCompact !== undefined }}
+          compaction={{ ...compaction, turnRunning, available: onCompact !== undefined, fresh }}
         />
       </PopoverContent>
     </Popover>

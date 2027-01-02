@@ -14,6 +14,7 @@ import { NodeExecutionEnv } from "../../packages/wolfd/node_modules/@earendil-wo
 import { openNodeSqliteStorage } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { seedWatermark } from "./unified.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { freshStart, memoryFlushes } from "@wolfpack/engine/turn/fresh-start.js";
 import { attachConversationReader, conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
@@ -55,15 +56,11 @@ async function openHost(
   registry.install(parkExtension);
   const reasons: string[] = [];
   registry.install(adaptToDurable({ name: "reason-spy", hooks: { beforeCompact: (c) => void reasons.push(c.reason) } }, { wolfDen: dir, wolfName: "w" }));
-  registry.install(
-    adaptToDurable(
-      createMemoryExtension(
-        { live: true, engine: stub.engine, ...opts.memory },
-        { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} },
-      ),
-      { wolfDen: dir, wolfName: "w" },
-    ),
+  const memory = adaptToDurable(
+    createMemoryExtension({ live: true, engine: stub.engine, ...opts.memory }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }),
+    { wolfDen: dir, wolfName: "w" },
   );
+  registry.install(memory);
   const harness = await Harness.open(
     await openNodeSqliteStorage(join(dir, "session.sqlite")),
     {
@@ -80,7 +77,7 @@ async function openHost(
     await harness.close(ctx);
   });
   const agent = { model: { provider: sm.provider, modelId: sm.modelId } };
-  return { dir, stub, harness, agent, reasons };
+  return { dir, stub, harness, agent, reasons, memory };
 }
 
 async function waitFor(cond: () => boolean, ms = 4000): Promise<void> {
@@ -198,6 +195,21 @@ describe("pre-compaction capture", () => {
     const t0 = Date.now();
     expect(await compact(harness, root)).toBe(true);
     expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it("a hung engine refuses a fresh start at the deadline", async () => {
+    const { dir, stub, harness, agent, memory } = await openHost(
+      ["R1"].map((t) => fauxAssistantMessage(t)),
+      { memory: { compactFlushTimeoutMs: 200 } },
+    );
+    const root = await harness.root(ctx, { agent });
+    harness.resume();
+    await turns(root, "U", 1, dir);
+    stub.engine.call = (() => new Promise(() => {})) as never;
+    const request = { requestId: "r1", page: () => "page", blocked: () => undefined };
+    await expect(freshStart(harness, root.id, memoryFlushes([memory]), request)).rejects.toMatchObject({
+      message: "Your wolf's memory couldn't be saved yet. Try again.",
+    });
   });
 
   it("a threshold (generation-owned) compaction flushes too", async () => {

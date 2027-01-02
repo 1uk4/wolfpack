@@ -54,11 +54,11 @@ export const parseWolfMessageMarker = (text: string): WolfMessageMarker | undefi
 /**
  * wolfd's notice that the owner declined a message this wolf sent (work-wolfpack-HzfOrzB). Same placement, a system notice:
  *
- *   The owner declined your message to wolf <wolf> (<message id>). It was not delivered. Reason: <reason>
+ *   The owner declined your message to wolf <wolf> (<message id>). It was not delivered. Reason: <reason> The message was: <text>
  *
  *   [wolf-declined id=<message id>]
  *
- * ` to wolf <wolf>` and ` Reason: <reason>` are each absent when unknown. A console parser may copy:
+ * ` to wolf <wolf>`, ` Reason: <reason>` and the message's text are each absent when unknown. A console parser may copy:
  * /\n\n\[wolf-declined id=([^\s\]]+)\]\s*$/
  */
 export const wolfDeclinedMarker = (id: string): string => `[wolf-declined id=${id}]`;

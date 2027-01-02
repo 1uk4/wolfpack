@@ -5,7 +5,7 @@
  * durable adapter hands the bound form to hooks as `HookContext.conversation`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { CompactionEntry, type Conversation, type Harness } from "@earendil-works/pi-durable";
+import { CompactionEntry, ResetEntry, type Conversation, type Harness } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import type { CardLookup, ConversationClass, ConversationMessage, EngineReadyInfo } from "../extension/index.js";
 import { CUT_NOTE_KIND, STOP_FINAL_KIND } from "../tools/interrupt.js";
@@ -15,6 +15,7 @@ const ctx = BACKGROUND_CONTEXT;
 const PAGE = 200;
 /** How far back a card lookup reads (pages): a card older than this counts as never raised, so the caller re-asks. */
 const CARD_SCAN_PAGES = 20;
+const FRESH_START_REQUEST = /\[fresh-start id=[A-Za-z0-9-]+\]"/;
 
 export interface ConversationReader {
   /** Classify by the immutable ConversationRecord. `undefined` for an unknown id. Cached: records never change. */
@@ -79,6 +80,8 @@ export function createConversationReader(harness: Harness): ConversationReader {
         if (!inherited && Number(entry.conversationId) !== id) continue;
         // A compaction summary restates messages the observer already saw (or flushed just before it): not new talk.
         if (CompactionEntry.is(entry)) continue;
+        // A fresh start's page and the request for it are not the owner's words.
+        if (ResetEntry.is(entry) || (entry.kind === USER_ENTRY_KIND && FRESH_START_REQUEST.test(JSON.stringify(entry.model)))) continue;
         // Interrupt notes are instructions to the model, not what the owner said.
         if (entry.kind === CUT_NOTE_KIND || entry.kind === STOP_FINAL_KIND) continue;
         for (const message of entry.model ?? []) out.push({ entryId: Number(entry.id), message });

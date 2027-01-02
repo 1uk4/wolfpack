@@ -25,7 +25,9 @@ export class ThreadCompaction {
     this.sync();
   }
 
-  event(e: { type: string; taskId?: unknown }): void {
+  event(e: { type: string; taskId?: unknown; entry?: { kind?: string } }): void {
+    // A reset empties the context with no compaction to announce: only the context ring needs a refresh.
+    if (e.entry?.kind === "pi.reset") return this.onCompacting(this.announced);
     if (e.type === "compaction_start") this.auto.add(e.taskId);
     else if (e.type === "compaction_end") this.auto.delete(e.taskId);
     else return;

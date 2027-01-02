@@ -10,7 +10,7 @@
     "packages/client": 556,
     "packages/connections": 62,
     "packages/devtools": 1564,
-    "packages/engine": 2050,
+    "packages/engine": 2077,
     "packages/gateway": 33,
     "packages/helper": 9,
     "packages/hubd": 3986,
@@ -20,11 +20,11 @@
     "packages/kb-store": 881,
     "packages/lint-rules": 160,
     "packages/memory": 2722,
-    "packages/memory-extension": 1420,
+    "packages/memory-extension": 1422,
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3456,
+    "packages/wolfd": 3473,
     "packages/work": 238,
     "packages/workerd": 1486,
     "packages/workspaces": 380,
@@ -207,6 +207,10 @@
       "package": "apps/console",
       "lines": 3,
       "reason": "work-wolfpack-KTQao6s: why an unlisted thread is read by id, which approval polls a record stops, and why focus is put back after a failed write"
-    }
+    },
+    { "package": "packages/engine", "lines": 27, "reason": "work-wolfpack-gTq4M0E: fresh start: why it is not pi-durable's reset(), why the provider session goes before the commit, what the commit must refuse, and what the comparison test allows to differ" },
+    { "package": "packages/wolfd", "lines": 17, "reason": "work-wolfpack-gTq4M0E: fresh start: which helpers are listed, and that the test's resuming provider is a stand-in built from a description" },
+    { "package": "packages/memory-extension", "lines": 2, "reason": "work-wolfpack-gTq4M0E: the flush reports failure, so a fresh start clears nothing when memory is not saved" },
+    { "package": "packages/wolfd", "lines": 9, "reason": "work-wolfpack-AB6AEj1: why the notes are written inside the commit and only a missing file reads as empty, why the page request is an internal submit, and why only this press's side file is removed" }
   ]
 }

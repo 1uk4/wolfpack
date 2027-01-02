@@ -1615,6 +1615,22 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "POST /v1/threads/:id/fresh-start": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/fresh-start/page": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "POST /v1/threads/:id/submit": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",

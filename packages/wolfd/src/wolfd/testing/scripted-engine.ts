@@ -18,6 +18,7 @@ import {
   type EngineEvent,
   type EngineSnapshot,
   type EngineWatch,
+  type FreshStartRequest,
   type SubmitOptions,
   type SubmitResult,
 } from "@wolfpack/engine/turn";
@@ -103,11 +104,19 @@ export class ScriptedEngine implements EngineConversation {
       ...(this.window ? { window: this.window, startAt: this.window - 16384 - 32768, waitAt: this.window - 16384 } : {}),
       compactions: { count: this.compactionCount, ...(this.compactionLastAt !== undefined ? { lastAt: this.compactionLastAt } : {}) },
       compacting: this.compactingNow > 0,
+      resets: this.freshStarts.size,
     };
   }
 
   async configure(opts: ConfigureOptions): Promise<void> {
     this.configured.push(opts);
+  }
+
+  /** Fresh starts asked for, by request id: the page each one would have reset to. */
+  readonly freshStarts = new Map<string, string>();
+
+  async freshStart(request: FreshStartRequest): Promise<void> {
+    if (!this.freshStarts.has(request.requestId)) this.freshStarts.set(request.requestId, request.page());
   }
 
   async hasRequest(): Promise<boolean> {

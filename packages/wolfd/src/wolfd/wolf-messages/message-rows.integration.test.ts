@@ -281,4 +281,24 @@ describe("message_wolf", () => {
     await decided(tw, { id: "msg-1", decision: "sent" });
     await vi.waitFor(async () => expect(await rows(tw)).toEqual([]), { timeout: 10_000 });
   }, 30_000);
+
+  it("keeps a row raised after a fresh start over a restart, and its decline notice carries the text to the model", async () => {
+    const root = mkdtempSync(join(tmpdir(), "message-rows-"));
+    dirs.push(root);
+    const seen: string[] = [];
+    const answer: FauxResponseStep = (context) => (seen.push(JSON.stringify(context.messages.at(-1))), fauxAssistantMessage("ok"));
+    const hub = await fakeHub();
+    const tw = await start([answer, DRAFT, answer], hub.url, root);
+    await tw.submit("hello");
+    await tw.client.v1.threads.freshStart({ path: { id: tw.home }, body: { handoff: "THE-PAGE", requestId: "r1" } });
+    await tw.submit("tell @alpha the build is green");
+    expect((await tw.client.getThread(tw.home)).status).toBe("needs-you");
+    await tw.stop();
+    wolves.splice(0);
+    const again = await start([answer], hub.url, root);
+    expect(await rows(again)).toMatchObject([{ callId: "wolf-message-msg-1" }]);
+    await decided(again, { id: "msg-1", decision: "declined" });
+    await vi.waitFor(() => expect(seen.at(-1)).toContain("It was not delivered."), { timeout: 10_000 });
+    expect(seen.at(-1)).toContain("the build is green");
+  }, 40_000);
 });

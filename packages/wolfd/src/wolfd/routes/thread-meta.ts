@@ -1,7 +1,15 @@
-import { CompactBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
+import { CompactBodySchema, FreshStartBodySchema, FreshStartPageBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
+import type { WolfdContext } from "../wolfd-context.js";
 import type { RouteDef } from "./router.js";
+import { askForPage, freshStartThread } from "../threads/fresh-start/fresh-start.js";
 import { loadThreadModel, saveThreadModel } from "../threads/threads.js";
+
+const homeThread = (svc: WolfdContext, id: string) => {
+  const t = svc.checkThread(id);
+  if (t.summary.kind !== "home") throw new HttpError("invalid_request", "only the home thread can start fresh");
+  return t;
+};
 
 /** Per-thread model, focus, context, compaction, cost and git row. */
 export function threadMetaRoutes(): RouteDef[] {
@@ -24,6 +32,28 @@ export function threadMetaRoutes(): RouteDef[] {
           throw new HttpError("engine_error", `could not compact: ${e instanceof Error ? e.message : String(e)}`);
         }
         announce();
+        return c.json(200, { accepted: true });
+      },
+    },
+    {
+      key: "POST /v1/threads/:id/fresh-start",
+      handler: async (c) => {
+        const t = homeThread(c.svc, c.params.id);
+        await c.svc.assertOpen(t);
+        const body = FreshStartBodySchema.safeParse(await c.body());
+        if (!body.success) throw new HttpError("invalid_request", "body must be {handoff, requestId}");
+        await freshStartThread(c.svc, t, body.data);
+        return c.json(200, { accepted: true });
+      },
+    },
+    {
+      key: "POST /v1/threads/:id/fresh-start/page",
+      handler: async (c) => {
+        const t = homeThread(c.svc, c.params.id);
+        await c.svc.assertOpen(t);
+        const body = FreshStartPageBodySchema.safeParse(await c.body());
+        if (!body.success) throw new HttpError("invalid_request", "body must be {pressId}");
+        await askForPage(c.svc, t, body.data.pressId);
         return c.json(200, { accepted: true });
       },
     },

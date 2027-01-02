@@ -87,6 +87,7 @@ import { createHelperAsks } from "./connections/helper-asks.js";
 import { createConnections, systemServices, type ConnectionsOptions } from "@wolfpack/connections";
 import type { Network } from "@wolfpack/gateway";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
+import { contextDrops } from "./connections/delivery.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
@@ -121,7 +122,7 @@ export interface StartWolfOptions {
   /** @internal test seam: replaces the model registry derived from the transport (e.g. a scripted provider). */
   models?: Models;
   /** @internal test seam: replaces the model provider's per-conversation release (default: the registry's generic forget). */
-  modelRelease?: (sessionId: string) => void;
+  modelRelease?: (sessionId: string) => void | Promise<void>;
   /** @internal test seam: replaces the focus classifier's model call (default: the fast tier through the engine, none under a scripted `models`). */
   classifierModel?: ConstructorParameters<typeof WolfServer>[0]["classifierModel"];
   /** @internal test seam: replaces the loop drafter's model call (default: the main tier through the engine, none under a scripted `models`). */
@@ -430,10 +431,7 @@ async function startConfigured(
           helperAsks,
           hub: serviceHub,
           homeConversationId: () => opened?.home,
-          compactions: async (id) => {
-            const stats = await (await opened?.engine.conversations.get(String(id)))?.contextStats();
-            return stats && !stats.compacting ? stats.compactions.count : undefined;
-          },
+          compactions: async (id) => contextDrops(await opened?.engine.conversations.get(String(id))),
           log,
         }),
         { wolfDen: config.den, wolfName: config.identity.name },
@@ -532,7 +530,7 @@ async function startConfigured(
 
   mkdirSync(config.den, { recursive: true });
   const wolfModels = opts.models
-    ? { models: opts.models, dispose: () => {}, forget: () => {} }
+    ? { models: opts.models, dispose: () => {}, forget: async () => false }
     : buildWolfModels(table, { cwd, env, storedProviders: storedProviderIds(join(config.den, "session.sqlite")) });
   let onSummaryCall: WolfEngineOptions["onSummaryCall"];
   const engine = await openWolfEngine(join(config.den, "session.sqlite"), {
@@ -589,11 +587,15 @@ async function startConfigured(
     const conversation = await engine.conversations.root(desired);
     opened.home = conversation.id;
     const forLoop = (o: ConfigureOptions): ConfigureOptions => ({ ...o, tools: o.tools?.filter((t) => !SERVICE_TOOL_NAMES.includes(t)) });
+    const releaseSession = async <T>(conv: EngineConversation, release: (sessionId: string) => T) => {
+      const sessionId = await engine.conversations.providerSessionId(conv.id);
+      return sessionId ? await (opts.modelRelease ?? release)(sessionId) : undefined;
+    };
+    const forgetSession = (sessionId: string) => void wolfModels.forget(sessionId).catch(() => {});
     // Best-effort cleanup: it must never fail startup or a thread open.
     const dropProviderSession = (conv: EngineConversation) => async () => {
       try {
-        const sessionId = await engine.conversations.providerSessionId(conv.id);
-        if (sessionId) (opts.modelRelease ?? wolfModels.forget)(sessionId);
+        await releaseSession(conv, forgetSession);
       } catch (e) {
         log(`server error: could not drop the provider session of ${conv.id} after an instructions change: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -679,6 +681,9 @@ async function startConfigured(
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
       drain: engine.drain,
+      releaseSession: async (conv) => {
+        if ((await releaseSession(conv, wolfModels.forget)) === false) log("fresh start: no model provider has a session to remove");
+      },
       threadCosts,
       usageLedger: {
         dir: usageLedgerDir,
@@ -746,7 +751,7 @@ async function startConfigured(
         releaseOwner: (taskId) => engine.conversations.releaseOwner(taskId),
         releaseModel: async (conversationId) => {
           const sessionId = await engine.conversations.providerSessionId(conversationId);
-          if (sessionId) (opts.modelRelease ?? wolfModels.forget)(sessionId);
+          if (sessionId) (opts.modelRelease ?? forgetSession)(sessionId);
         },
         createOwned: (ownerId, init) => engine.conversations.createOwned(ownerId, { ...desired, ...init }),
         resolveTier: (tier) => {

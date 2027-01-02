@@ -42,7 +42,7 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, newestActivity } from "./messages.js";
+import { applyEntry, isDividerKind, newestActivity } from "./messages.js";
 import { olderDetail, pageInfo, recentMessages, watchWindow } from "./transcript/older-page.js";
 import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
 import { presented } from "./transcript/presented.js";
@@ -107,7 +107,7 @@ export class ThreadRuntime {
   private toolArgs = new Map<string, unknown>();
   private readonly watchdog: StallWatchdog;
   private readonly stops = new OwnerStops();
-  private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
+  seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted (see AnswerState); shared with the card side. */
   private readonly answer: AnswerState = { count: 0, startedAt: null };
@@ -467,7 +467,7 @@ export class ThreadRuntime {
         this.ownerQueue.seed(ev.inbox);
         this.compaction.setAuto(ev.compactions);
       } else if (
-        (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
+        (ev.type === "message_end" || ev.type === "tool_execution_end" || isDividerKind((ev as { entry?: { kind?: string } }).entry?.kind)) &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
         !this.seenEntries.has((ev as Extract<typeof ev, { type: "message_end" }>).entry.id)
       ) {

@@ -84,6 +84,15 @@ describe("context-changed", () => {
     expect(seen).toEqual([true, false]);
   });
 
+  it("is announced as not compacting after a fresh start, so the context ring is reloaded", async () => {
+    const f = fake();
+    const rt = new ThreadRuntime({ id: "w/home" } as never, f.conv as never, host());
+    await rt.attach();
+    const seen = changes(rt);
+    f.push([{ type: "message_end", entry: { id: 1, kind: "pi.reset", model: [{ role: "user", content: "page", timestamp: 0 }] } }]);
+    await vi.waitFor(() => expect(seen).toEqual([false]));
+  });
+
   it("is announced at the start and the end of a manual compaction", async () => {
     const f = fake();
     const rt = new ThreadRuntime({ id: "w/home" } as never, f.conv as never, host());

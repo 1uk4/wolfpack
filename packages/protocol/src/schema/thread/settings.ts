@@ -116,6 +116,12 @@ export const CompactBodySchema = z.object({ instructions: z.string().max(4000).o
 export type CompactBody = z.infer<typeof CompactBodySchema>;
 export const CompactAckSchema = z.object({ accepted: z.literal(true) });
 export type CompactAck = z.infer<typeof CompactAckSchema>;
+/** Clear the home thread's context down to `handoff`. The same `requestId` clears once. */
+export const FreshStartBodySchema = z.object({ handoff: z.string().trim().min(1).max(50_000), requestId: z.string().min(1).max(200) });
+export type FreshStartBody = z.infer<typeof FreshStartBodySchema>;
+export const FreshStartAckSchema = z.object({ accepted: z.literal(true) });
+/** Ask the wolf to write the handoff page. `pressId` names one press: it marks the page in the reply, and `fresh-<pressId>` is the requestId of Start. */
+export const FreshStartPageBodySchema = z.object({ pressId: z.string().regex(/^[A-Za-z0-9-]{1,64}$/) });
 
 /** Close / reopen a feature thread: its new state (closedReason set while closed). */
 export const CloseThreadResponseSchema = z.object({ closed: z.boolean(), closedReason: z.string().optional() });

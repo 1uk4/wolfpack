@@ -17,6 +17,7 @@ import {
 import type { AssistantMessage as PiAssistantMessage } from "@earendil-works/pi-ai";
 import { freezeSection } from "../notices/context-notice.js";
 import { cardResult } from "../turn/cards.js";
+import { registerMemoryFlush, type MemoryFlush } from "../turn/fresh-start.js";
 import { conversationReaderFor, onEngineCloseFor, onEngineReadyFor } from "../turn/conversation-reader.js";
 import type { Extension, Tool, Section, ToolContext, ToolResult, SectionContext, HookContext, ConversationReads } from "../extension/index.js";
 
@@ -109,8 +110,10 @@ export function adaptToDurable(ext: Extension, config: AdapterConfig): PiDurable
 
   // Adapt hooks
   const hooks = [];
+  let flushOnFreshStart: MemoryFlush | undefined;
   if (ext.hooks?.beforeCompact) {
     const beforeCompact = ext.hooks.beforeCompact;
+    flushOnFreshStart = async (conversationId) => beforeCompact({ reason: "manual" }, { wolfDen, wolfName, conversationId, ...readsFor(conversationId) });
     hooks.push(
       hook(CompactionTask, {
         beforeCompact: async (compaction, api, ctx) => {
@@ -168,10 +171,12 @@ export function adaptToDurable(ext: Extension, config: AdapterConfig): PiDurable
       void Promise.resolve(stop()).catch(() => {});
     });
 
-  return piDefineExtension({
+  const adapted = piDefineExtension({
     name: ext.name,
     tools,
     sections,
     hooks,
   });
+  if (flushOnFreshStart) registerMemoryFlush(adapted, flushOnFreshStart);
+  return adapted;
 }

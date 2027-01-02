@@ -9,7 +9,7 @@ import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { Api } from "../../shared/sdk";
-import { PREF_KEYS } from "../../shared/prefs/keys";
+import { PREF_KEYS, type PrefKey } from "../../shared/prefs/keys";
 import { createSettingsWriter, sharedThreadApi, type ThreadApi } from "./api";
 
 type Prefs = BrowserClient["prefs"];
@@ -222,10 +222,10 @@ export async function mintSttToken(api: Api): Promise<string> {
   return (await api.stt.token()).token;
 }
 
-/** The composer's draft store (the hub pref `console.composer-drafts`). */
-export function draftPortFor(prefs: Prefs): { read: () => Promise<unknown>; write: (v: unknown) => Promise<void> } {
+/** A draft store on one hub pref: the composer's unless named. */
+export function draftPortFor(prefs: Prefs, key: PrefKey = PREF_KEYS.composerDrafts): { read: () => Promise<unknown>; write: (v: unknown) => Promise<void> } {
   return {
-    read: async () => (await prefs.read(PREF_KEYS.composerDrafts)).value,
-    write: (v) => prefs.write(PREF_KEYS.composerDrafts, v),
+    read: async () => (await prefs.read(key)).value,
+    write: (v) => prefs.write(key, v),
   };
 }

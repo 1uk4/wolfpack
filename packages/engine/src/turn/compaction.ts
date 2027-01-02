@@ -9,7 +9,7 @@
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Message } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { CompactionEntry, DEFAULT_COMPACTION_POLICY, type Conversation } from "@earendil-works/pi-durable";
+import { CompactionEntry, DEFAULT_COMPACTION_POLICY, ResetEntry, type Conversation, type EntryRecord } from "@earendil-works/pi-durable";
 import { calculateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 
 export interface CompactionConfig {
@@ -72,6 +72,8 @@ export interface EngineContextStats {
 export interface CompactionHistory {
   count: number;
   lastAt?: number;
+  /** Resets (a fresh start or a handoff): the context was emptied without a compaction. */
+  resets: number;
 }
 
 /** Reads only entries appended since the last call: they are never updated or deleted, and ids only increase (one writer process). */
@@ -85,12 +87,14 @@ export function createCompactionHistory(): (conv: Conversation) => Promise<Compa
     let top = seen?.top ?? 0;
     let count = 0;
     let lastAt: number | undefined;
+    let resets = 0;
     let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
     let yielded = performance.now();
     do {
       const page = await conv.entries({ order: "descending", ...since }, 200, cursor, BACKGROUND_CONTEXT);
       for (const e of page.items) {
         top = Math.max(top, e.id as number);
+        if (ResetEntry.is(e)) resets++;
         if (!CompactionEntry.is(e)) continue;
         count++;
         lastAt ??= (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
@@ -104,7 +108,8 @@ export function createCompactionHistory(): (conv: Conversation) => Promise<Compa
     } while (cursor);
     count += seen?.count ?? 0;
     lastAt ??= seen?.lastAt;
-    const history = { count, ...(lastAt !== undefined ? { lastAt } : {}) };
+    resets += seen?.resets ?? 0;
+    const history = { count, resets, ...(lastAt !== undefined ? { lastAt } : {}) };
     if (!((cache.get(id)?.top ?? 0) > top)) cache.set(id, { top, ...history });
     return history;
   };
@@ -160,4 +165,22 @@ export function contextTokens(view: {
   let tokens = measured?.role === "assistant" ? calculateContextTokens(measured.usage) : 0;
   for (const m of view.messages.slice(from)) tokens += estimateMessageTokens(m);
   return tokens;
+}
+
+/**
+ * The fixed part (system prompt, tools) of a context that was just reset: until the next generation writes its new
+ * baseline, the view holds only the handoff, so this estimates the system messages of the context before the reset.
+ */
+export async function fixedTokensAfterReset(conv: Conversation, view: { head: EntryRecord | undefined; messages: readonly Message[] }): Promise<number> {
+  let { head, messages } = view;
+  // Once a generation has written its baseline, contextTokens already holds the fixed part.
+  if (!ResetEntry.is(head) || messages.some((m) => m.role === "system")) return 0;
+  // Two resets in a row leave no system message in between: walk further back.
+  while (head && !messages.some((m) => m.role === "system")) {
+    const before = await conv.entries({ order: "descending", maxEntryId: (head.id - 1) as never }, 1, undefined, BACKGROUND_CONTEXT);
+    const at = before.items[0]?.id;
+    if (at === undefined) return 0;
+    ({ head, messages } = await conv.context(BACKGROUND_CONTEXT, { at }));
+  }
+  return messages.reduce((n, m) => (m.role === "system" ? n + estimateMessageTokens(m) : n), 0);
 }

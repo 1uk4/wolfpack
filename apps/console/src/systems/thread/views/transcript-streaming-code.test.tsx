@@ -32,6 +32,29 @@ const until = async (ok: () => boolean) => {
   assert.equal(ok(), true, "condition not reached");
 };
 
+describe("transcript: a handoff page", () => {
+  it("leaves out the marker lines, also a half-written one, and nothing else", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const id = "a69c2b34-1111-4222-8333-444455556666";
+    for (const end of ["=== END PAGE a69c2b34-11", `=== END PAGE ${id} ===`]) {
+      const text = `Here it is.\n\n=== PAGE ${id} ===\n## Next\n- ferry\n${end}`;
+      const messages = [{ id: "m", role: "assistant" as const, parts: [{ type: "text", text }] }];
+      await act(async () =>
+        root.render(
+          <Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} />,
+        ),
+      );
+      await until(() => host.querySelector("li") !== null);
+      assert.equal(host.querySelector("li")!.textContent!.trim(), "ferry");
+      assert.match(host.textContent!, /Here it is\.\s*Next/);
+      assert.doesNotMatch(host.textContent!, /===|PAGE/);
+    }
+    act(() => root.unmount());
+    host.remove();
+  });
+});
+
 describe("transcript: streamed code", () => {
   for (const [name, body, end] of [
     ["the reply is stopped", "const a = 1;\nconst b = 2;", { type: "turn-end", turnId: "t", reason: "stopped" }],

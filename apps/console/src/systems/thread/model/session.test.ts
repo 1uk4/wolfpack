@@ -458,6 +458,16 @@ describe("ThreadSession status", () => {
     assert.equal(f.gets.length, gets);
   });
 
+  it("reads the record again when a compaction or a fresh start is done, so its divider shows without a turn", async () => {
+    const f = fake();
+    const s = session(f);
+    s.applyDetail(detail([]));
+    f.getResult = () => detail([msg("d", "assistant", "divider")]);
+    s.applyEvent(ev(5, { type: "context-changed", compacting: false }));
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(texts(s), ["assistant:divider"]);
+  });
+
   it("starts streaming from a busy snapshot and ignores a send while not ready", async () => {
     const f = fake();
     const s = session(f);

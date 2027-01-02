@@ -83,7 +83,9 @@ describe("the row file", () => {
     unwritable(r.den);
     r.rows.decided({ id: "msg-1", decision: "declined" });
     await settle();
-    expect(r.notices).toEqual(["The owner declined your message to wolf alpha (msg-1). It was not delivered.\n\n[wolf-declined id=msg-1]"]);
+    expect(r.notices).toEqual([
+      "The owner declined your message to wolf alpha (msg-1). It was not delivered.\nThe message was:\nhi\n\n[wolf-declined id=msg-1]",
+    ]);
     expect(r.errors.length).toBeGreaterThan(0);
   });
 

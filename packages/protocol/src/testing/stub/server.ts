@@ -37,6 +37,8 @@ import {
   resolveThreadSettings,
   ThreadPatchSchema,
   CompactBodySchema,
+  FreshStartBodySchema,
+  FreshStartPageBodySchema,
 } from "../../schema/index.js";
 
 /** A stub thread: the shared summary, plus the child fields on a subagent. */
@@ -382,6 +384,16 @@ export class StubServer {
         if (!CompactBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {instructions?: string}");
         const c = this.compactions.get(t.summary.id) ?? { count: 0 };
         this.compactions.set(t.summary.id, { count: c.count + 1, lastAt: new Date().toISOString() });
+        return this.json(res, 200, { accepted: true });
+      }
+      case "freshStartThread": {
+        this.thread(params.id);
+        if (!FreshStartBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {handoff, requestId}");
+        return this.json(res, 200, { accepted: true });
+      }
+      case "freshStartPage": {
+        this.thread(params.id);
+        if (!FreshStartPageBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {pressId}");
         return this.json(res, 200, { accepted: true });
       }
       case "getThreadFocus":

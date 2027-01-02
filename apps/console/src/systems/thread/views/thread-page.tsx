@@ -49,6 +49,8 @@ import { OWNER_CLOSED } from "../model/thread-closed";
 import { ThreadActionsMenu } from "./thread-actions-menu";
 import { RemoveThreadDialog } from "./remove-thread-dialog";
 import { useWrite } from "./use-write";
+import { isOwnCard } from "./ask/ask-mounts";
+import { useFreshStart } from "./fresh-start";
 import { Palette, PanelRight, RotateCcw, Trash2, X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader, type PaneAction } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
@@ -362,6 +364,16 @@ function ThreadPageBody({
     });
     if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
   }
+  const fresh = useFreshStart({
+    api,
+    id,
+    wolf: snapshot.thread?.wolf ?? wolfName ?? "",
+    home: isHome,
+    messages: snapshot.messages,
+    busy: turnRunning,
+    compacting: threadContext?.compacting === true,
+    asked: snapshot.cards.some((c) => isOwnCard(c, id)),
+  });
   const head = snapshot.thread as { kind?: string; parentThreadId?: string; turnStartedAt?: string } | null;
   const statsKind = head?.parentThreadId || head?.kind === "subagent" ? "helper" : isHome ? "home" : "feature";
   const questions = snapshot.cards.filter((c) => !isHandoffCard(c)).reduce((n, c) => n + c.card.fields.length, 0);
@@ -396,6 +408,7 @@ function ThreadPageBody({
                     tasks={taskModel ?? null}
                     helpers={activeChildren(kids)}
                     turnRunning={turnRunning}
+                    fresh={fresh.button}
                     mergeTarget={(snapshot.thread as { mergeTarget?: string } | null)?.mergeTarget ?? listed?.mergeTarget}
                     {...(api.compact
                       ? {
@@ -584,6 +597,7 @@ function ThreadPageBody({
                 className={`relative flex min-h-0 flex-col${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
               >
                 <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
+                {fresh.row}
                 <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
                 <DockStack ctx={ctx} />
                 <div ref={dockRef} data-testid="thread-dock-slot" className="flex min-h-0 flex-col" />

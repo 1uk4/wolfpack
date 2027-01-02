@@ -12,7 +12,7 @@ function joinedRead(records) {
 
 export async function check(stack, { words, messages, queued, recording }) {
   const { chromium } = await import("playwright-core");
-  const { timelines } = await import("../../dist/debug/timeline.js");
+  const { timelines, turns } = await import("../../dist/debug/timeline.js");
   const system = "/usr/bin/chromium";
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined) });
   try {
@@ -80,7 +80,18 @@ export async function check(stack, { words, messages, queued, recording }) {
     const costOf = (src) => Math.round(records.filter((r) => r.src === src && r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0) * 10) / 10;
     const recorderMs = { console: costOf("console"), hub: costOf("hub"), wolf: costOf("wolf") };
     const loopMaxMs = Math.max(0, ...records.filter((r) => r.name === "loop.delay.max").map((r) => r.ms));
-    return { ok: true, replies, idSurvived: sent.length, records: records.length, recorderMs, loopMaxMs, read, timelines: timelines(records), header };
+    return {
+      ok: true,
+      replies,
+      idSurvived: sent.length,
+      records: records.length,
+      recorderMs,
+      loopMaxMs,
+      read,
+      timelines: timelines(records),
+      turns: turns(records),
+      header,
+    };
   } finally {
     await browser.close();
   }

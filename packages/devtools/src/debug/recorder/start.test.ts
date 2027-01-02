@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { channel } from "node:diagnostics_channel";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseRecord, type DebugRecord } from "@wolfpack/debug";
+import { timelines, turns } from "../timeline.js";
 import { wolfProbes } from "./probes/index.js";
 import { startRecording } from "./start.js";
 
@@ -115,5 +117,74 @@ describe("wolf recorder", () => {
     vi.unstubAllEnvs();
     expect(records.filter((r) => r.tags?.stage === "hub-read")).toMatchObject([{ trace: "c".repeat(16), ids: { thread: "w1/home", msg: "m1" } }, { ids: {} }]);
     expect(JSON.stringify(records)).not.toContain("SECRET");
+  });
+});
+
+describe("wolf recorder across a retried request", () => {
+  const publish = (name: string, message: unknown) => channel(`wolfpack:wolf.${name}`).publish(message);
+  const thread = "w1/home";
+
+  it("links each of two close messages to the first request that carried it, flags the retry and leaves a turn's hub read to the turn", async () => {
+    const hub = http.createServer((_req, res) => res.writeHead(200).end());
+    await new Promise<void>((r) => hub.listen(0, "127.0.0.1", r));
+    closers.push(() => hub.close());
+    const url = `http://127.0.0.1:${(hub.address() as AddressInfo).port}`;
+    vi.stubEnv("WORK_ENDPOINT", url);
+    const records: DebugRecord[] = [];
+    const stop = startRecording({ src: "wolf", probes: wolfProbes, write: (batch) => records.push(...batch) });
+    closers.push(stop);
+    const shared = globalThis as unknown as Record<symbol, AsyncLocalStorage<{ threadId: string }>>;
+    const turnStore = (shared[Symbol.for("wolfpack.turnContext")] ??= new AsyncLocalStorage());
+    const engine = (...batch: unknown[]) => publish("engine", { thread, conversation: "7", batch });
+    const submit = (msg: string, messageId: string, disposition: string) => {
+      const req = { headers: { "idempotency-key": msg } };
+      const res = new EventEmitter();
+      publish("submit", { req, res, thread });
+      publish("submit", { req, thread, conversation: "7", ack: { messageId, disposition } });
+      res.emit("close");
+    };
+    const request = async (inputs: number[], attempt: number, stopReason: string) => {
+      publish("model", { conversation: "7", inputs, attempt });
+      engine({ type: "message_end", entry: { kind: "pi.assistant", model: [{ stopReason }] } });
+      await new Promise((r) => setTimeout(r, 10));
+    };
+
+    submit("m1", "2", "started");
+    engine({ type: "submission", record: { id: 2, type: "input", status: "placed" } }, { type: "run_start", inputs: [2] });
+    await request([2], 1, "error");
+    submit("m2", "3", "steered");
+    await turnStore.run({ threadId: thread }, async () => (await fetch(`${url}/v1/work/x`)).text());
+    await request([2], 2, "toolUse");
+    engine({ type: "submission", record: { id: 3, type: "input", status: "placed" } });
+    await request([2, 3], 1, "stop");
+    engine({ type: "run_end", inputs: [2, 3] });
+    await new Promise((r) => setTimeout(r, 20));
+    stop();
+    vi.unstubAllEnvs();
+
+    const submits = ["m1", "m2"].map((msg, i) => ({
+      v: 1 as const,
+      src: "hub" as const,
+      t: i,
+      kind: "span" as const,
+      name: "request",
+      ids: { msg },
+      tags: { route: "/v1/threads/:id/submit" },
+    }));
+    const all = [...submits, ...records];
+    const nth = (msg: string) => records.find((r) => r.name === "input.model" && r.ids?.msg === msg)?.ids?.seq;
+    expect([nth("m1"), nth("m2")]).toEqual([1, 3]);
+    expect(timelines(all).map((t) => [t.msg, t.unsure])).toEqual([
+      ["m1", ["retry"]],
+      ["m2", []],
+    ]);
+    const read = records.find((r) => r.tags?.stage === "hub-read")!;
+    expect(read.ids).toEqual({ thread, seq: 2 });
+    expect(turns(all)).toMatchObject([{ turn: "turn-2", msgs: ["m1", "m2"], waits: [{ stage: "wait.hub-read" }] }]);
+    expect(
+      timelines(all)
+        .flatMap((t) => t.stages)
+        .filter((s) => s.stage === "wait.hub-read"),
+    ).toEqual([]);
   });
 });

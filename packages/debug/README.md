@@ -30,12 +30,15 @@ The hub puts the `trace` on its answer as `Server-Timing`, and the console's `re
 The scripted wolf writes its own records to a file the stack adds to the same run. `ids.msg` is the submit's Idempotency-Key.
 
 - `submit`: the wolf taking a message; `tags.stage` is the disposition (`started`, `steered`, `queued`).
-- `wait`: one named wait in `tags.stage` (`work-item-open`, `before-turn`, `task-notice`, `engine-submit`, `queued-behind-turn`, `hub-read`, `hub-write`, `tool.<name>`). A hub call carries the hub's `trace`, and `ids.msg` only while the message was being taken.
+- `wait`: one named wait in `tags.stage` (`work-item-open`, `before-turn`, `task-notice`, `engine-submit`, `queued-behind-turn`, `hub-read`, `hub-write`, `tool.<name>`). A hub call carries the hub's `trace`, and `ids.msg` only while the message was being taken. A hub call or tool made by a running turn carries no `ids.msg`; `ids.seq` is the turn number.
 - `input.placed`, `input.resent`, `reply`: a message entering the transcript, re-sent after a Stop, and the turn (`tags.stage`) that took it. Messages with the same turn share one reply.
-- `model.request`, `model.first-text`: one model request and its time to first text, by turn.
+- `model.request`, `model.first-text`: one model request and its time to first text, by turn; `ids.seq` numbers the request.
+- `input.model`: `ids.seq` is the first model request that carried the message, read from the inputs of the engine's run.
+- `model.retry`, `model.compaction`: a retried request attempt, and a compaction starting.
 - `sent.turn-start`, `sent.first-text`, `sent.turn-end.<reason>`: events put on the thread stream; `ids.seq` is the event id the console records too.
 
-`check` prints one timeline per message as `timelines`; `--queued n` sends a long message, queues n-1 more behind it and presses Stop.
+`check` prints one timeline per message as `timelines` and each turn's own waits as `turns`. A stage with `match: "id"` is linked by ids; `match: "order"` (the first text put on the stream) is the first one after that request began and before the next. `unsure` lists what happened in between that can make the order wrong (`retry`, `compaction`, `other-request`, `stop`): treat an `order` stage of such a message as not proven.
+ `--queued n` sends a long message, queues n-1 more behind it and presses Stop.
 
 A hub or wolf measurement is a file in `packages/devtools/src/debug/recorder/probes/` plus one line in its `index.ts`.
 Product code only publishes on a `node:diagnostics_channel` channel (`wolfpack:hub.request`, `wolfpack:wolf.*`).

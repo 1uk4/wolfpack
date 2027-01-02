@@ -6,6 +6,8 @@ import type { Fact, Probe } from "../probe.js";
 const ID = /^[A-Za-z0-9_.:~/-]{1,80}$/;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const TRACE = /trace;desc="([0-9a-f]{16})"/;
+const TURN_CONTEXT = Symbol.for("wolfpack.turnContext");
+const turnThread = () => (globalThis as { [TURN_CONTEXT]?: AsyncLocalStorage<{ threadId: string }> })[TURN_CONTEXT]?.getStore()?.threadId;
 
 interface Scope {
   thread: string;
@@ -51,7 +53,9 @@ export const wolfTurns: Probe = (emit) => {
   const threads = new Map<string, string>();
   const placed = new Map<string, number>();
   const turns = new Map<string, string>();
-  const requests = new Map<string, { t: number; from: number; first?: number }>();
+  const requests = new Map<string, { n: number; t: number; from: number; first?: number }>();
+  const carried = new Map<string, { n: number; inputs: number[] }[]>();
+  let requestCount = 0;
   const tools = new Map<string, { t: number; from: number; name: string }>();
   const unanswered = new Set<string>();
   const calls = new WeakMap<object, { fact: Fact; from: number }>();
@@ -61,6 +65,10 @@ export const wolfTurns: Probe = (emit) => {
     subscribe(channel, handle as (message: unknown) => void);
   };
   const idsOf = (thread: string, msg?: string) => ({ thread, ...(msg ? { msg } : {}) });
+  const turnIds = (thread: string) => {
+    const turn = turns.get(thread);
+    return { thread, ...(turn ? { seq: Number(turn.slice("turn-".length)) } : {}) };
+  };
 
   const answer = (key: string, thread: string) => {
     const sent = inputs.get(key);
@@ -119,10 +127,13 @@ export const wolfTurns: Probe = (emit) => {
     emit({ t, kind: "span", name: "wait", ms, ids: idsOf(thread, msg), tags: { stage: wait } });
   });
 
-  on<{ conversation: string }>("wolfpack:wolf.model", ({ conversation }) => {
-    requests.set(conversation, { t: Date.now(), from: performance.now() });
+  on<{ conversation: string; inputs: number[]; attempt: number }>("wolfpack:wolf.model", ({ conversation, inputs: ids, attempt }) => {
+    const n = ++requestCount;
+    requests.set(conversation, { n, t: Date.now(), from: performance.now() });
+    carried.set(conversation, [...(carried.get(conversation) ?? []), { n, inputs: ids }]);
     const thread = threads.get(conversation);
     if (thread) unanswered.add(thread);
+    if (attempt > 1) emit({ t: Date.now(), kind: "event", name: "model.retry", ids: { ...(thread ? { thread } : {}), seq: n } });
   });
 
   on<EngineBatch>("wolfpack:wolf.engine", ({ thread, conversation, batch }) => {
@@ -132,9 +143,17 @@ export const wolfTurns: Probe = (emit) => {
       if (e.type === "run_start") turns.set(thread, `turn-${Number(e.inputs![0])}`);
       else if (e.type === "run_end") {
         const stage = `turn-${Number(e.inputs![0])}`;
-        for (const input of e.inputs!)
-          for (const { msg } of inputs.get(`${thread} ${Number(input)}`) ?? [])
+        for (const input of e.inputs!) {
+          const first = carried.get(conversation)?.find((r) => r.inputs.includes(Number(input)));
+          for (const { msg } of inputs.get(`${thread} ${Number(input)}`) ?? []) {
             emit({ t: Date.now(), kind: "event", name: "reply", ids: idsOf(thread, msg), tags: { stage } });
+            if (first) emit({ t: Date.now(), kind: "event", name: "input.model", ids: { ...idsOf(thread, msg), seq: first.n }, tags: { stage } });
+          }
+        }
+        carried.delete(conversation);
+        turns.delete(thread);
+      } else if (e.type === "compaction_start") {
+        emit({ t: Date.now(), kind: "event", name: "model.compaction", ids: { thread } });
       } else if (e.type === "submission" && e.record!.type === "input" && (e.record!.status === "placed" || e.record!.status === "done")) {
         const key = `${thread} ${Number(e.record!.id)}`;
         if (!placed.has(key) && (e.record!.status === "placed" || inputs.get(key)?.some((i) => i.queuedAt !== undefined))) placed.set(key, Date.now());
@@ -145,7 +164,7 @@ export const wolfTurns: Probe = (emit) => {
       } else if (e.type === "tool_execution_end") {
         const tool = tools.get(e.toolCallId!);
         tools.delete(e.toolCallId!);
-        if (tool) emit({ t: tool.t, kind: "span", name: "wait", ms: performance.now() - tool.from, ids: idsOf(thread), tags: { stage: tool.name } });
+        if (tool) emit({ t: tool.t, kind: "span", name: "wait", ms: performance.now() - tool.from, ids: turnIds(thread), tags: { stage: tool.name } });
       } else if (request && (e.type === "message_start" || e.type === "message_update")) {
         const text =
           e.type === "message_start" ? e.message!.role === "assistant" && hasText(e.message!.content) : e.changes!.some((c) => c.type.startsWith("text"));
@@ -153,8 +172,9 @@ export const wolfTurns: Probe = (emit) => {
       } else if (request && e.type === "message_end" && e.entry!.kind === "pi.assistant") {
         const turn = turns.get(thread);
         const tags = turn ? { tags: { stage: turn } } : {};
-        if (request.first !== undefined) emit({ t: request.t, kind: "span", name: "model.first-text", ms: request.first, ids: idsOf(thread), ...tags });
-        emit({ t: request.t, kind: "span", name: "model.request", ms: performance.now() - request.from, ids: idsOf(thread), ...tags });
+        const ids = { thread, seq: request.n };
+        if (request.first !== undefined) emit({ t: request.t, kind: "span", name: "model.first-text", ms: request.first, ids, ...tags });
+        emit({ t: request.t, kind: "span", name: "model.request", ms: performance.now() - request.from, ids, ...tags });
         requests.delete(conversation);
       }
     }
@@ -180,9 +200,9 @@ export const wolfTurns: Probe = (emit) => {
     const during = scope && !scope.done ? scope : undefined;
     const sent = Array.isArray(request.headers) ? request.headers : [];
     const named = sent[sent.findIndex((h) => String(h).toLowerCase() === "x-wolfpack-thread-id") + 1];
-    const thread =
-      during?.thread ?? (sent.some((h) => String(h).toLowerCase() === "x-wolfpack-thread-id") && ID.test(String(named)) ? String(named) : undefined);
-    const ids = { ...(thread ? { thread } : {}), ...(during?.msg ? { msg: during.msg } : {}) };
+    const header = sent.some((h) => String(h).toLowerCase() === "x-wolfpack-thread-id") && ID.test(String(named)) ? String(named) : undefined;
+    const ofTurn = turnThread() ?? (during ? undefined : header);
+    const ids = ofTurn ? turnIds(ofTurn) : during ? idsOf(during.thread, during.msg) : {};
     const stage = request.method === "GET" ? "hub-read" : "hub-write";
     calls.set(request, { fact: { t: Date.now(), kind: "span", name: "wait", ids, tags: { stage } }, from: performance.now() });
   });

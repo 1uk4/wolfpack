@@ -9,7 +9,7 @@
     "packages/cli": 612,
     "packages/client": 556,
     "packages/connections": 62,
-    "packages/devtools": 1543,
+    "packages/devtools": 1564,
     "packages/engine": 2050,
     "packages/gateway": 33,
     "packages/helper": 9,
@@ -185,6 +185,11 @@
       "package": "apps/console",
       "lines": 23,
       "reason": "work-wolfpack-ub0zg6U: why an unused window holds endless motion still (badges jitter, so movement not velocity ends it), why wheel is not use, why a read tells subscribers later, and which slow springs and new topic dots keep drawing"
+    },
+    {
+      "package": "packages/devtools",
+      "lines": 21,
+      "reason": "work-wolfpack-D2IEjo7: the writing eval: file headers with the usage lines (it makes paid calls), why outputs stay out of the repo, and what its checks count"
     },
     {
       "package": "packages/devtools",

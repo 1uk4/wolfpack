@@ -1,9 +1,13 @@
-/** Sends writing-eval cases through the real system prompts and records output, model, prompt hash, tokens and cost. */
+/** Sends writing-eval cases through the real system prompts and records output, model, prompt and input hashes, tokens and cost. */
 import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
-import { orchestratorRules } from "@wolfpack/agents";
+import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import {
   CONSOLIDATE_SYSTEM,
+  DEFAULT_MAX_TOKENS,
   DISTILL_GRADUATION,
   DISTILL_SYSTEM,
   OBSERVER_SYSTEM,
@@ -21,7 +25,7 @@ import {
 } from "@wolfpack/engine";
 import { LlmOpinion } from "@wolfpack/kb-core/knowledge";
 import { ConsolidationResultSchema, DistillOutputSchema, ObserverResultSchema, WorkRecordSchema } from "@wolfpack/memory";
-import { DEFAULT_PRICES } from "@wolfpack/usage";
+import { resolvePrice } from "@wolfpack/usage";
 
 const ACTIONS = [
   "answer_myself",
@@ -30,11 +34,15 @@ const ACTIONS = [
   "spawn_scout",
   "spawn_investigator",
   "spawn_researcher",
+  "spawn_planner",
+  "spawn_visualizer",
   "spawn_worker",
+  "spawn_worker_fast_tier",
   "spawn_parallel",
   "spawn_reviewer",
   "start_fresh_worker_same_worktree",
   "message_existing_worker",
+  "message_existing_reviewer",
   "open_feature_thread",
   "leave_merge_to_owner",
   "merge_it_myself",
@@ -44,11 +52,26 @@ const Lines = z.object({ lines: z.array(z.unknown()) });
 
 interface PromptSpec {
   system: () => string;
-  /** The tier the step runs on in production. */
   tier: Tier | "main";
   schema: z.ZodType<unknown>;
 }
 const step = (s: EngineStep, system: string, schema: z.ZodType<unknown>): PromptSpec => ({ system: () => system, tier: STEP_TIERS[s], schema });
+
+/** The orchestrator block as wolfd's context.ts lays it out, with the shipped roster. A candidate text goes through the same filling. */
+function rulesSystem(candidate?: string): string {
+  const home = mkdtempSync(join(tmpdir(), "writing-eval-home-"));
+  try {
+    if (candidate !== undefined) {
+      mkdirSync(join(home, "agent", "prompts"), { recursive: true });
+      writeFileSync(join(home, "agent", "prompts", "orchestrator-rules.md"), candidate);
+    }
+    const rules = orchestratorRules({ opsRef: "~/ops.md", surface: "wolfd", ...(candidate === undefined ? {} : { wolfHome: home }) });
+    const roster = formatRosterLines(discoverAgents({ cwd: home, agentDir: join(home, "agent") }));
+    return `# Orchestrator rules\n\n${rules}\n\nSubagent roster:\n${roster.join("\n")}`;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
 
 const PROMPTS: Record<string, PromptSpec> = {
   observer: step("classify", OBSERVER_SYSTEM, ObserverResultSchema),
@@ -61,20 +84,23 @@ const PROMPTS: Record<string, PromptSpec> = {
   distill: step("distill", DISTILL_SYSTEM, DistillOutputSchema),
   graduation: step("distill", `${DISTILL_SYSTEM}\n\n${DISTILL_GRADUATION}`, DistillOutputSchema),
   produce: step("produce", PRODUCE_SYSTEM, LlmOpinion),
-  rules: {
-    system: () => orchestratorRules({ opsRef: "~/ops.md", surface: "wolfd" }),
-    tier: "main",
-    schema: z.object({ action: z.enum(ACTIONS), reason: z.string() }),
-  },
+  rules: { system: () => rulesSystem(), tier: "main", schema: z.object({ action: z.enum(ACTIONS), reason: z.string() }) },
 };
+
+function specOf(prompt: string): PromptSpec {
+  const spec = PROMPTS[prompt];
+  if (!spec) throw new Error(`unknown prompt "${prompt}" (known: ${Object.keys(PROMPTS).join(", ")})`);
+  return spec;
+}
+export const baseSystem = (prompt: string): string => specOf(prompt).system();
 
 export interface EvalCase {
   id: string;
-  /** Key of PROMPTS. */
   prompt: string;
-  /** The user prompt, frozen. */
   input: string;
-  /** rules only: the action written down before any run. */
+  content?: string;
+  suffix?: string;
+  existing?: string;
   expected?: string;
 }
 
@@ -84,7 +110,9 @@ export interface EvalResult {
   run: number;
   model: string;
   promptHash: string;
-  input: string;
+  inputHash: string;
+  content: string;
+  existing?: string;
   expected?: string;
   output?: unknown;
   error?: string;
@@ -93,16 +121,20 @@ export interface EvalResult {
   costUsd: number;
 }
 
+export interface RunFile {
+  spentUsd: number;
+  skipped: string[];
+  results: EvalResult[];
+}
+
 export type Models = Record<Tier | "main", { model: string; thinking?: ThinkingLevel }>;
 
 export interface RunOptions {
   models: Models;
-  /** Runs per rules case (results vary). */
   rulesRuns?: number;
+  runs?: number;
   only?: string;
   limit?: number;
-  budgetUsd: number;
-  /** Replacement system texts by prompt name (a candidate version that is not in the code). */
   systems?: Record<string, string>;
 }
 
@@ -115,61 +147,104 @@ export interface Planned {
   schema: z.ZodType<unknown>;
 }
 
+export function positive(name: string, value: string | number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number, got "${value}"`);
+  return n;
+}
+
 export function plan(cases: readonly EvalCase[], o: RunOptions): Planned[] {
-  const picked = cases.filter((c) => !o.only || c.prompt === o.only).slice(0, o.limit);
+  const systems = o.systems ?? {};
+  Object.keys(systems).forEach(specOf);
+  const limit = o.limit === undefined ? undefined : positive("--limit", o.limit);
+  const picked = cases.filter((c) => !o.only || c.prompt === o.only).slice(0, limit);
   return picked.flatMap((c) => {
-    const spec = PROMPTS[c.prompt];
-    if (!spec) throw new Error(`case ${c.id}: unknown prompt "${c.prompt}"`);
-    const system = o.systems?.[c.prompt] ?? spec.system();
-    const runs = c.prompt === "rules" ? (o.rulesRuns ?? 3) : 1;
+    const spec = specOf(c.prompt);
+    const given = systems[c.prompt];
+    const system = (c.prompt === "rules" && given !== undefined ? rulesSystem(given) : (given ?? spec.system())) + (c.suffix ?? "");
+    const runs = positive("--runs", c.prompt === "rules" ? (o.rulesRuns ?? 3) : (o.runs ?? 2));
     return Array.from({ length: runs }, (_, i) => ({ c, run: i + 1, ...o.models[spec.tier], system, schema: spec.schema }));
   });
 }
 
-/** Cost at list price; an unknown model is priced as the dearest one, so the budget errs on the safe side. */
+/** List price; an unknown model is priced as Opus, so the budget errs on the safe side. */
 function priceUsd(model: string, inputTokens: number, outputTokens: number): number {
-  const price = DEFAULT_PRICES.models[`anthropic/${model}`] ?? DEFAULT_PRICES.models["anthropic/claude-opus-5-6"]!;
+  const price = (resolvePrice("anthropic", model) ?? resolvePrice("anthropic", "claude-opus-5-6")!).model.cost;
   return (inputTokens * price.input + outputTokens * price.output) / 1e6;
 }
+const inputTokens = (p: Planned) => Math.ceil((p.system.length + p.c.input.length) / 4) + 500;
+const ATTEMPTS = 3;
 
-/** Before the run: 4 characters a token, and a generous output size per kind. */
 export function estimateUsd(planned: readonly Planned[]): number {
-  return planned.reduce((n, p) => n + priceUsd(p.model, Math.ceil((p.system.length + p.c.input.length) / 4) + 500, p.c.prompt === "rules" ? 300 : 3000), 0);
+  return planned.reduce((n, p) => n + priceUsd(p.model, inputTokens(p), p.c.prompt === "rules" ? 300 : 3000), 0);
 }
+/** Every attempt used, each at the full output cap. */
+export function worstUsd(planned: readonly Planned[]): number {
+  return planned.reduce((n, p) => n + ATTEMPTS * priceUsd(p.model, inputTokens(p), DEFAULT_MAX_TOKENS), 0);
+}
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 12);
+const key = (id: string, run: number) => `${id}#${run}`;
 
 export async function runPlanned(
   adapter: KnowledgeAdapter,
   planned: readonly Planned[],
   budgetUsd: number,
-  onResult: (all: EvalResult[]) => void = () => {},
-): Promise<{ results: EvalResult[]; stoppedAtBudget: boolean }> {
-  const results: EvalResult[] = [];
-  let spent = 0;
+  onSave: (run: RunFile) => void = () => {},
+  previous?: RunFile,
+): Promise<RunFile & { stoppedAtBudget: boolean }> {
+  positive("--budget", budgetUsd);
+  const done = new Map((previous?.results ?? []).filter((r) => !r.error).map((r) => [key(r.id, r.run), r]));
   for (const p of planned) {
-    // Stop before the call that would cross the limit, not after it.
-    if (spent + estimateUsd([p]) > budgetUsd) return { results, stoppedAtBudget: true };
+    const r = done.get(key(p.c.id, p.run));
+    if (r && (r.inputHash !== sha(p.c.input) || r.promptHash !== sha(p.system) || r.model !== p.model))
+      throw new Error(`cannot resume: ${key(p.c.id, p.run)} was recorded with another input, prompt or model`);
+  }
+  const results = [...done.values()];
+  let spentUsd = previous?.spentUsd ?? 0;
+  const file = (): RunFile => ({
+    spentUsd,
+    skipped: planned.map((p) => key(p.c.id, p.run)).filter((k) => !results.some((r) => key(r.id, r.run) === k)),
+    results,
+  });
+  for (const p of planned) {
+    if (done.has(key(p.c.id, p.run))) continue;
+    // Stop before a call that could cross the limit, not after it.
+    if (spentUsd + worstUsd([p]) > budgetUsd) {
+      onSave(file());
+      return { ...file(), stoppedAtBudget: true };
+    }
     const base = {
       id: p.c.id,
       prompt: p.c.prompt,
       run: p.run,
       model: p.model,
-      promptHash: createHash("sha256").update(p.system).digest("hex").slice(0, 12),
-      input: p.c.input,
+      promptHash: sha(p.system),
+      inputHash: sha(p.c.input),
+      content: p.c.content ?? p.c.input,
+      ...(p.c.existing ? { existing: p.c.existing } : {}),
       ...(p.c.expected ? { expected: p.c.expected } : {}),
     };
     try {
-      const r = await adapter.extract(p.schema, { system: p.system, prompt: p.c.input, model: p.model, thinking: p.thinking, maxTokens: 16_000 });
+      const r = await adapter.extract(p.schema, {
+        system: p.system,
+        prompt: p.c.input,
+        model: p.model,
+        thinking: p.thinking,
+        maxTokens: DEFAULT_MAX_TOKENS,
+        maxRetries: ATTEMPTS - 1,
+      });
       const u = r.usage;
       const costUsd = u.costUsd || priceUsd(p.model, u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0), u.outputTokens);
       results.push({ ...base, output: r.data, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd });
-      spent += costUsd;
+      spentUsd += costUsd;
     } catch (e) {
-      // A failed call reports no usage: count its estimate so the budget still holds.
-      const costUsd = estimateUsd([p]);
+      // A failed call reports no usage: count its worst case so the budget still holds.
+      const costUsd = worstUsd([p]);
       results.push({ ...base, error: (e as Error).message.slice(0, 300), inputTokens: 0, outputTokens: 0, costUsd });
-      spent += costUsd;
+      spentUsd += costUsd;
     }
-    onResult(results);
+    onSave(file());
   }
-  return { results, stoppedAtBudget: false };
+  return { ...file(), stoppedAtBudget: false };
 }

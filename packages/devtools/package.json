@@ -19,6 +19,7 @@
     "@wolfpack/cli": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/usage": "*",
     "yaml": "^2.6.0",

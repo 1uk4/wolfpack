@@ -9,8 +9,22 @@ describe("checkText", () => {
     );
     expect(c.lostNumbers).toEqual(["45"]);
     expect(c.lostPaths).toEqual([]);
-    expect(c.lostNames).toEqual(["Quell"]);
-    expect(c.lostDoubt.map((d) => d.phrase)).toEqual(["likely", "reported"]);
+    expect(c.lostNames).toEqual(["Mara Quell"]);
+    expect(c.lostDoubt.map((d) => d.phrases)).toEqual([["likely"], ["reported"]]);
+  });
+
+  it("does not count a lost token as kept because a longer one contains it", () => {
+    const c = checkText("The CI job waits 45 seconds.", "The specific job waits 145 seconds.");
+    expect(c.lostNumbers).toEqual(["45"]);
+    expect(c.lostNames).toEqual(["CI"]);
+  });
+
+  it("names the claim that lost its hedge even when the hedge count is unchanged, and accepts another hedge word", () => {
+    const c = checkText(
+      "The valve probably sticks in cold weather. The gauge reads correctly. The seal is likely worn.",
+      "The valve sticks in cold weather. The gauge might read correctly. The seal is probably worn.",
+    );
+    expect(c.lostDoubt).toEqual([{ sentence: "The valve probably sticks in cold weather.", phrases: ["probably"], now: "The valve sticks in cold weather." }]);
   });
 });
 

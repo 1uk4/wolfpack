@@ -22,7 +22,7 @@ export interface Rule {
   judge: (runs: Run[]) => Finding;
 }
 
-export const round = (n: number) => Math.round(n * 100) / 100;
+const round = (n: number) => Math.round(n * 100) / 100;
 export const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   const half = sorted.length >> 1;

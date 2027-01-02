@@ -49,6 +49,41 @@ describe("hub recorder", () => {
     expect(JSON.stringify(records)).not.toContain("SECRET");
   });
 
+  it.each([
+    ["a write after the caller left", false],
+    ["a request published after its headers went out", true],
+  ])("never throws into the hub's answer on %s", async (_label, headersFirst) => {
+    record();
+    const thrown: unknown[] = [];
+    const uncaught = (error: unknown) => thrown.push(error);
+    process.prependListener("uncaughtException", uncaught);
+    closers.push(() => process.off("uncaughtException", uncaught));
+    let answered!: () => void;
+    const done = new Promise<void>((r) => (answered = r));
+    const server = http.createServer((req, res) => {
+      if (headersFirst) res.flushHeaders();
+      channel("wolfpack:hub.request").publish({ req, res, m: "method" });
+      res.flushHeaders();
+      res.once("close", () => {
+        try {
+          res.write("late");
+          res.end("later");
+        } catch (error) {
+          thrown.push(error);
+        }
+        answered();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    closers.push(() => server.close());
+    const leaving = new AbortController();
+    await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/x`, { signal: leaving.signal });
+    leaving.abort();
+    await done;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(thrown.map((error) => (error as NodeJS.ErrnoException).code)).toEqual([]);
+  });
+
   it("counts an answer identical to the one before for the same URL and caller", async () => {
     const { records, stop } = record();
     const url = await serve();

@@ -31,6 +31,7 @@ const { AttachedThreadState, useAttachedThread } = await import("../chat-bar/att
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Api = NonNullable<ReturnType<typeof useAttachedThread>>;
 type Threads = Parameters<typeof AttachedThreadState>[0]["threads"];
+type Lookup = NonNullable<Parameters<typeof AttachedThreadState>[0]["useLookup"]>;
 
 const View = () => null;
 const systems = [
@@ -62,7 +63,7 @@ afterEach(() => {
   host?.remove();
 });
 
-async function mount(hash: string, threads: Threads, extra: { reload?: () => void } = {}): Promise<(next: Threads) => Promise<void>> {
+async function mount(hash: string, threads: Threads, extra: { reload?: () => void; useLookup?: Lookup } = {}): Promise<(next: Threads) => Promise<void>> {
   loc.hash = hash;
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -70,7 +71,7 @@ async function mount(hash: string, threads: Threads, extra: { reload?: () => voi
   const tree = (t: Threads) => (
     <SystemsProvider systems={systems} hidden={[]}>
       <PaneProvider systems={systems}>
-        <AttachedThreadState wolves={wolves} threads={t} loaded reload={extra.reload ?? (() => {})} storage={localStorage}>
+        <AttachedThreadState wolves={wolves} threads={t} loaded reload={extra.reload ?? (() => {})} storage={localStorage} useLookup={extra.useLookup}>
           <Probe />
         </AttachedThreadState>
       </PaneProvider>
@@ -103,7 +104,9 @@ describe("AttachedThreadState", () => {
 
   it("keeps the bar attached read-only to a closed thread, with its reason, and detaches only once the thread is gone", async () => {
     const open = { howler: [row("howler/a")] } as Threads;
-    const rerender = await mount("#/threads?id=howler%2Fa", open);
+    let gone = false;
+    const useLookup: Lookup = (id) => ({ thread: undefined, gone: id === "howler/a" && gone, pending: false });
+    const rerender = await mount("#/threads?id=howler%2Fa", open, { useLookup });
     assert.equal(api.attached?.threadId, "howler/a");
     await rerender({ howler: [row("howler/a", { closed: true, status: "busy" })] } as Threads);
     assert.equal(api.attached?.threadId, "howler/a");
@@ -111,6 +114,9 @@ describe("AttachedThreadState", () => {
     await rerender({ howler: [row("howler/a", { closed: true, status: "idle" })] } as Threads);
     assert.equal(api.attached?.threadId, "howler/a");
     assert.equal(api.closedReason, "This thread is closed");
+    await rerender({ howler: [row("howler/b")] } as Threads);
+    assert.equal(api.attached?.threadId, "howler/a");
+    gone = true;
     await rerender({ howler: [row("howler/b")] } as Threads);
     assert.equal(api.attached, null);
     assert.equal(api.closedReason, undefined);

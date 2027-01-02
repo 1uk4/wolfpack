@@ -1,7 +1,7 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7897,
+    "apps/console": 7900,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
@@ -197,6 +197,11 @@
       "reason": "work-wolfpack-iNV2FY3: connections of the locked helper: why the hub's fingerprint, key code and protection label are not trusted, the owner's fixed sentences, and which rules mirror the hub and the helper"
     },
     { "package": "packages/usage", "lines": 7, "reason": "work-wolfpack-8ethPR0: when the cached ledger index must be rebuilt, that it is only safe under the ingest lock, and how a half-written line counts" },
-    { "package": "packages/hubd", "lines": 14, "reason": "work-wolfpack-ldOyncM: Web Push: what may not be logged or followed, when a sent mark is kept despite a failed save, why a new key drops subscriptions, why files are kept or push turned off, and why an item is or is not pushed" }
+    { "package": "packages/hubd", "lines": 14, "reason": "work-wolfpack-ldOyncM: Web Push: what may not be logged or followed, when a sent mark is kept despite a failed save, why a new key drops subscriptions, why files are kept or push turned off, and why an item is or is not pushed" },
+    {
+      "package": "apps/console",
+      "lines": 3,
+      "reason": "work-wolfpack-KTQao6s: why an unlisted thread is read by id, which approval polls a record stops, and why focus is put back after a failed write"
+    }
   ]
 }

@@ -137,7 +137,7 @@ export default function ChatBarComposer({
     return () => setPageAttachments(key, 0);
   }, [setPageAttachments, key, pending]);
   const canSend = !dock && (text !== "" || items.length > 0 || pins.length > 0);
-  const held = canSend && chips.take() === null;
+  const held = canSend && (api.pending || chips.take() === null);
 
   const put = useCallback(
     (next: string) => {
@@ -223,7 +223,7 @@ export default function ChatBarComposer({
   }, [registerEdit, put, chips]);
 
   const send = useCallback(async () => {
-    if (sending.current) return;
+    if (sending.current || api.pending) return;
     const pinned = getPins();
     const out = withPins(valueRef.current.trim(), pinned);
     const refs = chips.take();

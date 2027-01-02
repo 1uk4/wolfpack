@@ -55,6 +55,46 @@ export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string
   };
 }
 
+function cutResumedTurn(row: ThreadMessage, live: LiveTurn): ThreadMessage {
+  const first = live.tools[0];
+  const tools = row.tools ?? [];
+  const i = tools.findLastIndex((t) => t.callId === first?.callId);
+  if (i < 0 || !tools.slice(0, i).some((t) => t.card) || !tools.slice(i).every((t, n) => t.callId === live.tools[n]?.callId)) return row;
+  const end = tools[i]!.textOffset;
+  const own = first!.textOffset;
+  if (end === undefined || own === undefined) return row;
+  const head = row.text.slice(0, Math.max(0, end - own));
+  const sure = end >= own && row.text.slice(head.length, end) === live.text.slice(0, own) && (own === 0 || head === "" || head.endsWith("\n\n"));
+  return { ...row, tools: tools.slice(0, i), text: sure ? head.replace(/\n\n$/, "") : row.text };
+}
+
+export function keepLive(view: ThreadView, detail: ThreadDetail): ThreadView {
+  const since = Date.parse(detail.turnStartedAt ?? "");
+  const prior = detail.messages.findLast((m) => m.role === "assistant" && m.compaction === undefined && Date.parse(m.at) < since);
+  const next = detail.messages[detail.messages.indexOf(prior!) + 1];
+  const prompted = next?.role === "user" && !(Date.parse(next.at) > since);
+  const messages = detail.messages.flatMap((m) => {
+    if (m === prior) return [prompted ? m : cutResumedTurn(m, view.live!)];
+    if (m.role !== "assistant" || m.compaction !== undefined || !(Date.parse(m.at) >= since)) return [m];
+    const { tools: _t, ...row } = m;
+    return m.objects ? [{ ...row, text: "" }] : [];
+  });
+  return { ...viewFromDetail({ ...detail, messages }), live: view.live, lastEventId: view.lastEventId };
+}
+
+const callsOf = (m: ThreadMessage): string => (m.tools ?? []).map((t) => t.callId).join();
+
+export function finishedBefore(row: ThreadMessage, loaded: ThreadMessage[], live: LiveTurn | null): boolean {
+  const before = loaded.find((m) => m.id === row.id);
+  return row.text !== "" && before?.text === row.text && callsOf(before) === callsOf(row) && !live?.text.includes(row.text);
+}
+
+export function keptWhole(view: ThreadView, row: ThreadMessage): ThreadView {
+  const own = new Set(row.tools?.map((t) => t.callId));
+  const live = view.live && { ...view.live, tools: view.live.tools.filter((t) => !own.has(t.callId)) };
+  return { ...view, messages: [...view.messages, row], live };
+}
+
 const upsertTool = (tools: ToolCall[], callId: string, patch: (t: ToolCall | undefined) => ToolCall): ToolCall[] => {
   const i = tools.findIndex((t) => t.callId === callId);
   if (i < 0) return [...tools, patch(undefined)];

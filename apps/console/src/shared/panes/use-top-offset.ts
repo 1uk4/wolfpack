@@ -9,7 +9,12 @@ export function useTopOffset(active: boolean): [(el: HTMLElement | null) => void
   const [el, setEl] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!el || !active) return;
-    const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+    const measure = () => {
+      // The phone shell is fixed, so the page's place in it ignores window scroll: iOS scrolls the window behind it while the keyboard is open.
+      const shell = el.closest("[data-wp-shell]");
+      const from = shell && getComputedStyle(shell).position === "fixed" ? shell.getBoundingClientRect().top : -window.scrollY;
+      setTop(Math.max(0, Math.round(el.getBoundingClientRect().top - from)));
+    };
     const moved = (e: Event) => {
       const t = e.target as Node;
       if (t === (document as Node) || t.contains?.(el)) measure();

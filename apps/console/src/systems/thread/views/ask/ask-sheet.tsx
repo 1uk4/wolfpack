@@ -397,7 +397,7 @@ export function AskSheet({
       aria-busy={submitting || undefined}
       data-call-id={callId}
       data-page={cur}
-      className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}
+      className={cn("flex min-h-0 flex-col overflow-hidden bg-card max-md:overflow-clip text-sm text-card-foreground", !bare && "rounded-xl border")}
     >
       <div
         role="progressbar"
@@ -647,7 +647,7 @@ export function AskSheet({
           </div>
         )
       ) : (
-        <div className="flex shrink-0 flex-col gap-2 border-t p-3">
+        <div data-testid="ask-footer" className="flex shrink-0 flex-col gap-2 border-t bg-card p-3">
           <textarea
             aria-label="Add a note to your answers…"
             placeholder="Add a note to your answers…"

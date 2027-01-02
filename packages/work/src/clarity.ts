@@ -13,5 +13,3 @@ export const CLARITY_BLOCK = [
   '- No filler. No empty "-ing" ending.',
   "- Stay as short as you would without these rules. Add no sentence, line or heading for them.",
 ].join("\n");
-
-export const CLARITY_SHORT = [HEADER, ACTOR, CLARITY_CERTAINTY].join("\n");

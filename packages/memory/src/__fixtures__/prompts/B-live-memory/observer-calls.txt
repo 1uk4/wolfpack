@@ -41,10 +41,6 @@ Preserve distinguishing details:
 - File paths, line numbers, function names, package names, error codes — verbatim.
 - Numerical results: exact values, units, direction.
 
-WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
-- Name who or what acts. If the input does not say, do not guess.
-- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
-
 Respond with valid JSON matching the schema.
 
 ===== CALL 1: classify / PROMPT =====
@@ -106,10 +102,6 @@ Preserve distinguishing details:
 - File paths, line numbers, function names, package names, error codes — verbatim.
 - Numerical results: exact values, units, direction.
 
-WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
-- Name who or what acts. If the input does not say, do not guess.
-- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
-
 Respond with valid JSON matching the schema.
 
 ===== CALL 2: classify / PROMPT =====
@@ -166,10 +158,6 @@ Split compound statements into separate observations.
 Preserve distinguishing details:
 - File paths, line numbers, function names, package names, error codes — verbatim.
 - Numerical results: exact values, units, direction.
-
-WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
-- Name who or what acts. If the input does not say, do not guess.
-- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 
 Respond with valid JSON matching the schema.
 

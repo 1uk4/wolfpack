@@ -267,11 +267,11 @@ function pipelineEntries(): CatalogEntry[] {
     pipeline(
       "clarity-block",
       "Shared writing rules",
-      "Clarity block (full in distill, KB produce and Record; observer gets who acts and certainty; work log, tidy and ship distill get certainty)",
+      "Clarity block (full in distill, KB produce and Record; certainty line alone in tidy, work distill and work log)",
       "Distill, KB produce and Record prompts",
       "packages/work/src/clarity.ts",
       CLARITY_BLOCK,
-      { constants: ["CLARITY_BLOCK", "CLARITY_SHORT", "CLARITY_CERTAINTY"] },
+      { constants: ["CLARITY_BLOCK", "CLARITY_CERTAINTY"] },
     ),
     pipeline("observer", "Memory observation", "Observer system prompt (live conversations)", OBS, MEMORY_PROMPTS, OBSERVER_SYSTEM, {
       schema: ObserverResultSchema,

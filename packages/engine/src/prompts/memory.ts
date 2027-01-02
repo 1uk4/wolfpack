@@ -5,8 +5,6 @@
  * while prompt bodies are separated from orchestration code.
  */
 
-import { CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
-
 export const OBSERVER_SYSTEM = `You are the observation agent for a coding assistant.
 
 These records are the ONLY information the assistant will have about this slice of the conversation once the raw messages are compacted out of context. Anything you do not capture here will be forgotten. Anything you distort here will be remembered wrong. Take this seriously.
@@ -48,8 +46,6 @@ Split compound statements into separate observations.
 Preserve distinguishing details:
 - File paths, line numbers, function names, package names, error codes — verbatim.
 - Numerical results: exact values, units, direction.
-
-${CLARITY_SHORT}
 
 Respond with valid JSON matching the schema.`;
 

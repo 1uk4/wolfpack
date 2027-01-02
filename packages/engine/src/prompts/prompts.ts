@@ -118,9 +118,9 @@
 
 import { ENTRY_KINDS } from "../config/vocab.js";
 import { KB_TITLE_MAX } from "@wolfpack/kb-core";
-import { CLARITY_BLOCK, CLARITY_CERTAINTY, CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
+import { CLARITY_BLOCK, CLARITY_CERTAINTY } from "@wolfpack/work/dist/clarity.js";
 export { KB_TITLE_MAX };
-export { CLARITY_BLOCK, CLARITY_CERTAINTY, CLARITY_SHORT };
+export { CLARITY_BLOCK, CLARITY_CERTAINTY };
 export { OBSERVER_SYSTEM, OBSERVER_GENERAL_FLAG, CONSOLIDATE_SYSTEM, CRAWL_OBSERVER_SYSTEM, CRAWL_CONSOLIDATE_SYSTEM, CRAWL_JOURNEY_SYSTEM } from "./memory.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -400,8 +400,6 @@ REWRITE, DO NOT APPEND:
 
 LEAVE OUT: session narrative ("we then", "the user asked"), test counts and "N tests pass", build/deploy/verified status, who did what, next-step lists, dates (except where a decision's timing is what matters), and anything the plan already says. A commit hash may be kept sparingly, only on a change that is hard to find otherwise.
 Do not invent facts that neither the current record nor the observations state. If nothing in the new observations is worth recording, return the current record unchanged.
-
-${CLARITY_BLOCK}
 
 SOURCES: the CURRENT RECORD lines are numbered [r1], [r2]… and the NEW OBSERVATIONS [o1], [o2]…. For every item, list in "from" the observations it rests on and, when you keep or fold an existing line, that line: e.g. ["o2", "r3"]. An unchanged line keeps its own ref. Use only refs you were given; never put a ref in the text itself.
 

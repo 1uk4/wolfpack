@@ -138,7 +138,7 @@ also receive:
 - The EXISTING entry for this topic (from a previous pass) — extend it.
 - PACK ALREADY KNOWS — a primed subset of related KB entries (the running digest).
 
-Produce: a title, a one-line summary that readers can rely on, a current-state body, and a
+Produce: a title, a specific, current one-line summary that stands on its own, a current-state body, and a
 list of dated events.
 
 BODY rules (what is true NOW):

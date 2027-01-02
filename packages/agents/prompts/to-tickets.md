@@ -1,6 +1,6 @@
 # Stage 3 of 3 — To-tickets
 
-The spec is the feature body. Break it into TICKETS: vertical slices (thin end-to-end pieces), each declaring the tickets that BLOCK it.
+The spec is the feature body, or the file that stage 2 saved. Break it into TICKETS: vertical slices (thin end-to-end pieces), each declaring the tickets that BLOCK it.
 
 ## Rules for a vertical slice
 
@@ -31,7 +31,7 @@ Before publishing, present the proposed breakdown as a numbered list in one chat
        Blocked by: <ticket numbers from this list, or "none">
        Delivers: <one line — the end-to-end behaviour this ticket makes work>
 
-Then ask three questions:
+Then put three questions in `ask`, one per page:
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct — does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
@@ -59,4 +59,4 @@ Avoid specific file paths or code snippets in titles and successCriteria — the
 
 ## Done
 
-Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. When the work is done, the user can graduate the feature with the Graduate button in the console. Or you offer it with `task_graduate`, and the user approves.
+Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. When the work is done, the user can graduate the feature with the console's Graduate button. You can also offer it with `task_graduate`, and the user approves on the card.

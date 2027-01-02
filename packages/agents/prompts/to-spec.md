@@ -9,7 +9,7 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
 1. **Scout the codebase.** Dispatch a `subagent` to confirm the current state in the area the feature touches. It should surface:
    - Existing modules and their interfaces
    - Prior art for similar work
-   - ADRs or KB entries that constrain the design (find them with `kb_map`, `kb_search` and `kb_read`)
+   - ADRs, and KB entries (find them with `kb_map`, `kb_search` and `kb_read`), that constrain the design
    Use the domain's vocabulary from the KB throughout the spec.
 
 2. **Pick test seams.** Sketch where this feature will be tested. The rules:
@@ -18,8 +18,8 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
    - If a new seam is needed, propose it at the HIGHEST point you can.
    - Fewer seams = better. Ideal = one.
 
-   Then confirm the seams with the user in a single short message, e.g.
-   "Test seams I'd use: <X> (existing), <Y> (new, highest point). Confirm?" and wait for yes/edits. This is the only user interaction in stage 2.
+   Then describe the seams in a short message, e.g.
+   "Test seams I'd use: <X> (existing), <Y> (new, highest point).", and confirm them with `ask`. Wait for yes/edits. This is the only question you ask in stage 2.
 
 3. **Write the spec.** Follow the template exactly. The spec IS the feature body — once written, you `task_create` the feature and `task_update` its body to this markdown.
 
@@ -30,6 +30,8 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
    task_stage <id> approved
    ```
    stage=approved signals: the spec is settled, implementation is pending (tasks under it will be stage=plan).
+
+   If the hub refuses because only the owner may write this document, do not retry. Post the full text in a chat message and save it to a file in your den. Then add a `task_note` with the feature's id, the machine and the full path, in under 240 characters. Where a later step says "feature body", use that file.
 
 ## Spec template (verbatim — this becomes the feature body)
 

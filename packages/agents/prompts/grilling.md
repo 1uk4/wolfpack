@@ -16,7 +16,7 @@ Then call `ask` once for the whole round, with one question per page:
 - Question `context`: what the user needs to answer it, ending with `Recommend: <your recommended answer>`.
 - Kind: `single` or `multi` when there are choices, each with its trade-off; `confirm` for yes/no; `free` otherwise.
 
-Word each question so the user can accept your recommendation in one step: a "yes", or the recommended choice listed first. The answers come back together. Parse all of them; a skipped question stays open.
+Word each question so the user can accept your recommendation in one step: a "yes", or the recommended choice listed first (for `multi`, the recommended choices listed first). The answers come back together. Parse all of them; a skipped question stays open.
 
 ## Facts vs decisions
 
@@ -30,8 +30,8 @@ Decisions are the USER's. Put each clearly and wait.
 
 Each round the user's answers reshape the tree. Settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another still-open question belongs to a LATER round, not this one.
 
-Keep the design-tree sketch in your working memory. If a user answer contradicts an earlier decision, surface it ("That changes Q3 from round 1 — are we rethinking it?") rather than silently proceeding.
+Keep the design-tree sketch in your working memory. If a user answer contradicts an earlier decision, surface it in the next round's `ask` ("That changes Q3 from round 1 — are we rethinking it?") rather than silently proceeding.
 
 ## When to stop
 
-The session is done when the frontier is empty: every branch of the tree visited, nothing left silently assumed. Do not advance to stage 2 (to-spec) until the user confirms you have reached a shared understanding — say "Design tree is empty. Confirm we are aligned?" and wait.
+The session is done when the frontier is empty: every branch of the tree visited, nothing left silently assumed. Do not advance to stage 2 (to-spec) until the user confirms you have reached a shared understanding — say that the design tree is empty, then confirm alignment with `ask` (kind `confirm`).

@@ -39,6 +39,9 @@ describe("check-writing exemptions", () => {
   it("still reports prose and link text after skipped parts, on the right line", () => {
     expect(found("---\nt: x\n---\n```\ncode\n```\nUse `a\nb` here — now.\n\n- [It serves as](x.md) a base.\n")).toEqual(["8 em-dash", "10 filler-phrase"]);
   });
+  it("reads a line that opens with an inline triple-backtick span as prose, not as a fence", () => {
+    expect(found("```a``` is inline.\n\nHere — now.\n")).toEqual(["3 em-dash"]);
+  });
   it("keeps the sentence end of a quote or code span", () => {
     expect(found(`${words(20)} "done." ${words(20)}.`)).toEqual([]);
   });

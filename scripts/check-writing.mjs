@@ -34,7 +34,7 @@ function withoutCode(source) {
       front = i === 0 || line.trim() !== "---";
       return "";
     }
-    const mark = /^\s*(?:>\s*)*(`{3,}|~{3,})/.exec(line)?.[1];
+    const mark = /^\s*(?:>\s*)*(`{3,}(?!.*`)|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (mark?.startsWith(fence) && line.trim().endsWith(mark)) fence = "";
       return "";

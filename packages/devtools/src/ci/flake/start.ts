@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
+import { collectAgain } from "./collected.js";
 import { upstream } from "./flake.js";
 import { groupTests, idsWithOpenPr, mergedFixes, trackedBranch, tryGit } from "./next.js";
 import { isMeasuring, type Rebuild, restoreDelay } from "./delay.js";
@@ -103,6 +104,10 @@ function clearRuns(port: StartPort, id: string): void {
       continue;
     }
     if (run.finished && other !== id) continue;
+    if (!run.finished && run.collected && existsSync(run.worktree)) {
+      const then = `then finish ${other} as fixed, or as failed if collect says the shared PR was closed`;
+      throw fail("leftover", `a collected fix was never finished, in ${run.worktree}: ${collectAgain(other)}, ${then}`);
+    }
     if (hasWork(port, run)) throw fail("leftover", `uncommitted or unpushed work from an earlier run: ${run.worktree}`);
     dead.push(run);
   }

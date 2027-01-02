@@ -71,7 +71,11 @@ function logger(o: CleanupOptions, now: () => number) {
   };
 }
 
-/** Lists what a cleanup could remove. Only `safeToDelete` nodes are offered; everything else is report-only. */
+/** Whether commit `sha` is in `branch`. Content that arrived by squash or rebase does not count. */
+const isAncestorOf = async (exec: Exec, path: string, sha: string, branch: string): Promise<boolean> =>
+  (await exec(path, ["merge-base", "--is-ancestor", sha, `refs/heads/${branch}`])).code === 0;
+
+/** Lists what a cleanup could remove. Only `safeToDelete` nodes whose commits are in their base are offered; everything else is report-only. */
 export async function planCleanup(index: BranchIndex, root: string, o: CleanupOptions = {}): Promise<CleanupPlan> {
   const exec = o.exec ?? defaultExec,
     now = o.now ?? Date.now,
@@ -81,13 +85,28 @@ export async function planCleanup(index: BranchIndex, root: string, o: CleanupOp
   const tree = await index.tree(root, { fresh: true });
   const items: CleanupItem[] = [];
   const heads = new Map<string, string>();
+  const parents = new Map<BranchNode, BranchNode>();
   for (const n of flatten(tree)) {
+    for (const c of n.children) parents.set(c, n);
     if (n.kind === "workspace" || n.kind === "base") continue;
     const h = n.health;
     const removable = h.safeToDelete && !h.live && !h.dirty && !h.unknown && !n.pending;
     const sha = removable ? await head(exec, n.path) : undefined;
     const reasons = h.reasons.map(clean);
-    if (removable && sha) {
+    const parent = parents.get(n);
+    const base = parent && parent.kind !== "workspace" ? parent.branch : undefined;
+    if (removable && sha && n.branch && !(base && (await isAncestorOf(exec, parent!.path, sha, base)))) {
+      const why = base
+        ? `merged by content only: its commits are not in ${base} (squash or rebase?), so it is not deleted here`
+        : "no base branch found for this worktree";
+      items.push({
+        path: n.path,
+        branch: n.branch,
+        kind: n.kind,
+        action: "report-only",
+        reasons: [...reasons.filter((r) => !r.startsWith("safe to delete")), why],
+      });
+    } else if (removable && sha) {
       heads.set(n.path, sha);
       items.push({ path: n.path, branch: n.branch, kind: n.kind, action: n.branch ? "remove-worktree+branch" : "remove-worktree", reasons });
     } else if (h.stale || h.unmerged || h.dirty || h.unknown || h.orphan || h.live) {
@@ -177,13 +196,11 @@ export async function applyCleanup(index: BranchIndex, root: string, token: stri
           continue;
         }
         if (node.branch && parent?.branch) {
-          const anc = await exec(parent.path, ["merge-base", "--is-ancestor", planned, `refs/heads/${parent.branch}`]);
-          if (anc.code !== 0) {
+          if (!(await isAncestorOf(exec, parent.path, planned, parent.branch))) {
             await fail(`git does not consider ${planned.slice(0, 8)} merged into ${parent.branch} (squash or rebase?); not force-deleting`);
             continue;
           }
         }
-        // Re-check right before removing: HEAD unchanged and no uncommitted or untracked files.
         if ((await head(exec, path)) !== planned) {
           await fail("HEAD moved since the plan");
           continue;

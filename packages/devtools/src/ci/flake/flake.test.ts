@@ -477,5 +477,5 @@ describe("flake next", () => {
 });
 
 it("names both forms in the ci usage text", async () => {
-  await expect(ciCmd(["nope"])).rejects.toThrow("ci flake <scan|next|start|repro|prove|finish> … or ci check");
+  await expect(ciCmd(["nope"])).rejects.toThrow("ci flake <scan|next|start|repro|prove|collect|finish> … or ci check");
 });

@@ -1,6 +1,6 @@
 /**
- * wolfpack-dev ci flake scan|next|start|repro|prove|finish, or ci check (ci/check.ts)
- * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts), runRepro (ci/flake/repro.ts), runProve (ci/flake/prove.ts) and runFinish (ci/flake/finish.ts), which hold the behaviour.
+ * wolfpack-dev ci flake scan|next|start|repro|prove|collect|finish, or ci check (ci/check.ts)
+ * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts), runRepro (ci/flake/repro.ts), runProve (ci/flake/prove.ts), runCollect (ci/flake/collect.ts) and runFinish (ci/flake/finish.ts), which hold the behaviour.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { startOf } from "@wolfpack/engine";
 import { EXIT } from "../ci/exit.js";
 import type { FlakePort } from "../ci/flake/port.js";
 import { CliError } from "../errors.js";
+import { runCollect } from "../ci/flake/collect.js";
 import { runFinish } from "../ci/flake/finish.js";
 import { runFlake } from "../ci/flake/flake.js";
 import { runRepro } from "../ci/flake/repro.js";
@@ -65,7 +66,7 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
 export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
   if (group === "check") return (await import("../ci/check.js")).runCheck(rest);
-  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro|prove|finish> … or ci check", { exitCode: EXIT.usage });
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro|prove|collect|finish> … or ci check", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),
@@ -79,7 +80,7 @@ export async function ciCmd(argv: string[]): Promise<number> {
     print: (text) => console.log(text),
     warn: (text) => console.error(`warning: ${text}`),
   };
-  if (!["start", "repro", "prove", "finish"].includes(rest[0] ?? "")) {
+  if (!["start", "repro", "prove", "collect", "finish"].includes(rest[0] ?? "")) {
     runFlake(rest, port);
     return EXIT.ok;
   }
@@ -94,6 +95,10 @@ export async function ciCmd(argv: string[]): Promise<number> {
     packageBuild: (worktree) => ({ cmd: detectPm(worktree), args: ["run", "build"] }),
     step,
   };
+  if (rest[0] === "collect") {
+    await runCollect(rest.slice(1), startPort);
+    return EXIT.ok;
+  }
   if (rest[0] === "finish") {
     await runFinish(rest.slice(1), startPort);
     return EXIT.ok;

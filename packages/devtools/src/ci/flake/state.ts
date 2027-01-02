@@ -33,6 +33,8 @@ export interface RunState extends Holder {
   env: Record<string, string>;
   /** How long the whole test file took in the CI run of the newest sighting. */
   fileMs?: number | undefined;
+  /** `from` is the proven head. */
+  collected?: { branch: string; sha: string; from: string } | undefined;
   /** These are set by `finish`. */
   finished?: string;
   outcome?: "fixed" | "failed" | "parked";

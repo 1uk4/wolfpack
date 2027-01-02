@@ -66,7 +66,7 @@ const mount = async (
   kind: "home" | "feature" | "helper",
   split: unknown = SPLIT,
   tasks?: unknown,
-  o: { context?: object; turnRunning?: boolean; onCompact?: () => Promise<unknown> } = {},
+  o: { context?: object; turnRunning?: boolean; onCompact?: () => Promise<unknown>; helpers?: object[] } = {},
 ) =>
   mountView(
     <ThreadStats
@@ -75,7 +75,7 @@ const mount = async (
       kind={kind}
       context={{ ...CONTEXT, minStartAt: 60_000, maxStartAt: 900_000, ...o.context } as never}
       tasks={(tasks ?? null) as never}
-      helpers={HELPERS as never}
+      helpers={(o.helpers ?? HELPERS) as never}
       turnRunning={o.turnRunning ?? false}
       onCompact={o.onCompact ?? (async () => {})}
     />,
@@ -285,5 +285,38 @@ describe("ThreadStats", () => {
     await run(() => stats(m.host).click());
     assert.equal(within(/^Compact now$/)[0]!.disabled, true);
     assert.match(shown(), /You can compact when alpha has finished this turn/);
+  });
+
+  it("active now: a row shows name, time and the step, and opens on press", async () => {
+    const step = "bash cd /srv/a/very/long/path/that/never/ends && run the whole thing";
+    const m = await mount("home", SPLIT, undefined, { helpers: [{ id: "c1", title: "rows-fixes", step, startedAt: new Date().toISOString() }] });
+    await run(() => stats(m.host).click());
+    const cut = panel()!.querySelector(`[title="${step}"]`)!;
+    assert.equal(text(cut), step);
+    assert.match(shown(), /rows-fixes.*\d+s/);
+    const row = within(/rows-fixes/)[0]!;
+    assert.equal(row.getAttribute("aria-expanded"), "false");
+    await run(() => row.click());
+    assert.equal(row.getAttribute("aria-expanded"), "true");
+  });
+
+  it("active now: names the first three running helpers and counts the rest", async () => {
+    const helpers = ["one", "two", "three", "four", "five"].map((title) => ({ id: title, title }));
+    const m = await mount("home", SPLIT, undefined, { helpers });
+    await run(() => stats(m.host).click());
+    assert.match(shown(), /one.*two.*three.*\+2 more/);
+    assert.doesNotMatch(shown(), /four|five/);
+    assert.ok(panel()!.querySelector('[title="four, five"]'));
+  });
+
+  it("feature details: only the 8 most expensive tasks, the rest counted and named", async () => {
+    const costs = [9, 1, 8, 7, 2, 6, 5, 4, 3, 10];
+    const byTask = costs.map((apiUsd, i) => ({ taskId: `t${i}`, sums: sums({ apiUsd }) }));
+    const nodes = costs.map((_, i) => ({ id: `t${i}`, label: `Task ${i}`, status: "done" }));
+    const m = await mount("feature", { ...SPLIT, byTask }, { shipped: 10, total: 10, graph: { nodes, edges: [] } });
+    await run(() => stats(m.host).click());
+    assert.match(shown(), /Task 0.*Task 2.*Task 9.*\+2 more/);
+    assert.doesNotMatch(shown(), /Task 1|Task 4/);
+    assert.ok(panel()!.querySelector('[title="Task 1, Task 4"]'));
   });
 });

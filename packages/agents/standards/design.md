@@ -29,6 +29,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 25. **Sidebar rows are plain and quiet** (owner, 1 Jan). A helper is one unboxed line with a bot icon; a thread has a second line only when there is something to say. An empty drop target (the Den) shows only while something is dragged to it.
 26. **A row that reports a failure can be dismissed in place** (owner). It carries its own X, and dismissing it opens nothing.
 27. **The sidebar footer shows one short word about updates** (owner). Details live on the Pack page.
+28. **A details box fits its content** (owner, 1 Jan). It never scrolls sideways, and long text cuts off with the full text on hover.
 
 ## Build a screen
 

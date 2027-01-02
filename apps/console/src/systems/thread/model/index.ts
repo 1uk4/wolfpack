@@ -28,24 +28,51 @@ export interface ThreadView {
 
 export const emptyThreadView: ThreadView = { thread: null, messages: [], live: null, cards: [], busy: false, lastEventId: 0, error: null };
 
+type InFlight = { turnId: string; text: string; thinking?: string };
+
+const idNumber = (id: string): number => Number(/^(?:entry|turn)-(\d+)$/.exec(id)?.[1] ?? NaN);
+const joined = (text: string): string => text.replaceAll("\n\n", "");
+
+/** Where the running turn starts in a stored reply's text. Streamed rounds lack the blank line stored ones have between them. */
+function ownTextStart(text: string, live: string): number {
+  for (let i = 0; i < text.length;) {
+    if (joined(live).startsWith(joined(text.slice(i)))) return i;
+    const gap = text.indexOf("\n\n", i);
+    if (gap < 0) break;
+    i = gap + 2;
+  }
+  return text.length;
+}
+
+function splitTail(tail: ThreadMessage, inFlight: InFlight, turnStartedAt: string | undefined): { before?: ThreadMessage; own?: ThreadMessage } {
+  const started = Date.parse(turnStartedAt ?? "");
+  const tools = tail.tools ?? [];
+  if (tools.length === 0) return Date.parse(tail.at) >= started ? { own: tail } : { before: tail };
+  const resumedTextless = tail.text === "" && !(idNumber(tail.id) < idNumber(inFlight.turnId));
+  if (!(Date.parse(tail.at) < started) || resumedTextless) return { own: tail };
+  const start = ownTextStart(tail.text, inFlight.text);
+  if (start === 0 && tail.text !== "") return { own: tail };
+  const isOwn = (t: ToolCall) => (t.result === undefined && !t.card) || (t.textOffset ?? 0) > start || (start < tail.text.length && t.textOffset === start);
+  const own = tools.filter(isOwn).map((t) => ({ ...t, textOffset: Math.max(0, (t.textOffset ?? 0) - start) }));
+  const text = start < tail.text.length ? tail.text.slice(0, start - 2) : tail.text;
+  return { before: { ...tail, text, tools: tools.filter((t) => !isOwn(t)) }, own: { ...tail, tools: own } };
+}
+
 /** A thread read through getThread: the same rebuild a snapshot does. */
-export function viewFromDetail(detail: ThreadDetail, inFlight?: { turnId: string; text: string; thinking?: string }): ThreadView {
+export function viewFromDetail(detail: ThreadDetail, inFlight?: InFlight): ThreadView {
   const { messages, pendingCards, ...thread } = detail;
-  // The detail may carry the turn in flight as its trailing assistant message (its tools so far, or the corrected text of a
-  // diverged final written since the turn started): it belongs to the live turn, not the transcript, or turn-end adds it twice.
+  // The trailing message may hold part of the turn in flight (rounds with no message between them share a row): that part is the live turn's, or turn-end adds it twice.
   const tail = messages[messages.length - 1];
-  const ofThisTurn = (t: ThreadMessage) =>
-    (t.tools !== undefined && t.tools.length > 0) || (detail.turnStartedAt !== undefined && Date.parse(t.at) >= Date.parse(detail.turnStartedAt));
-  const partial = inFlight && detail.busy && tail?.role === "assistant" && ofThisTurn(tail) ? tail : undefined;
+  const split = inFlight && detail.busy && tail?.role === "assistant" && !tail.compaction ? splitTail(tail, inFlight, detail.turnStartedAt) : undefined;
   return {
     thread,
-    messages: partial ? messages.slice(0, -1) : messages,
+    messages: split ? [...messages.slice(0, -1), ...(split.before ? [split.before] : [])] : messages,
     live: inFlight
       ? {
           turnId: inFlight.turnId,
           text: inFlight.text,
           thinking: inFlight.thinking ?? "",
-          tools: (partial?.tools ?? []).map((t) => (t.result !== undefined ? { ...t, ended: true } : t)),
+          tools: (split?.own?.tools ?? []).map((t) => (t.result !== undefined ? { ...t, ended: true } : t)),
         }
       : null,
     cards: pendingCards ?? [],
@@ -80,19 +107,6 @@ export function keepLive(view: ThreadView, detail: ThreadDetail): ThreadView {
     return m.objects ? [{ ...row, text: "" }] : [];
   });
   return { ...viewFromDetail({ ...detail, messages }), live: view.live, lastEventId: view.lastEventId };
-}
-
-const callsOf = (m: ThreadMessage): string => (m.tools ?? []).map((t) => t.callId).join();
-
-export function finishedBefore(row: ThreadMessage, loaded: ThreadMessage[], live: LiveTurn | null): boolean {
-  const before = loaded.find((m) => m.id === row.id);
-  return row.text !== "" && before?.text === row.text && callsOf(before) === callsOf(row) && !live?.text.includes(row.text);
-}
-
-export function keptWhole(view: ThreadView, row: ThreadMessage): ThreadView {
-  const own = new Set(row.tools?.map((t) => t.callId));
-  const live = view.live && { ...view.live, tools: view.live.tools.filter((t) => !own.has(t.callId)) };
-  return { ...view, messages: [...view.messages, row], live };
 }
 
 const upsertTool = (tools: ToolCall[], callId: string, patch: (t: ToolCall | undefined) => ToolCall): ToolCall[] => {

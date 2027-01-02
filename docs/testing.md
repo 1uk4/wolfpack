@@ -14,7 +14,7 @@ Agents run tests with `wolfpack run test -- [run|related] [paths…] [-t <name>]
 - **Cache:** a passing run is stored in `~/.cache/wolfpack/test-results/` (14 days, 200 entries). The key covers the git state and uncommitted changes, the arguments, the lockfile, the built `packages/*/dist` the tests import, the node and vitest versions, the platform, a few env vars and the config files in `~/.wolfpack` (`config.yaml`, `devices.yaml`, `.env`). A hit prints `PASS (cached …)`. Failures are never cached. `--no-cache` skips both reading and writing.
 - **Never cached:** tests that read other files in the real home directory (the list is `HOME_CONFIG_TESTS` in `packages/devtools/src/test-cache.ts`). A new test that reads the home directory belongs on that list.
 - **Owner bypass:** only agent shells (`WOLFPACK_AGENT_RUN=1`, or a subagent) wait in the queue. Your own shell runs `wolfpack run test` straight away, still using the cache. `WOLFPACK_TEST_BYPASS=1` gives an agent shell the same treatment and also stops the rewrite of direct vitest runs.
-- **Console tests:** paths under `apps/console/` run with the console's own `tsx --test` (resolved from `apps/console`, not PATH), in `apps/console` with `NODE_ENV=test`, through the same queue slots, cache, nice level and process group. Node's `--test-timeout=120000` limits each test file to 120 s: a file that hangs fails, and the runner prints its name. Agents run named files only (`wolfpack run test -- run apps/console/src/<file>`); a whole-suite run (`apps/console` alone, or `related` with only console paths) is refused with exit 2 because CI runs the whole suite. Console and package paths in one command are refused (exit 2); run them separately. Never loop over files and never call `tsx --test` directly. Without the CLI, `bash apps/console/scripts/test.sh [files]` does the same job.
+- **Console tests:** paths under `apps/console/` run with the console's own `tsx --test` (resolved from `apps/console`, not PATH), in `apps/console` with `NODE_ENV=test`, through the same queue slots, cache, nice level and process group. Node's `--test-timeout=120000` limits each test file to 120 s: a test that hangs fails its file, and the runner prints its name. `--test-force-exit` ends a file with its last test, so timers its views left behind do not hold it up. Agents run named files only (`wolfpack run test -- run apps/console/src/<file>`); a whole-suite run (`apps/console` alone, or `related` with only console paths) is refused with exit 2 because CI runs the whole suite. Console and package paths in one command are refused (exit 2); run them separately. Never loop over files and never call `tsx --test` directly. Without the CLI, `bash apps/console/scripts/test.sh [files]` does the same job.
 - **Exit codes:** 75 = waited 20 minutes in the queue without getting a slot (run it again); 124 = the run took longer than 20 minutes and was stopped; 2 = refused (whole console suite for an agent, or console and package paths mixed). Otherwise the test runner's own exit code.
 
 ## Live and eval tests
@@ -65,13 +65,13 @@ Each job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x expected wall 
 | ci / checks | 3 | ~50 s expected |
 | ci / typecheck | 3 | ~55 s expected |
 | ci / vitest (per shard) | 5 | ~2.5 min expected |
-| ci / console-tests (per shard, 5 shards) | 4 | ~30 s setup + ~45 s tsc + ~1 min tests per shard |
+| ci / console-tests (per shard, 5 shards) | 4 | 2.1 to 2.4 min measured per shard; the rule gives 5, kept at 4 on purpose |
 | ci / ci | 5 | aggregate, small fixed value |
 | after-merge / slow | 9 | old vitest p95 4.4 min, 2x |
 | after-merge / console-smoke, tracer, eval | 6, 8, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |
 | after-merge / report | 3 | floor |
 
-Console shards are dealt by position, not by time. That stays even only because `apps/console/scripts/test.sh` runs with `--test-force-exit`: a file ends with its last test. Without it a file also waits for every timer its views left behind (60 to 90 s), and one added file could move several of those into one shard.
+Console shards are dealt by position, not by time. That stays even only because the console tests run with `--test-force-exit`: a file ends with its last test. Without it a file also waits for every timer its views left behind (60 to 90 s), and one added file could move several of those into one shard.
 
 The new gate numbers are estimates until real runs exist; rerun `node scripts/ci-budgets.mjs --since <date> --limit 80` on them and update the JSON and the workflows together.
 

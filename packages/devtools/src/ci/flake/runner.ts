@@ -153,6 +153,7 @@ function command(target: Target, root: string, dir: string, limitMs: number): Co
     const args = [
       resolveTsx(root).bin,
       "--test",
+      "--test-force-exit",
       `--test-timeout=${Math.ceil(limitMs)}`,
       `--test-reporter=${pathToFileURL(reporter).href}`,
       `--test-reporter-destination=${report}`,

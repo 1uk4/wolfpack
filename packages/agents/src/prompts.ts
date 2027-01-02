@@ -76,6 +76,7 @@ const STANDARDS: Array<[string, string]> = [
   ["comments", "reviewer subagent, and read by any agent that writes or removes code comments"],
   ["routine-brief", "read by the orchestrator when briefing fast-tier workers"],
   ["flaky-tests", "read by the nightly flaky test loop, or any agent asked to fix a flaky test from CI"],
+  ["writing", "read by any agent writing a doc, a PR, a commit message or a KB entry; the reviewer checks against it"],
   ["handoff", "read before handing a feature to its own thread (home) or when picking up a handed-off feature (the feature thread)"],
 ];
 

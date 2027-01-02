@@ -463,6 +463,9 @@ describe("the floating chat bar in the shell", () => {
       assert.equal(state(), "minimized");
       await media.setPhone(false);
       assert.equal(state(), "open", "the phone's own collapse");
+      await media.setPhone(true);
+      assert.equal(state(), "minimized", "rotated back to portrait on the same page");
+      await media.setPhone(false);
       await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
       await media.setPhone(true);
       await media.setPhone(false);

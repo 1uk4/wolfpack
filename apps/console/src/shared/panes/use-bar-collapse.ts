@@ -27,6 +27,7 @@ export function useBarCollapse({
     prevOnPage.current = onOwnPage;
     const widened = wasPhone.current && !phone;
     wasPhone.current = phone;
+    if (widened) seenPage.current = null;
     if (!api) return;
     if (phone) {
       if (!settled) return;

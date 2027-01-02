@@ -414,9 +414,12 @@ describe("WolfServer local requests: Host and Origin", () => {
       expect(await status(url, `${THREAD}/abort`, { Origin }, "POST")).toBe(403);
       expect(await status(url, STREAM, { Origin })).toBe(403);
     }
-    // workerd and the CLI send no Origin; a local console's page is on loopback.
+    // workerd and the CLI send no Origin; a console page behind a local proxy keeps its own, and the browser says same-origin.
     expect(await status(url, "/v1/wolves")).toBe(200);
-    expect(await status(url, "/v1/wolves", { Origin: "http://127.0.0.1:3210" })).toBe(200);
+    expect(await status(url, "/v1/wolves", { Origin: new URL(url).origin })).toBe(200);
+    const Origin = "http://127.0.0.1:3210";
+    expect(await status(url, "/v1/wolves", { Origin })).toBe(403);
+    expect(await status(url, "/v1/wolves", { Origin, "Sec-Fetch-Site": "same-origin" })).toBe(200);
   });
 
   it("over a unix socket needs no Host name (Node sends `localhost` there) but still refuses a foreign Origin", async () => {

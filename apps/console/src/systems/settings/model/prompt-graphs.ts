@@ -30,6 +30,7 @@ const EDITED_IN: Readonly<Record<string, string>> = { "system.identity": "identi
 
 /** The background-job prompts the layout knows; any other pipeline.* id falls into Other. */
 const BACKGROUND_IDS = new Set([
+  "pipeline.clarity-block",
   "pipeline.observer",
   "pipeline.observer-user",
   "memory.consolidate-system",
@@ -587,6 +588,7 @@ export function buildGraphs(allRows: FlowRow[], hubRows: FlowRow[] | null): Prom
     });
     memEdges.push({ from: "pipeline.distill", to: "hub-curation" });
   }
+  memChain(["pipeline.clarity-block"]);
   const workChain = memChain([
     "pipeline.work-log",
     "pipeline.work-compact",

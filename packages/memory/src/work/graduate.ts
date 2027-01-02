@@ -1,7 +1,7 @@
 /**
  * graduate.ts — graduating finished work into the KB
  *
- * Graduation is manual (`g` in /task, or the durable task_graduate tool) and
+ * Graduation is manual (the console's Graduate button or the task_graduate tool) and
  * goes through the SAME route as every other piece of knowledge: the item's
  * plan, Record, Outcomes and tasks are turned into contributions by the normal
  * distill step (with a short graduation framing in its prompt), shown to the

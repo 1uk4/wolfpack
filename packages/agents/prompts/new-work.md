@@ -20,19 +20,19 @@ Use `ask` when the right domain or feature is ambiguous.
 First, use `ask` to find out what the user is creating. The four paths:
 
 - **Idea**: unformed; just capture title + 1-sentence description via `task_create kind=idea`. Done. Can be promoted to feature/initiative later.
-- **Initiative**: a large goal. Ask for the goal (one sentence) + why it matters, and whether it is **standing**: it never completes and keeps gaining features (Releases gets a new sprint every sprint; Admin keeps its category features open). `task_create kind=initiative`, with `standing=true` if so. Done. Features created under it later get the full pipeline each.
+- **Initiative**: a large goal. Use `ask` to get the goal (one sentence) + why it matters, and whether it is **standing**: it never completes and keeps gaining features (Releases gets a new sprint every sprint; Admin keeps its category features open). `task_create kind=initiative`, with `standing=true` if so. Done. Features created under it later get the full pipeline each.
 - **Task | issue | spike** (one-off under the current workspace): quick path — title + `successCriteria` + `task_create` under the bound workspace's feature. No grilling, no spec, no tickets.
 - **Feature**: run the FULL three-stage pipeline below. Grill → spec → tickets.
 
-If a response that started as "task" grows into something richer during the conversation, propose upgrading it to a feature and switch to the pipeline.
+If a response that started as "task" grows into something richer during the conversation, propose upgrading it to a feature with `ask` and, if the user agrees, switch to the pipeline.
 
 ## The three-stage pipeline (features only)
 
 Run these three protocols IN ORDER. Do not skip stages. Do not merge rounds across stages.
 
-1. **GRILLING** — build the design tree in rounds until the frontier is empty and the user confirms shared understanding.
+1. **GRILLING** — build the design tree in rounds until no decision is left open and the user confirms shared understanding.
 2. **TO-SPEC** — synthesise the grilling into a feature spec. Confirm test seams. Publish the feature at stage=approved with the spec as its body.
-3. **TO-TICKETS** — break the spec into tracer-bullet tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
+3. **TO-TICKETS** — break the spec into vertical-slice tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
 
 Each stage's full protocol follows verbatim.
 

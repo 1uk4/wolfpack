@@ -136,8 +136,8 @@ describe("memory plan route", () => {
     expect(p.consolidate.attemptsMax).toBe(2); // the index-only merge rerun can make a second call
 
     const { sent } = await realCall(den);
-    expect(sent).toBe(2024);
-    expect(p.consolidate.input.tokens).toBe(2024);
+    expect(sent).toBe(2023);
+    expect(p.consolidate.input.tokens).toBe(2023);
   });
 
   it("after a recorded blind drop the plan sends the blindly aimed topic in full, and its size equals the live retry's", async () => {
@@ -239,8 +239,8 @@ describe("memory plan route", () => {
     expect(p.consolidate.trigger.state).toBe("due");
     const { sent, calls } = await realCall(den, 400);
     expect(calls).toBe(1);
-    expect(sent).toBe(2658);
-    expect(p.consolidate.input.tokens).toBe(2658);
+    expect(sent).toBe(2657);
+    expect(p.consolidate.input.tokens).toBe(2657);
   });
 
   it("changes nothing: the den is byte-identical after a plan", async () => {

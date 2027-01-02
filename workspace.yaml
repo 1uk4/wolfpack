@@ -24,6 +24,7 @@ standards:
   comments: packages/agents/standards/comments.md
   routine-brief: packages/agents/standards/routine-brief.md
   flaky-tests: packages/agents/standards/flaky-tests.md
+  writing: packages/agents/standards/writing.md
   needs: { git: [status, history] }
 kinds:
   - { name: initiative, role: container }

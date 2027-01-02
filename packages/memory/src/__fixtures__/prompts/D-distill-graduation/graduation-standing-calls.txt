@@ -13,10 +13,20 @@ CONVERT, DO NOT LOG:
 - When the topic records that a fact CHANGED (it says what was before and what is now, or when it was changed), write the new fact in the body and add one line to a final "## History" section:
   - Until <YYYY-MM-DD>: <old fact>. Now <new fact>, because <why, if the topic says>.
   Use the date the topic gives for the change; if it gives none, use the TOPIC DATE. Each line at most two sentences, dated, with a reason only when known. A line keeps the dated substance (what the old fact was, when, why it changed), never a vague "updated". When History would pass about 15 lines, fold the oldest lines into one summary line saying the full earlier text is in versions/, for example "- Earlier history (before <YYYY-MM-DD>): <summary>; see versions/ for prior text." Omit the section when nothing changed.
-- Never state that anything was deployed, shipped, live or verified unless the source says so, and even then leave it out. Do not invent status.
-- LEAVE OUT, entirely: commit hashes, task ids, test counts, or deploy/build status; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" notes, who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
+- Never write that anything was deployed, shipped, live or verified, even when the source says so. Keep the fact itself. Do not invent status.
+- LEAVE OUT, entirely: commit hashes, task ids, test counts, or deploy/build status; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" deployment notes (doubt about a fact stays: an untested cause still reads as not tested), who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
 - Never put a date in a heading or in the body outside History. Never put a hash or id in History (the graduation citation excepted).
 - Do not add facts the topic does not state.
+
+WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
+- Name who or what acts. If the input does not say, do not guess.
+- Use one name per thing.
+- Make "it" and "this" point to one clear thing.
+- Explain a label the first time, using only what the input says.
+- Put one fact in each sentence, condition first.
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+- No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 ONE SUBJECT EACH. If the topic covers clearly different subjects (for example a design AND a separate incident, or two unrelated systems), return one contribution per subject, at most 4, the main subject first. Otherwise return exactly one. Do not split a single subject into parts.
 
@@ -75,10 +85,20 @@ CONVERT, DO NOT LOG:
 - When the topic records that a fact CHANGED (it says what was before and what is now, or when it was changed), write the new fact in the body and add one line to a final "## History" section:
   - Until <YYYY-MM-DD>: <old fact>. Now <new fact>, because <why, if the topic says>.
   Use the date the topic gives for the change; if it gives none, use the TOPIC DATE. Each line at most two sentences, dated, with a reason only when known. A line keeps the dated substance (what the old fact was, when, why it changed), never a vague "updated". When History would pass about 15 lines, fold the oldest lines into one summary line saying the full earlier text is in versions/, for example "- Earlier history (before <YYYY-MM-DD>): <summary>; see versions/ for prior text." Omit the section when nothing changed.
-- Never state that anything was deployed, shipped, live or verified unless the source says so, and even then leave it out. Do not invent status.
-- LEAVE OUT, entirely: commit hashes, task ids, test counts, or deploy/build status; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" notes, who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
+- Never write that anything was deployed, shipped, live or verified, even when the source says so. Keep the fact itself. Do not invent status.
+- LEAVE OUT, entirely: commit hashes, task ids, test counts, or deploy/build status; also work ids (except the closing citation of a graduation History line, see GRADUATION INPUT), "shipped" status, "unverified live" deployment notes (doubt about a fact stays: an untested cause still reads as not tested), who did what in which session, next-step lists, what is pending. These stay in the wolf's private notes.
 - Never put a date in a heading or in the body outside History. Never put a hash or id in History (the graduation citation excepted).
 - Do not add facts the topic does not state.
+
+WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
+- Name who or what acts. If the input does not say, do not guess.
+- Use one name per thing.
+- Make "it" and "this" point to one clear thing.
+- Explain a label the first time, using only what the input says.
+- Put one fact in each sentence, condition first.
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+- No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 ONE SUBJECT EACH. If the topic covers clearly different subjects (for example a design AND a separate incident, or two unrelated systems), return one contribution per subject, at most 4, the main subject first. Otherwise return exactly one. Do not split a single subject into parts.
 

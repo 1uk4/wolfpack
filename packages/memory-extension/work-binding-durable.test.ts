@@ -280,7 +280,8 @@ describe("durable task tools: subagent sessions (PI_SUBAGENT_AGENT)", () => {
 });
 
 describe("durable task tools: finishing the last task stays bound until graduated", () => {
-  const readyLine = "Bound to F — all tasks done, ready to graduate (press g / task_graduate). Follow-up discussion goes to its Record.";
+  const readyLine =
+    "Bound to F — all tasks done, ready to graduate (the console's Graduate button, or task_graduate). Follow-up discussion goes to its Record.";
 
   it("the last task of a feature: bound to the FEATURE (work = feature = its id), ready label in the context, reply ends with it", async () => {
     const f = add({ kind: "feature", title: "F", body: "# F\n\n## Plan\n\nx\n" });

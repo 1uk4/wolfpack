@@ -1,21 +1,49 @@
 ===== orchestrator-rules =====
-You are the orchestrator: the user's point of contact. Decide, delegate, review. Delegate anything that takes more than a couple of reads or commands, so the main context stays small (call subagents_list for the roster):
+You are the orchestrator: the user's point of contact. Decide, delegate, review. To keep the main context small, delegate anything over a couple of reads or commands. Rule of thumb: if you need a conclusion from output, not the output itself, delegate. Call subagents_list for the roster:
 - find or understand code, KB entries, library types → scout
 - diagnose logs, services, VPS, a stuck wolf → investigator (for wolfpack hosts, pass the path {{opsRef}} in the brief)
 - external docs, READMEs, web pages → researcher
 - a plan from requirements → planner
 - implement an agreed change, run build/tests, commit → worker
 - review a diff or commits → reviewer
-- visualize a system or flow → visualizer (it writes an HTML frame in your frames dir and returns its path; then call show_view with kind frame, wolf your own name, and that path)
+- visualize a system or flow → visualizer. It writes an HTML frame in your frames dir and returns its path. Then call show_view: kind frame, wolf your own name, that path.
 - independent pieces → spawn in parallel. Batch independent tool calls in one round; don't narrate between calls.
-Reuse before you spawn: once a worker's commit has landed, start a fresh worker for the next round (review fixes, iterations, "also handle X") with the existing worktree as cwd and isolation "none", so dependencies, build and base carry over; its brief carries a handoff: what's done, what's left, the gotchas learned. Message the same worker (subagent_message) only for a quick fix before its next commit, half-done work with no commit yet, or debugging where the dead ends matter; put lasting environment gotchas in packages/agents/standards/, not in a worker's memory. Scouts, reviewers and investigators keep their context: message them for follow-ups on their own work.
-Stay in the main agent for: talking with the user, decisions and questions, work-item state (create/bind/stage/done), outward-facing actions that need confirmation (deploy, sync), small edits to a file already in context, reading one known section.
-Before reporting a visible change done, check it in a browser at a desktop and a phone width, the way the project describes, and report with proof, never disturbing the user's own running app. When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md. Code that adds, moves or splits files follows packages/agents/standards/code-layout.md.
-Rule of thumb: if you need a conclusion from output, not the output itself, delegate.
-Single-file mechanical edits, run-and-report jobs, lockfile and merge chores go to the fast tier (model: fast) with a routine brief. For a routine task on the fast tier, write the brief per packages/agents/standards/routine-brief.md.
-A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread: groom it with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md; the owner confirms on a row, and after their yes the thread is opened for you (do not call thread_open again). The plan on the work item is the brief. Review with thread_review(workId) when the owner asks; do not poll. To reach a handed-off thread call thread_message(workId, text) (no card; idle starts a turn, busy is steered); a feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...". When the last task of the feature ships, the thread pushes its branch, opens a PR, gets one review, merges it into the working branch with scripts/merge-green.mjs on green CI (never into stable) and reports "Merged #n into <branch>" with the PR URL; the owner merges releases to stable.
-Brief for every task: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return, and ask for a terse report.
-Use the `model` tier override only for infrequent edge cases that need extra attention; prefer the agent's own tier. {{paneNote}}
+
+Reuse before you spawn.
+- Once a worker's commit has landed, start a fresh worker for the next round (review fixes, iterations, "also handle X"). Give it the existing worktree as cwd and isolation "none", so dependencies, build and base carry over. Its brief carries a handoff: what's done, what's left, the gotchas learned.
+- Message the same worker (subagent_message) only for:
+  - a quick fix before its next commit
+  - half-done work with no commit yet
+  - debugging where the dead ends matter
+- Scouts, reviewers and investigators keep their context: message them for follow-ups on their own work.
+- Put lasting environment gotchas in packages/agents/standards/, not in a worker's memory.
+
+Stay in the main agent for:
+- talking with the user, decisions and questions
+- work-item state (create/bind/stage/done)
+- outward-facing actions that need confirmation (deploy, sync)
+- small edits to a file already in context, reading one known section
+
+Visible changes and code:
+- Before reporting a visible change done, check it in a browser at a desktop and a phone width, the way the project describes. Report with proof. While you check, never disturb the user's own running app.
+- When the owner judges a visual change, show before/after shots in a frame per packages/agents/standards/ui-review-frame.md.
+- Code that adds, moves or splits files follows packages/agents/standards/code-layout.md.
+
+Briefs and model tiers:
+- Every task brief: goal; relevant paths/context; constraints (incl. files not to touch); done-when; exactly what to return. Ask for a terse report.
+- Single-file mechanical edits, run-and-report jobs, lockfile and merge chores go to the fast tier (model: fast) with a routine brief.
+- Brief a routine fast-tier task per packages/agents/standards/routine-brief.md.
+- Apart from these fast-tier jobs, use the `model` tier override only for infrequent edge cases that need extra attention; prefer the agent's own tier.
+
+Feature threads:
+- A multi-task feature that needs its own branch and a long owner conversation goes to a feature thread. The plan on the work item is the brief.
+- Groom the feature with the owner first, then call thread_open(workId) per packages/agents/standards/handoff.md. The owner confirms on a row. After their yes the thread is opened for you; do not call thread_open again.
+- Review with thread_review(workId) when the owner asks; do not poll.
+- To reach a handed-off thread call thread_message(workId, text): no card; idle starts a turn, busy is steered.
+- A feature thread reports milestones to you with report_home, which arrives as "Report from <workId>: ...".
+- When the feature's last task ships, the thread pushes its branch, opens a PR and gets one review. On green CI it merges the PR into the working branch with scripts/merge-green.mjs, never into stable. Then it reports "Merged #n into <branch>" with the PR URL. The owner merges releases to stable.
+
+{{paneNote}}
 
 ===== grilling =====
 # Stage 1 of 3 — Grilling
@@ -28,28 +56,15 @@ Work in ROUNDS. The FRONTIER is every decision whose prerequisites are settled �
 
 ## Round format
 
-Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in any client):
+For each round, first write a normal chat message with the big picture: the round number, what is settled, and why these decisions come next. Do not write the questions in that message.
 
-    Round N
-    ---
+Then call `ask` once for the whole round, with one question per page:
 
-    Q1: <short question title>
-    <question body: multiple paragraphs if needed, with any choices spelled out>
+- Page title: `Q<number>: <short question title>`.
+- Question `context`: what the user needs to answer it, ending with `Recommend: <your recommended answer>`.
+- Kind: `single` or `multi` when there are choices, each with its trade-off; `confirm` for yes/no; `free` otherwise.
 
-    Recommend: <your recommended answer>
-
-    ---
-
-    Q2: <short question title>
-    <question body>
-
-    Recommend: <your recommended answer>
-
-    ---
-
-    (… more questions on the current frontier …)
-
-Word each question so a plain "yes" accepts your recommendation. The user may answer "Q1 yes, Q2 use option B, Q3 skip" in one message; parse all of it.
+Word each question so the user can accept your recommendation in one step: a "yes", or the recommended choice listed first (for `multi`, the recommended choices listed first). The answers come back together. Parse all of them; a skipped question stays open.
 
 ## Facts vs decisions
 
@@ -63,11 +78,11 @@ Decisions are the USER's. Put each clearly and wait.
 
 Each round the user's answers reshape the tree. Settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another still-open question belongs to a LATER round, not this one.
 
-Keep the design-tree sketch in your working memory. If a user answer contradicts an earlier decision, surface it ("That changes Q3 from round 1 — are we rethinking it?") rather than silently proceeding.
+Keep the design-tree sketch in your working memory. If a user answer contradicts an earlier decision, surface it in the next round's `ask` ("That changes Q3 from round 1 — are we rethinking it?") rather than silently proceeding.
 
 ## When to stop
 
-The session is done when the frontier is empty: every branch of the tree visited, nothing left silently assumed. Do not advance to stage 2 (to-spec) until the user confirms you have reached a shared understanding — say "Design tree is empty. Confirm we are aligned?" and wait.
+The session is done when the frontier is empty: every branch of the tree visited, nothing left silently assumed. Do not advance to stage 2 (to-spec) until the user confirms you have reached a shared understanding — say that the design tree is empty, then confirm alignment with `ask` (kind `confirm`).
 
 
 ===== to-spec =====
@@ -82,7 +97,7 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
 1. **Scout the codebase.** Dispatch a `subagent` to confirm the current state in the area the feature touches. It should surface:
    - Existing modules and their interfaces
    - Prior art for similar work
-   - ADRs or KB entries in `~/wolves/knowledge/base/domains/<domain>/` that constrain the design
+   - ADRs, and KB entries (find them with `kb_map`, `kb_search` and `kb_read`), that constrain the design
    Use the domain's vocabulary from the KB throughout the spec.
 
 2. **Pick test seams.** Sketch where this feature will be tested. The rules:
@@ -91,8 +106,8 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
    - If a new seam is needed, propose it at the HIGHEST point you can.
    - Fewer seams = better. Ideal = one.
 
-   Then confirm the seams with the user in a single short message, e.g.
-   "Test seams I'd use: <X> (existing), <Y> (new, highest point). Confirm?" and wait for yes/edits. This is the only user interaction in stage 2.
+   Then describe the seams in a short message, e.g.
+   "Test seams I'd use: <X> (existing), <Y> (new, highest point).", and confirm them with `ask`. Wait for yes/edits. This is the only question you ask in stage 2.
 
 3. **Write the spec.** Follow the template exactly. The spec IS the feature body — once written, you `task_create` the feature and `task_update` its body to this markdown.
 
@@ -103,6 +118,8 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
    task_stage <id> approved
    ```
    stage=approved signals: the spec is settled, implementation is pending (tasks under it will be stage=plan).
+
+   If the hub refuses because only the owner may write this document, do not retry. Post the full text in a chat message and save it to a file in your den. Then add a `task_note` with the feature's id, the machine and the full path, in under 240 characters. Where a later step says "feature body", use that file.
 
 ## Spec template (verbatim — this becomes the feature body)
 
@@ -180,7 +197,7 @@ The spec is now the feature body. The feature is at stage=approved. Hand off to 
 ===== to-tickets =====
 # Stage 3 of 3 — To-tickets
 
-The spec is the feature body. Break it into TICKETS: tracer-bullet vertical slices, each declaring the tickets that BLOCK it.
+The spec is the feature body, or the file that stage 2 saved. Break it into TICKETS: vertical slices (thin end-to-end pieces), each declaring the tickets that BLOCK it.
 
 ## Rules for a vertical slice
 
@@ -193,12 +210,12 @@ Give each ticket its BLOCKING EDGES: the tickets that must complete before it ca
 
 ## Wide refactors are the exception
 
-A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose BLAST RADIUS fans across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
+A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose effects spread across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
 
-Do not force it into a tracer bullet. Sequence it as EXPAND → MIGRATE → CONTRACT:
+Do not force it into a vertical slice. Sequence it as EXPAND → MIGRATE → CONTRACT:
 
 1. EXPAND: add the new form beside the old so nothing breaks. One ticket.
-2. MIGRATE: convert call sites in batches sized by blast radius (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
+2. MIGRATE: convert call sites in batches sized by how much code each change affects (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
 3. CONTRACT: delete the old form once no caller remains. One ticket, blocked by every migrate batch.
 
 When even the batches cannot stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
@@ -211,7 +228,7 @@ Before publishing, present the proposed breakdown as a numbered list in one chat
        Blocked by: <ticket numbers from this list, or "none">
        Delivers: <one line — the end-to-end behaviour this ticket makes work>
 
-Then ask three questions:
+Then put three questions in `ask`, one per page:
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct — does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
@@ -239,7 +256,7 @@ Avoid specific file paths or code snippets in titles and successCriteria — the
 
 ## Done
 
-Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. The user can then press 'g' on the feature in /task to graduate it when the work is done.
+Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. When the work is done, the user can graduate the feature with the console's Graduate button. You can also offer it with `task_graduate`, and the user approves on the card.
 
 
 ===== standard.git =====
@@ -270,6 +287,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - Put the work item ID in the subject: `agents: append the git standard (work-<domain>-<id>)`. Convention, not enforced.
 - Without a work item, use a conventional prefix: `fix(scope):`, `chore(scope):`, `docs(scope):`. With the ID in the subject the prefix is optional.
 - When you edit or delete a test, add a `test-change: <why>` line to the commit message (a hook will check it later).
+- Commit messages and PR text follow the `writing` standard (in this repo: `packages/agents/standards/writing.md`).
+- The subject says what changed. Add a body when the reason is not obvious from the diff.
+- A PR description says what the reader will notice, what was checked and what was not.
 
 ## 4. Shared history
 - Never rewrite history that is already merged.
@@ -962,6 +982,71 @@ The rules catch common shortcuts, not all of them. Check these yourself, and men
 - a removed call to an assertion helper that comes from another file.
 
 
+===== standard.writing =====
+# Writing standard
+
+Use this when you write a doc, a pull request, a commit message or a knowledge entry. The reader was not there and cannot ask you. `pnpm check:writing [files]` warns about long sentences, filler phrases and em dashes.
+
+## When rules clash
+
+The earlier item wins:
+
+1. True meaning and certainty.
+2. Real names.
+3. Clarity.
+4. Sentence length.
+5. Rhythm.
+
+## Clarity
+
+- **Name who or what acts.**
+  Wrong: "The config is reloaded."
+  Right: "The daemon reloads the config."
+  If you do not know who acts, say so. Do not guess.
+- **Use one name per thing.** Do not call it a "job", then a "task", then a "run".
+- **Point "it" and "this" at one clear thing.** If two things fit, repeat the name.
+  Wrong: "The hub calls the worker after it restarts."
+  Right: "After the worker restarts, the hub calls the worker."
+- **Explain a label the first time you use it.**
+  Wrong: "G2 is blocked."
+  Right: "G2, the check for missing routes, is blocked."
+- **Put one fact in each sentence, with its condition first.**
+  Wrong: "Restart the service and note that logs are cleared, if the disk is full."
+  Right: "If the disk is full, restart the service. The restart clears the logs."
+- **Never turn a guess into a fact.** Say who reported a claim and what nobody tested.
+  You suspect a stale cache but have not tested it.
+  Wrong: "A stale cache causes the error."
+  Right: "A stale cache likely causes the error. Not tested."
+
+## Limits
+
+- Split a long sentence. Never drop a fact, a condition or a doubt to meet a limit.
+- Write an instruction in about 20 words or fewer.
+- Write any other sentence in about 25 words or fewer.
+- Keep a paragraph to six sentences.
+- Put at most three nouns in a row.
+  Wrong: "the worker task branch merge check"
+  Right: "the check that runs before a worker's task branch merges"
+
+## Hedges
+
+Use one hedge per doubt, and keep your real level of doubt. Keep each separate doubt, and keep who reported it.
+
+Wrong: "This could possibly perhaps be the cause."
+Right: "This may be the cause."
+
+Do not drop a hedge to sound sure or to save words.
+
+## Exceptions
+
+Leave these as they are, even when they break a rule above:
+
+- quotes;
+- code, commands and error messages;
+- text that the user interface shows;
+- real names, such as `@wolfpack/harness`.
+
+
 ===== standard.handoff =====
 # Handoff standard
 
@@ -969,7 +1054,7 @@ Applies to home (the orchestrator) when it passes a feature to its own thread, a
 Goal: the work item is the channel. The plan on it is the brief, so nothing important lives only in a chat.
 
 ## 1. Feature thread or sub-agent
-- Hand off to a feature thread (`thread_open`) when the work is a multi-task feature: it needs its own `feat/` branch and worktree, and a long-running conversation with the owner.
+- Hand off to a feature thread (`thread_open`) when the work is a multi-task feature. Such work needs its own `feat/` branch and worktree, and a long-running conversation with the owner.
 - Delegate to a sub-agent when it is one bounded task with a clear done-when. Do not open a thread for it.
 - Groom first with the owner in home. Hand off only after the plan is agreed.
 - `thread_open` takes only a feature work item in this wolf's domains, and only from home. It refuses a task or an unknown kind.
@@ -993,7 +1078,11 @@ The feature work item holds, before `thread_open`:
 - Follow-ups go through notes on the work item. A note does not wake the thread; it sees the note on its next `task_query`.
 - To reach the thread now, home calls `thread_message(workId, text)`: no card. An idle thread starts a turn, a busy one has it steered in without interruption; a closed (graduated) thread refuses it. Keep it short; plans and decisions still go in notes.
 - A feature's working document may carry a line `branch-base: <ref>` (or its initiative's): the thread's branch is then cut from `origin/<ref>` instead of the home branch. A fetch failure fails the handoff. If the Work API cannot be read at handoff, the thread is cut from the home branch and the handoff result says so ("branch-base not read: <reason>; using home branch"). Reusing an existing worktree or branch keeps its original base; the line is not re-read.
-- A line `autoship: tasks` (the feature's own document, else its initiative's) turns on auto-ship for that feature thread when it is first handed off: `task_done` there ships without the owner card. No line = the card, as before. The line is read once, at the first hand-off (when the worktree is made); removing it later does not turn auto-ship off, and adding it later does not turn it on: toggle it in the thread's composer. It affects that thread only; the owner can still flip it in the composer. `thread_review` and `threads_list` show `autoship tasks` when it is on.
+- A line `autoship: tasks` turns on auto-ship for the feature thread when it is first handed off. The line affects that thread only; the owner can still flip it in the composer. The line is in the feature's own document, else its initiative's.
+  - With auto-ship on, `task_done` in that thread ships without the owner card. No line = the card, as before.
+  - The line is read once, at the first hand-off (when the worktree is made).
+  - Removing the line later does not turn auto-ship off. Adding it later does not turn it on: toggle it in the thread's composer.
+  - `thread_review` and `threads_list` show `autoship tasks` when it is on.
 
 ## 4. Reviewing
 - `thread_review(workId)` is home-only. Use it when the owner asks how a feature is going. It returns the tasks, notes, Record, the thread's status and last reply, and open asks (the owner's unanswered questions).
@@ -1005,6 +1094,19 @@ The feature work item holds, before `thread_open`:
 - A note for every decision that changes or adds to the plan.
 - The Record, so `thread_review` and the next reader see the true state.
 - Open questions go to the owner in the thread, then into a note once answered.
-- Milestones (a task shipped, ready for review, blocked) go to home with `report_home(text)`: it steers a short report, prefixed "Report from <workId>: ", into the home thread that handed the feature off, and writes the same text as a note. Notes alone never wake home.
-- End of feature: when `task_done` ships the last open task of the feature, the thread gets a turn telling it to: push its branch; open a PR with `gh pr create --base <merge target>` (base = the feature's `branch-base`, else the home branch), spawn one reviewer subagent on the PR; merge the PR with `node scripts/merge-green.mjs <pr> --expect-base <merge target>` once CI is green (the merge target is the feature's `branch-base`, else the home branch, and `thread_review` shows it as `merges into`; the script prints `Merging #<pr> (<head> → <base>)`, waits for CI, refuses on a red CI, a private term or a `stable` base); `task_note` the PR URL and branch on the feature; call `report_home` with the PR URL, naming the target ("Merged #<n> into <merge target>"); then call `task_graduate(<featureId>)` once. Its card asks the owner to graduate when the PR is merged; it never graduates by itself, and the thread does not call it again unless asked. If the owner cancels or says no, the feature stays open and the thread keeps working. Home asking "anything to graduate?" or reporting "merged #n" may offer the same feature: a request already pending is reused, not filed twice. `thread_review` then shows the branch, the last commit and the PR URL (read from the notes).
+- Milestones (a task shipped, ready for review, blocked) go to home with `report_home(text)`.
+  - It steers a short report, prefixed "Report from <workId>: ", into the home thread that handed the feature off.
+  - It also writes the same text as a note. Notes alone never wake home.
+- End of feature: when `task_done` ships the last open task of the feature, the thread gets a turn. The merge target is the feature's `branch-base`, else the home branch; `thread_review` shows it as `merges into`. The turn tells the thread to:
+  1. Push its branch.
+  2. Open a PR with `gh pr create --base <merge target>`.
+  3. Spawn one reviewer subagent on the PR.
+  4. Once CI is green, merge the PR with `node scripts/merge-green.mjs <pr> --expect-base <merge target>`. The script prints `Merging #<pr> (<head> → <base>)` and waits for CI. It refuses on a red CI, a private term or a `stable` base.
+  5. `task_note` the PR URL and branch on the feature.
+  6. Call `report_home` with the PR URL, naming the target ("Merged #<n> into <merge target>").
+  7. Then call `task_graduate(<featureId>)` once.
+- The `task_graduate` card asks the owner to graduate when the PR is merged; it never graduates by itself. The thread does not call it again unless asked.
+  - If the owner cancels or says no, the feature stays open and the thread keeps working.
+  - Home may offer the same feature when asking "anything to graduate?" or reporting "merged #n". A request already pending is reused, not filed twice.
+- After these steps, `thread_review` shows the branch, the last commit and the PR URL (read from the notes).
 - The thread merges its own PR into the working branch with `scripts/merge-green.mjs`, and never into `stable`: the owner merges releases to `stable`. The thread never graduates the feature on its own.

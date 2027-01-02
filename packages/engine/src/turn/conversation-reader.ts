@@ -30,7 +30,7 @@ export interface ConversationReader {
    * The newest card raised by `tool` for which `matches(card)` holds, read from the structured entries (the card in the
    * tool result's details, the answer entry keyed by its call id) and scanned newest-first, so it stops at the hit.
    */
-  latestCard(conversationId: number, tool: string, matches: (card: Card) => boolean): Promise<CardLookup | undefined>;
+  latestCard(conversationId: number, tool: string | string[], matches: (card: Card, tool: string) => boolean): Promise<CardLookup | undefined>;
   /** The host owns the interval consolidation timer (wolfd); extensions must not start another. */
   hostConsolidationTimer?: boolean;
   /** Run `fn` when the engine closes. */
@@ -88,7 +88,8 @@ export function createConversationReader(harness: Harness): ConversationReader {
     return out;
   }
 
-  async function latestCard(id: number, tool: string, matches: (card: Card) => boolean): Promise<CardLookup | undefined> {
+  async function latestCard(id: number, tool: string | string[], matches: (card: Card, tool: string) => boolean): Promise<CardLookup | undefined> {
+    const tools = [tool].flat();
     const conv: Conversation | undefined = await harness.conversation(id as never, ctx);
     if (!conv) return undefined;
     // Newest first: what is seen before the card is what happened after it.
@@ -120,9 +121,9 @@ export function createConversationReader(harness: Harness): ConversationReader {
         }
         for (const message of entry.model ?? []) {
           const m = message as { role?: string; toolName?: string; toolCallId?: string };
-          if (m.role !== "toolResult" || m.toolName !== tool) continue;
+          if (m.role !== "toolResult" || !tools.includes(m.toolName!)) continue;
           const card = cardOfToolMessage(message);
-          if (!card || !m.toolCallId || !matches(card)) {
+          if (!card || !m.toolCallId || !matches(card, m.toolName!)) {
             later.push({ entryId: Number(entry.id), message });
             continue;
           }

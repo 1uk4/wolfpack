@@ -24,6 +24,7 @@ export interface WorkspacePort extends Pick<
   | "installDependencies"
   | "wantsInstall"
   | "gitOk"
+  | "shellQuote"
   | "mergeChild"
   | "createChildWorkspace"
   | "createHomeChildWorkspace"

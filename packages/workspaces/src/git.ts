@@ -4,6 +4,8 @@ export interface GitResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** git did not exit by itself (spawn error, signal, output too large); `code` is then 1. */
+  failed?: boolean;
 }
 
 let gitCommand = "git";
@@ -23,12 +25,15 @@ export function git(cwd: string, args: string[], env?: Record<string, string>): 
       { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", ...env }, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
       (err, stdout, stderr) => {
         if (!err) return resolve({ code: 0, stdout, stderr });
-        const code = typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1;
-        resolve({ code, stdout: stdout ?? "", stderr: stderr || String(err.message) });
+        const failed = typeof (err as { code?: unknown }).code !== "number";
+        const code = failed ? 1 : (err as { code: number }).code;
+        resolve({ code, failed, stdout: stdout ?? "", stderr: stderr || String(err.message) });
       },
     );
   });
 }
+
+export const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 /** Run git and return trimmed stdout; throws with git's stderr on failure. */
 export async function gitOk(cwd: string, args: string[]): Promise<string> {

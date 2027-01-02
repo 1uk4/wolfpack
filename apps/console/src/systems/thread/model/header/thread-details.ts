@@ -1,7 +1,7 @@
 // Pure: the rows of the thread header's details. Money of different billing kinds is never added or compared. No I/O, no React.
 import type { CostSums, ThreadCostSplit } from "@wolfpack/protocol";
-import { costParts } from "../../../shared/cost";
-import type { FeatureModel } from "./feature-progress";
+import { costParts } from "../../../../shared/cost";
+import type { FeatureModel } from "../feature-progress";
 import { money } from "./thread-stats";
 
 /** One line per billing kind with a value; otherwise the one figure ("not counted", "local · free", "—"). */

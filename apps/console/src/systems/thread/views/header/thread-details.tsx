@@ -2,15 +2,15 @@
 // The details behind the thread header's figures: context and compaction, the cost and its split, helpers and the branch.
 import { useEffect, useState, type ReactNode } from "react";
 import type { CostSums, SubagentSummary, ThreadContext, ThreadCost, ThreadCostSplit } from "@wolfpack/protocol";
-import type { QueryShape } from "../../../shared/query/hooks";
-import { formatTokens } from "../../../shared/ui/format-tokens";
-import { useThreadGit } from "../hooks";
-import { childTimes } from "../model/children";
-import type { FeatureModel } from "../model/feature-progress";
-import { contextView } from "../model/thread-context";
-import { addSums, agentLabel, barKind, dayRows, moneyLines, shortDate, taskRows, tokensIn, type BillingKind } from "../model/thread-details";
-import { costFigure } from "../model/thread-stats";
-import { CompactionSize } from "./compaction-size";
+import type { QueryShape } from "../../../../shared/query/hooks";
+import { formatTokens } from "../../../../shared/ui/format-tokens";
+import { useThreadGit } from "../../hooks";
+import { childTimes } from "../../model/children";
+import type { FeatureModel } from "../../model/feature-progress";
+import { contextView } from "../../model/thread-context";
+import { addSums, agentLabel, barKind, dayRows, moneyLines, shortDate, taskRows, tokensIn, type BillingKind } from "../../model/header/thread-details";
+import { costFigure } from "../../model/header/thread-stats";
+import { CompactionSize } from "../compaction-size";
 
 const action = "inline-flex min-h-11 items-center rounded-md px-2 text-xs hover:bg-muted disabled:opacity-50";
 

@@ -1,12 +1,12 @@
 "use client";
 import { useId, type ReactNode } from "react";
 import type { SubagentSummary, ThreadContext } from "@wolfpack/protocol";
-import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
-import { formatTokens } from "../../../shared/ui/format-tokens";
-import { useThreadCost, useThreadCostSplit } from "../hooks";
-import type { FeatureModel } from "../model/feature-progress";
-import { costFigure, money, ringOf, todayFigure, type Figure, type Ring } from "../model/thread-stats";
-import { costLabel } from "../model/thread-meta";
+import { Popover, PopoverAnchor, PopoverContent } from "../../../../shared/ui/popover";
+import { formatTokens } from "../../../../shared/ui/format-tokens";
+import { useThreadCost, useThreadCostSplit } from "../../hooks";
+import type { FeatureModel } from "../../model/feature-progress";
+import { costFigure, money, ringOf, todayFigure, type Figure, type Ring } from "../../model/header/thread-stats";
+import { costLabel } from "../../model/thread-meta";
 import { ThreadDetails } from "./thread-details";
 import { useCompaction, useDetailsOpen } from "./use-thread-details";
 

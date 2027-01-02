@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 import { V1ClientError } from "@wolfpack/client/browser";
-import { mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { mountView, text, tick, unmountView } from "../../../../testing/mount-view.tsx";
 
 const { ThreadStats } = await import("./thread-stats.tsx");
 
@@ -116,7 +116,7 @@ describe("ThreadStats", () => {
       "context: Context17% 173k / 1M",
     ]);
     assert.equal(m.host.querySelectorAll("button").length, 1);
-    assert.equal(stats(m.host).querySelector("button, a, input"), null);
+    assert.ok(stats(m.host).querySelector("button, a, input") === null);
   });
 
   it("feature: tasks with one segment each instead of today", async () => {
@@ -267,7 +267,7 @@ describe("ThreadStats", () => {
     assert.ok(panel()?.querySelector("form"), "form still open");
     await escape(panel()!.querySelector("input")!);
     assert.ok(panel(), "panel still open");
-    assert.equal(panel()!.querySelector("form"), null);
+    assert.ok(panel()!.querySelector("form") === null);
   });
 
   it("stays open while a compaction runs", async () => {

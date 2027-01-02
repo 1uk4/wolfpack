@@ -58,7 +58,7 @@ import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./thread-header";
 import { ThreadStatus } from "./thread-status";
-import { ThreadStats } from "./thread-stats";
+import { ThreadStats } from "./header/thread-stats";
 import { activeChildren } from "../model/children";
 import { TurnTimer } from "./header-items";
 import { StallNotice } from "./stall-notice";

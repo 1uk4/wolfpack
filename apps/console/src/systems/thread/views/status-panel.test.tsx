@@ -47,7 +47,7 @@ describe("status-panel", () => {
       (host.querySelector('[data-testid="status-panel-toggle"]') as HTMLElement).click();
     });
     assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 1);
-    assert.equal(host.querySelector('[aria-label="Context"], [aria-label="Compact the context"]'), null);
+    assert.ok(host.querySelector('[aria-label="Context"], [aria-label="Compact the context"]') === null);
     await act(async () => {
       (host.querySelector('[aria-label="Unpin Lamp notes"]') as HTMLElement).click();
     });

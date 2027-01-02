@@ -1,6 +1,6 @@
 import type { CostSums, ThreadContext, ThreadCost, ThreadCostSplit } from "@wolfpack/protocol";
-import { costParts, usd, type CostMeasures } from "../../../shared/cost";
-import { formatTokens } from "../../../shared/ui/format-tokens";
+import { costParts, usd, type CostMeasures } from "../../../../shared/cost";
+import { formatTokens } from "../../../../shared/ui/format-tokens";
 
 export interface Figure {
   text: string;

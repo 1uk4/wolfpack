@@ -6,7 +6,7 @@ import { V1ClientError } from "@wolfpack/client/browser";
 import { mountView, fakeHub, tick, text, unmountView } from "../../../testing/mount-view.tsx";
 
 const { ThreadStatus } = await import("./thread-status.tsx");
-const { ThreadStats } = await import("./thread-stats.tsx");
+const { ThreadStats } = await import("./header/thread-stats.tsx");
 
 afterEach(() => {
   mock.timers.reset();

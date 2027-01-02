@@ -34,7 +34,7 @@ async function cutMidReply() {
     await until("the new reply", () => count("NEXT"));
     assert.deepEqual({ asked: count('"GO"'), said: count("FIRST"), ran: count("echo ran"), cut: count("partial") }, { asked: 1, said: 1, ran: 1, cut: 0 });
   };
-  const savedHalf = () => until("the thread read without the live text", () => count("FIRST") && !count("partial"));
+  const savedHalf = () => until("the thread read with the live text", () => lease!.session.getSnapshot().thread && count("FIRST") && count("partial"));
   return { r, open, count, savedHalf, afterRestart };
 }
 

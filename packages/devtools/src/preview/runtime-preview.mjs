@@ -60,7 +60,7 @@ import { buildCommands, choosePm, isDirty, probePnpm, worktrees } from "./runtim
 const realGit = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /** Bump when the script changes behaviour: the CLI runs the highest version it finds, and a copy is never replaced by a lower one. */
-export const PREVIEW_VERSION = 26;
+export const PREVIEW_VERSION = 31;
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const COPIED_SCRIPTS = [
@@ -75,6 +75,7 @@ const COPIED_SCRIPTS = [
   "runtime-preview-slots.mjs",
   "runtime-preview-slot-run.mjs",
   "runtime-preview-slot-proxy.mjs",
+  "runtime-preview-debug.mjs",
 ];
 
 /** Copy this command and its imports out of the runtime tree, so `off` works after checking out a branch that lacks them. */
@@ -146,10 +147,7 @@ const defaultSteps = {
       process.kill(pid, signal);
     } catch {}
   },
-  /**
-   * A pairing code from the person at the keyboard: stdin to its end with --code-stdin, else a hidden prompt (raw mode, nothing echoed).
-   * → the trimmed code, or null when there is no terminal to ask on.
-   */
+  /** A pairing code typed at the keyboard: all of stdin with --code-stdin, else a hidden prompt. Trimmed, or null with no terminal to ask on. */
   stdinIsTTY: () => !!process.stdin.isTTY,
   readCode: async ({ fromStdin }) => {
     if (fromStdin) {

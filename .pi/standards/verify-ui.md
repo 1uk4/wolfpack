@@ -29,6 +29,16 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.
 - Measure timing (switches, paints, scroll) with one `browser_eval` per step: the eval does the step, awaits it inside the call (under the 30s eval limit) and returns the numbers. Never leave a script looping in the page and poll it with `sleep`: between tool calls the tab counts as backgrounded, and Chrome throttles its timers down to about once a minute, so a 2.5s wait inside the page takes close to a minute.
 
+## 3a. Debug data: how it behaves, not how it looks
+Use it when a change touches what the console asks for, how fast it answers, what it costs while idle, or what survives a lost
+or slow connection. It records times, sizes and counts, never text. Details: `packages/debug/README.md`.
+- On your slot (look only, change nothing on the real pack): use the console, then read `curl -s http://127.0.0.1:<port>/__debug/report`. The page is `/__debug/page`, the raw run `/__debug/run`. It has console records only.
+- On a throwaway stack (made-up data, scripted model): `node packages/devtools/src/debug/run.mjs serve` to click through it, or `check --size 10x --save <dir>` to measure.
+- Conditions make it hard: `check --slow-hub 300`, `--slow-cpu 4`, `--drop-events 5` and the others in `packages/devtools/src/debug/conditions/`. Only `check` applies them.
+- A verdict needs 3 saved runs on a quiet host: `run.mjs rules <dir>`, or `rules <before> --after <after>` around a change; `run.mjs page <dir>` shows them.
+- Report verdicts as they read: `not proven` is not a pass. The limits are starting limits (`packages/debug/src/rules/limits.ts`); don't change one to turn a verdict.
+- One heavy job at a time on a small host: build first, then run.
+
 ## 4. Report
 - When the owner judges the look, show before/after shots in a frame per `packages/agents/standards/ui-review-frame.md`.
 - Include the screenshots, the slot URL `http://127.0.0.1:<port>`, and the line `wolfpack run preview -- slot pair <port>`. The owner runs it once per port to open the same slot in his own browser.

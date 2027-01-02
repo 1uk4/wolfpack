@@ -47,6 +47,7 @@ async function hubRelayedMachineError(res: Response): Promise<boolean> {
 }
 
 export async function createRuntime(systems: readonly SystemManifest[], config: RuntimeConfig): Promise<Runtime> {
+  if (process.env.NEXT_PUBLIC_PREVIEW_DEBUG === "1") void import("../debug/start").then((m) => m.startRecording());
   const mode = await detectMode(modeSettings(config));
   const connection = createConnectionStore(config.unreachableAfterMs !== undefined ? { unreachableAfterMs: config.unreachableAfterMs } : {});
   const snapshots = createSnapshotStore(idbBackend(), config.snapshots ?? {});

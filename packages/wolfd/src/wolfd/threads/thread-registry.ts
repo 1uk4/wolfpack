@@ -1,6 +1,7 @@
 /**
  * The wolf's live threads: the registry map, thread creation, lookup and detaching, and where a thread works.
  */
+import { named } from "../diagnostics.js";
 import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
 import { chatBlockFor } from "./chat-block.js";
@@ -221,7 +222,9 @@ export class ThreadRegistry {
       ...(this.d.opts.den
         ? {
             taskNotice: (cid: string, deadlineMs?: number) =>
-              pendingNotices(this.d.opts.den as string, cid, this.d.opts.work?.endpoint ? workApiReader(this.d.opts.work) : undefined, deadlineMs),
+              named("task-notice", summary.id, () =>
+                pendingNotices(this.d.opts.den as string, cid, this.d.opts.work?.endpoint ? workApiReader(this.d.opts.work) : undefined, deadlineMs),
+              ),
           }
         : {}),
     });

@@ -390,6 +390,14 @@ export class ThreadSession {
   };
 
   applyEvent = (event: ThreadEvent): void => {
+    if (process.env.NEXT_PUBLIC_PREVIEW_DEBUG !== "1") return this.fold(event);
+    const start = performance.now();
+    this.fold(event);
+    const seq = "id" in event ? event.id : undefined;
+    performance.measure("wp-debug:apply", { start, detail: { type: event.type, thread: this.id, seq } });
+  };
+
+  private fold(event: ThreadEvent): void {
     if (event.type === "snapshot") {
       const loaded = [...this.older, ...this.view.messages];
       this.view = this.withoutClosed(reduceThread(this.view, event));
@@ -449,7 +457,7 @@ export class ThreadSession {
       default:
     }
     this.change();
-  };
+  }
 
   /** The turn ended: refetch the newest page so the local copy gives way to the server's (real ids, the user's message). */
   private async settle(): Promise<void> {

@@ -1,4 +1,5 @@
 /** The HTTP edge of the hub: request dispatch, the server with its upgrade handler, and listen (moved verbatim out of createHubServer). */
+import { channel } from "node:diagnostics_channel";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, CLIENT_HEADER, checkVersionGate, LINK_PATH, type Actor, type EventActor } from "@wolfpack/protocol";
@@ -33,6 +34,8 @@ export interface WireHttpDeps {
   link: () => Link;
 }
 
+const requests = channel("wolfpack:hub.request");
+
 export function createHubHttp(opts: HubOptions, d: WireHttpDeps): Server {
   const { staticHost, authenticate, writerActor, wolfActorFor, derive, router, ctx } = d;
   async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -40,6 +43,7 @@ export function createHubHttp(opts: HubOptions, d: WireHttpDeps): Server {
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
     if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, d.health()!.body()); // no auth, no KB/disk (health.ts)
     const m = matchV1Route(req.method ?? "GET", url.pathname);
+    if (requests.hasSubscribers) requests.publish({ req, res, m });
     // Stall attribution: the route pattern only (never ids, query or auth), ended when the response closes.
     const endActivity = stallTracker.begin(`http:${req.method ?? "GET"} ${typeof m === "object" ? m.route.path : "(other)"}`);
     res.once("close", endActivity);

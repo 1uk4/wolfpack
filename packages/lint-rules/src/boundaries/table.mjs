@@ -573,4 +573,20 @@ export default [
       ],
     },
   },
+  {
+    id: "debug-conditions-throwaway-only",
+    enforces: "Only packages/devtools/src/debug/ imports the debug conditions.",
+    why: "The conditions slow and break a stack: only the throwaway stack may have them, never a preview or a real pack.",
+    files: ["apps/**", "packages/**", "scripts/**", "deploy/**"],
+    except: ["packages/devtools/src/debug/**"],
+    deny: [{ path: "packages/devtools/src/debug/conditions" }],
+    examples: {
+      good: [imports("packages/devtools/src/debug/run.mjs", "./conditions/index.mjs"), imports("packages/devtools/src/preview/x.mjs", "../debug/rules.mjs")],
+      bad: [
+        imports("packages/devtools/src/preview/x.mjs", "../debug/conditions/index.mjs"),
+        imports("packages/devtools/src/commands/x.ts", "../debug/conditions/wire.mjs"),
+        { file: "packages/devtools/src/preview/x.mjs", code: `export const x = import("../debug/conditions/slow-hub.mjs");\n` },
+      ],
+    },
+  },
 ];

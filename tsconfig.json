@@ -33,6 +33,7 @@
     { "path": "packages/hubd" },
     { "path": "packages/helper" },
     { "path": "packages/work" },
+    { "path": "packages/debug" },
     { "path": "packages/cli" },
     { "path": "packages/devtools" },
     { "path": "packages/workspaces" }

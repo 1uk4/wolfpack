@@ -72,6 +72,8 @@ describe("the eight rules", () => {
   it("fails growth when the same event costs more with more history", () => {
     expect(verdictOf([...runs(apply(3)), ...runs(apply(30), larger)], "work per event")).toMatchObject({ result: "fail", runs: 6 });
     expect(verdictOf([...runs(apply(3)), ...runs(apply(3.5), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(apply(10)), ...runs(apply(13), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(apply(1)), ...runs(apply(2.5), larger)], "work per event").result).toBe("pass");
     expect(() => judgeRuns([...runs(apply(3)), ...runs(apply(3), { ...larger, build: "next-dev" })])).toThrow("build type");
     const stream = (ms: number) => [
       ...apply(3),

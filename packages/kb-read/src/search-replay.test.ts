@@ -164,7 +164,7 @@ const ENTRIES: Entry[] = [
   ["shop", "kb-shop-tm33", "Oven timer", "Setting the bake alarm", "Hold the dial until it beeps."],
 ];
 
-type Case = [query: string, want: string, within?: number];
+type Case = [query: string, want: string];
 const CASES: Case[] = [
   ["model catalog", "kb-shop-mc04"],
   ["model catalog KNOWN_MODELS", "kb-shop-mc04"],
@@ -215,7 +215,7 @@ const LONG_CASES: Case[] = [
   ["database backups and restore drill, who to ring: locksmith, electrician, freezer firm, ribbon wholesaler", "kb-shop-db15"],
   ["thermostat heating schedules, freezer thermometer alarm, awning tore, courier dented shutter, what went wrong", "kb-home-ht07"],
   ["compost bins turning, locksmith, electrician, freezer repair firm, ribbon wholesaler by the phone", "kb-home-gd03"],
-  ["where the spare key is kept, and the freezer thermometer alarm, torn awning and courier dented shutter", "kb-home-hl21", 10],
+  ["where the spare key is kept, and the freezer thermometer alarm, torn awning and courier dented shutter", "kb-home-hl21"],
 ];
 
 const FORM_CASES: Case[] = [
@@ -247,7 +247,7 @@ describe("KbMirror.search ranking", () => {
   ])("finds the meant entry near the top for every made-up %s query", async (_, cases) => {
     const m = mirror(ENTRIES);
     const missed: string[] = [];
-    for (const [query, want, within = 3] of cases) if (!(await ids(m, query)).slice(0, within).includes(want)) missed.push(query);
+    for (const [query, want] of cases) if (!(await ids(m, query)).slice(0, 3).includes(want)) missed.push(query);
     expect(missed).toEqual([]);
   });
 
@@ -452,16 +452,16 @@ describe("KbMirror.search ranking", () => {
     expect(await ids(m, "plum")).toEqual(["kb-d-c", "kb-d-b", "kb-d-a"]);
   });
 
-  it("ranks entries with too few of the words after the others, and returns nothing only when no word matches", async () => {
+  it("ranks an entry matching more of the words above one with a single rare word, and still returns the latter", async () => {
     const m = mirror([
-      ["d", "kb-d-a", "One", "s", "apple pear"],
+      ["d", "kb-d-a", "One", "s", "apple pear plum"],
       ["d", "kb-d-b", "Quince", "", "x"],
     ]);
     expect(await ids(m, "apple pear plum quince")).toEqual(["kb-d-a", "kb-d-b"]);
     expect(await ids(m, "zeppelin")).toEqual([]);
   });
 
-  it("shows an outside match in a section search only if it has enough of the words", async () => {
+  it("shows clearly better outside matches in a section search, however few of the words they hold", async () => {
     const root = mkdtempSync(join(tmpdir(), "kbr-"));
     const m = mirror(
       [
@@ -473,6 +473,6 @@ describe("KbMirror.search ranking", () => {
     );
     writeFileSync(join(root, "d", "_digest.json"), JSON.stringify({ sections: [{ sectionId: "sec-d-in", title: "In", entryIds: ["kb-d-a"] }] }));
     const { hits } = await m.searchSection("apple pear plum quince", "sec-d-in");
-    expect(hits.map((h) => h.id)).toEqual(["kb-d-a", "kb-d-c"]);
+    expect(hits.map((h) => h.id)).toEqual(["kb-d-a", "kb-d-c", "kb-d-b"]);
   });
 });

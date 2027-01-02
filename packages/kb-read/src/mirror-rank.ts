@@ -12,7 +12,6 @@ const PREFIX = 0.3;
 const PREFIX_MIN = 4;
 const PHRASE = 3;
 const IDENTIFIER = 2;
-const MIN_SHARE = 0.5;
 const ENDINGS = ["d", "ed"];
 const BASE_MIN = 4;
 
@@ -138,7 +137,6 @@ function longerWords(word: string, indexes: readonly RankIndex[]): string[] {
 interface Ranked {
   doc: RankDoc;
   score: number;
-  above: boolean;
 }
 
 export function rank(
@@ -193,26 +191,20 @@ export function rank(
       const [a, b] = [order[i - 1]!, order[i]!];
       if (e.titlePhrase.includes(` ${a} ${b} `)) score += PHRASE * ((weights.get(a) ?? 0) + (weights.get(b) ?? 0));
     }
-    let identified = false;
+    score *= weights.size ? matched / weights.size : 1;
     for (const { found, weight } of whole) {
       const n = found.get(e);
       if (!n) continue;
-      identified = true;
       score += n * weight;
     }
-    return { e, score, matched, identified };
+    return { e, score };
   });
 
-  const best = (group: typeof hits): Ranked[] => {
-    const need = Math.min(
-      Math.ceil(weights.size * MIN_SHARE),
-      group.reduce((n, h) => Math.max(n, h.matched), 0),
-    );
-    return group
+  const best = (group: typeof hits): Ranked[] =>
+    group
       .filter((h) => h.score > 0)
-      .map((h) => ({ doc: h.e.doc, score: h.score, above: h.identified || h.matched >= need }))
-      .sort((a, b) => Number(b.above) - Number(a.above) || b.score - a.score || a.doc.id.localeCompare(b.doc.id));
-  };
+      .map((h) => ({ doc: h.e.doc, score: h.score }))
+      .sort((a, b) => b.score - a.score || a.doc.id.localeCompare(b.doc.id));
   const marks: Marks = (text) => {
     const found = new Map<string, number>();
     const held = new Set(words(text).map(stem));

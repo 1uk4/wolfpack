@@ -364,7 +364,7 @@ export class KbMirror {
     const hits = [
       ...inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(c, doc)),
       ...outside
-        .filter((h) => !inside.length || (h.above && h.score >= floor))
+        .filter((h) => !inside.length || h.score >= floor)
         .slice(0, OUTSIDE_LIMIT)
         .map(({ doc }) => {
           const { line, body } = this.line(c, doc);

@@ -49,6 +49,18 @@ describe("hub recorder", () => {
     expect(JSON.stringify(records)).not.toContain("SECRET");
   });
 
+  it("counts an answer identical to the one before for the same URL and caller", async () => {
+    const { records, stop } = record();
+    const url = await serve();
+    for (const authorization of ["Bearer A", "Bearer A", "Bearer B"]) await (await fetch(url, { headers: { authorization } })).text();
+    await new Promise((r) => setTimeout(r, 20));
+    stop();
+    expect(records.filter((r) => r.name === "response.unchanged")).toMatchObject([{ bytes: 12, tags: { route: "/v1/threads/:id/submit" } }]);
+    expect(records.filter((r) => r.name === "request").map((r) => r.tags?.stage)).toEqual(["GET", "GET", "GET"]);
+    expect(records.filter((r) => !parseRecord(r))).toEqual([]);
+    expect(JSON.stringify(records)).not.toContain("Bearer");
+  });
+
   it("samples how long the event loop was held up", async () => {
     const { records, stop } = record();
     await new Promise((r) => setTimeout(r, 30));
@@ -78,6 +90,15 @@ describe("wolf recorder", () => {
     res.emit("close");
   };
   const engine = (...batch: unknown[]) => publish("engine", { thread: "w1/home", conversation: "7", batch });
+
+  it("samples the wolf process's CPU time and heap", async () => {
+    const { records, stop } = recordWolf();
+    const until = Date.now() + 40;
+    while (Date.now() < until);
+    stop();
+    expect(records.find((r) => r.name === "cpu")!.ms).toBeGreaterThan(10);
+    expect(records.find((r) => r.name === "memory.heap")!.bytes).toBeGreaterThan(1_000_000);
+  });
 
   it("maps queued messages that were re-sent as one to the reply that took them, without storing their text", async () => {
     const { records, stop } = recordWolf();

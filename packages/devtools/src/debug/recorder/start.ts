@@ -16,7 +16,9 @@ export function startRecording({ src, write, probes = all }: { src: DebugRecord[
   };
   const running = probes.map((probe) => probe(emit));
   const flush = () => {
+    const sampling = performance.now();
     for (const probe of running) probe.flush?.();
+    cost += performance.now() - sampling;
     if (!queue.length) return;
     const t = Date.now();
     const batch = queue;

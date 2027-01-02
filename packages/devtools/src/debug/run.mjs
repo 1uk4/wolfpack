@@ -15,11 +15,21 @@ const { values, positionals } = parseArgs({
     recording: { type: "string", default: "on" },
     queued: { type: "string", default: "0" },
     size: { type: "string" },
+    save: { type: "string" },
+    after: { type: "string", multiple: true },
   },
 });
-const [action = "check"] = positionals;
-if (!["check", "serve"].includes(action)) throw new Error(`unknown action "${action}"`);
+const [action = "check", ...paths] = positionals;
+if (!["check", "serve", "rules"].includes(action)) throw new Error(`unknown action "${action}"`);
 if (values.size && !["1x", "10x"].includes(values.size)) throw new Error(`unknown size "${values.size}": use 1x or 10x`);
+
+if (action === "rules") {
+  execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", "--filter=@wolfpack/debug"], { cwd: ROOT, stdio: ["ignore", 2, 2] });
+  const { printVerdicts } = await import("./rules.mjs");
+  printVerdicts(paths, values.after);
+  process.exit(0);
+}
+if (values.save && values.recording === "off") throw new Error("--save needs recording");
 
 const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "usage", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
 execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
@@ -33,7 +43,10 @@ for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CH
 process.env.HOME = home;
 
 const { startDebugStack } = await import("./stack.mjs");
-const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size }).catch((e) => {
+const workload = ["words", "tokens-per-second", "messages", "queued"].map((name) => `${name}-${values[name]}`);
+const conditions = [...workload, ...(values.save ? ["idle-windows", "unseen-emulated"] : [])];
+const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, settle: Boolean(values.save) };
+const stack = await startDebugStack(options).catch((e) => {
   fs.rmSync(home, { recursive: true, force: true });
   throw e;
 });
@@ -47,7 +60,15 @@ else
   try {
     const { check } = await import("./check.mjs");
     console.log(
-      JSON.stringify(await check(stack, { words: Number(values.words), messages: Number(values.messages), queued: Number(values.queued), recording })),
+      JSON.stringify(
+        await check(stack, {
+          words: Number(values.words),
+          messages: Number(values.messages),
+          queued: Number(values.queued),
+          recording,
+          save: values.save && path.resolve(values.save),
+        }),
+      ),
     );
   } finally {
     await stop();

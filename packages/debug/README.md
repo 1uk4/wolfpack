@@ -2,13 +2,14 @@
 
 The shape of the debug data recorded from a preview, shared by whatever writes and reads it.
 
-Public entry (`@wolfpack/debug`): `parseRecord` and the types `DebugRecord`, `RunHeader`. It imports nothing.
+Public entry (`@wolfpack/debug`): `parseRecord`, `parseRun`, `judgeRuns`, `compareRuns` and the types `DebugRecord`, `RunHeader`,
+`Run`, `Verdict`. It imports nothing.
 
 ## Run file
 
 One JSON line per fact. The first line is the run header, every later line a record.
 
-- header: `{v, run, commit, dirty, build, load, dataSize, conditions[], repeat}`
+- header: `{v, run, commit, dirty, build, load, loadEnd?, cpus, dataSize, conditions[], repeat}`
 - record: `{v, t, src, kind, name, ms?, bytes?, trace?, ids?{thread,msg,seq,item}, tags?{route,stage}}`
 
 `t` is epoch milliseconds, `src` is `console`, `hub` or `wolf`, `kind` is `span`, `count`, `event` or `sample`.
@@ -42,6 +43,26 @@ The scripted wolf writes its own records to a file the stack adds to the same ru
 
 A hub or wolf measurement is a file in `packages/devtools/src/debug/recorder/probes/` plus one line in its `index.ts`.
 Product code only publishes on a `node:diagnostics_channel` channel (`wolfpack:hub.request`, `wolfpack:wolf.*`).
+
+## Rules
+
+```
+node packages/devtools/src/debug/run.mjs check --size 1x --save <dir>    # one run; repeat three times
+node packages/devtools/src/debug/run.mjs rules <dir or files>...          # verdicts, one JSON line each
+node packages/devtools/src/debug/run.mjs rules <before> --after <after>   # both, refused if they cannot be compared
+```
+
+Runs are grouped by data size; runs of one call must share build type, conditions and commit. Seven rules are judged per size; the
+growth rule needs two sizes, which may differ in nothing else. A verdict is `pass`, `fail` or `not proven`: fewer than 3 runs, a
+1-minute load at start or end of at least the CPU count, dropped records or missing data are always `not proven`. There is no
+overall score. `--save` adds three quiet windows (before work, idle, page told it is hidden) and waits for a quiet host.
+
+A rule is a file in `packages/debug/src/rules/` plus one line in its `index.ts`. Today "send only what changed" and "waits are
+named, needed, and overlap" cannot pass, and "after any fault the view equals the record" is always `not proven`: no faults are
+applied and the view is not compared.
+
+The hub's `request` records carry the method in `tags.stage`; `response.unchanged` marks a GET answered with the same body as the
+one before. The wolf records `cpu` and `memory.heap` every second, the console `memory.heap`.
 
 ## Reading a preview's run
 

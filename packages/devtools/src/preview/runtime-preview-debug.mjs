@@ -34,7 +34,17 @@ export function createDebugCollector({ parse, dir, header, now = Date.now }) {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       prune(dir, now());
       const run = `${new Date(now()).toISOString().replace(/[:.]/g, "-")}-${process.pid}`;
-      const first = { v: 1, run, build: "next-dev", conditions: ["live-hub"], dataSize: null, ...header(), load: os.loadavg()[0], repeat: 1 };
+      const first = {
+        v: 1,
+        run,
+        build: "next-dev",
+        conditions: ["live-hub"],
+        dataSize: null,
+        ...header(),
+        load: os.loadavg()[0],
+        cpus: os.availableParallelism(),
+        repeat: 1,
+      };
       file = path.join(dir, `${run}.jsonl`);
       fs.writeFileSync(file, `${JSON.stringify(first)}\n`, { mode: 0o600 });
     }

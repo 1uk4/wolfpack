@@ -1,6 +1,35 @@
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const WAIT = 120_000;
+const SETTLE = 3000;
+const WINDOWS = { before: 10_000, idle: 15_000, unseen: 15_000 };
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function watch(stack, name) {
+  await pause(SETTLE);
+  const t = Date.now();
+  await pause(WINDOWS[name]);
+  stack.mark({ t, kind: "span", name: `window.${name}`, ms: WINDOWS[name] });
+}
+
+const hide = (page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+function saveRun(dir, text) {
+  const [first, ...rest] = text.split("\n");
+  const header = { ...JSON.parse(first), loadEnd: os.loadavg()[0] };
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${header.run}.jsonl`);
+  fs.writeFileSync(file, [JSON.stringify(header), ...rest].join("\n"), { mode: 0o600 });
+  return { file, header };
+}
 
 function joinedRead(records) {
   const route = "/v1/threads/:id/submit";
@@ -10,11 +39,14 @@ function joinedRead(records) {
   }
 }
 
-export async function check(stack, { words, messages, queued, recording }) {
+export async function check(stack, { words, messages, queued, recording, save }) {
   const { chromium } = await import("playwright-core");
   const { timelines, turns } = await import("../../dist/debug/timeline.js");
   const system = "/usr/bin/chromium";
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined) });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || (fs.existsSync(system) ? system : undefined),
+    args: ["--enable-precise-memory-info"],
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const sent = [];
@@ -31,6 +63,10 @@ export async function check(stack, { words, messages, queued, recording }) {
     await stack.idle("w1/home");
     const item = await stack.api("POST", "/v1/work", { kind: "task", title: "debug run", domain: "wolfpack", assignee: "w1" });
     await stack.wolfd("PUT", `/v1/threads/${encodeURIComponent("w1/home")}/focus`, { itemId: item.id });
+    if (save) {
+      await box.waitFor({ timeout: WAIT });
+      await watch(stack, "before");
+    }
     for (let i = 1; i <= messages; i++) {
       await stack.idle("w1/home");
       const tag = `reply${i}x`;
@@ -72,11 +108,18 @@ export async function check(stack, { words, messages, queued, recording }) {
     const survived = sent.length === messages + queued && sent.every((id) => id && received.includes(id));
     if (!survived) throw new Error(`message id header lost: sent ${sent.join(",")}, the wolf received ${received.join(",") || "none"}`);
     if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
-    await new Promise((r) => setTimeout(r, 1500));
+    if (save) {
+      await watch(stack, "idle");
+      await hide(page);
+      await watch(stack, "unseen");
+    }
+    await pause(1500);
     const run = await fetch(`${stack.console}/__debug/run`);
-    const [header, ...records] = run.ok ? (await run.text()).trim().split("\n").map(JSON.parse) : [];
+    const text = run.ok ? (await run.text()).trim() : "";
+    const [header, ...records] = text ? text.split("\n").map(JSON.parse) : [];
     const read = joinedRead(records);
     if (recording && !read) throw new Error("no submit was recorded by both the console and the hub under one trace");
+    if (save) return { ok: true, ...saveRun(save, `${text}\n`), replies, records: records.length };
     const costOf = (src) => Math.round(records.filter((r) => r.src === src && r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0) * 10) / 10;
     const recorderMs = { console: costOf("console"), hub: costOf("hub"), wolf: costOf("wolf") };
     const loopMaxMs = Math.max(0, ...records.filter((r) => r.name === "loop.delay.max").map((r) => r.ms));

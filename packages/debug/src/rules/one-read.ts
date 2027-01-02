@@ -1,0 +1,48 @@
+import { named, notProven, type Rule, type Run, spread } from "./rule.js";
+
+const TAIL = 1000;
+const NAMED = /^(\/v1\/threads\/:id)?[^:]*$/;
+
+function repeats(run: Run): { actions: number; worst: number; routes: Map<string, number> } {
+  const reads = new Set(named(run, "hub", "request").flatMap((r) => (r.tags?.stage === "GET" && r.trace ? [r.trace] : [])));
+  const seen = named(run, "console", "request");
+  const sends = seen.filter((r) => r.tags?.route === "/v1/threads/:id/submit");
+  const routes = new Map<string, number>();
+  let actions = 0;
+  let worst = 0;
+  for (const send of sends) {
+    const end = run.records.find((r) => r.src === "wolf" && r.name.startsWith("sent.turn-end.") && r.ids?.thread === send.ids?.thread && r.t > send.t);
+    if (!end || sends.some((o) => o !== send && o.t > send.t && o.t <= end.t + TAIL)) continue;
+    actions++;
+    const counts = new Map<string, number>();
+    for (const r of seen) {
+      const route = r.tags?.route;
+      if (!route || !r.trace || !reads.has(r.trace) || !NAMED.test(route) || r.t < send.t || r.t > end.t + TAIL) continue;
+      const key = `${route}${r.ids?.thread ? ` of ${r.ids.thread}` : ""}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    for (const [key, n] of counts) {
+      worst = Math.max(worst, n);
+      if (n > 1) routes.set(key, Math.max(n, routes.get(key) ?? 0));
+    }
+  }
+  return { actions, worst, routes };
+}
+
+export const oneRead: Rule = {
+  name: "one action, one read",
+  judge(runs) {
+    if (!runs.every((run) => named(run, "hub", "request").some((r) => r.tags?.stage))) return notProven("the hub did not record request methods in every run");
+    const found = runs.map(repeats);
+    if (found.some((f) => !f.actions)) return notProven("no send with a recorded end of turn and no other send in between, in every run");
+    const routes = [...new Set(found.flatMap((f) => [...f.routes.keys()]))];
+    const measured = [
+      `most reads of one thing between a send and 1 s after its turn ended: ${spread(found.map((f) => f.worst))}`,
+      ...routes.map((key) => `reads of ${key}: ${spread(found.map((f) => f.routes.get(key) ?? 1))}`),
+      "only sends count as actions; routes naming something other than a thread are left out",
+    ];
+    const over = found.filter((f) => f.worst > 1).length;
+    if (over === found.length) return { result: "fail", measured, why: "the same thing was read more than once after one send, in every run" };
+    return over ? notProven("repeated reads in some runs only", measured) : { result: "pass", measured };
+  },
+};

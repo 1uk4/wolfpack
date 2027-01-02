@@ -1,10 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { createHash, type Hash, randomBytes } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Probe } from "../probe.js";
 
 const CHANNEL = "wolfpack:hub.request";
 const ID = /^[A-Za-z0-9_.:~/-]{1,80}$/;
+const MAX_ANSWERS = 5000;
 
 interface Published {
   req: IncomingMessage;
@@ -13,6 +14,14 @@ interface Published {
 }
 
 export const hubRequests: Probe = (emit) => {
+  const answers = new Map<string, string>();
+  let hashing = 0;
+  const digest = (hash: Hash, chunk: string | Uint8Array, encoding?: BufferEncoding) => {
+    const from = performance.now();
+    if (typeof chunk === "string") hash.update(chunk, encoding ?? "utf8");
+    else hash.update(chunk);
+    hashing += performance.now() - from;
+  };
   const on = (message: unknown) => {
     const { req, res, m } = message as Published;
     const t = Date.now();
@@ -20,11 +29,17 @@ export const hubRequests: Probe = (emit) => {
     const trace = randomBytes(8).toString("hex");
     res.setHeader("server-timing", `trace;desc="${trace}"`);
     let bytes = 0;
+    const body = createHash("sha256");
+    const asked = createHash("sha256")
+      .update(`${req.url}\n${req.headers.authorization ?? ""}`)
+      .digest("hex");
     const counted = <F extends (...args: never[]) => unknown>(send: F) =>
       function (this: unknown, ...args: unknown[]) {
         const [chunk, encoding] = args;
-        if (typeof chunk === "string") bytes += Buffer.byteLength(chunk, typeof encoding === "string" ? (encoding as BufferEncoding) : undefined);
+        const named = typeof encoding === "string" ? (encoding as BufferEncoding) : undefined;
+        if (typeof chunk === "string") bytes += Buffer.byteLength(chunk, named);
         else if (chunk instanceof Uint8Array) bytes += chunk.byteLength;
+        if (typeof chunk === "string" || chunk instanceof Uint8Array) digest(body, chunk, named);
         return Reflect.apply(send, this, args);
       } as unknown as F;
     res.write = counted(res.write);
@@ -37,9 +52,21 @@ export const hubRequests: Probe = (emit) => {
         ...(thread && ID.test(thread) ? { thread } : {}),
         ...(typeof msg === "string" && ID.test(msg) ? { msg } : {}),
       };
-      emit({ t, kind: "span", name: "request", ms: performance.now() - from, bytes, trace, ids, ...(route ? { tags: { route } } : {}) });
+      const tags = { ...(route ? { route } : {}), ...(req.method ? { stage: req.method } : {}) };
+      emit({ t, kind: "span", name: "request", ms: performance.now() - from, bytes, trace, ids, tags });
+      if (req.method !== "GET" || res.statusCode !== 200) return;
+      const answer = body.digest("hex");
+      if (answers.get(asked) === answer) emit({ t, kind: "count", name: "response.unchanged", bytes, trace, tags });
+      if (answers.size >= MAX_ANSWERS) answers.clear();
+      answers.set(asked, answer);
     });
   };
   subscribe(CHANNEL, on);
-  return { stop: () => void unsubscribe(CHANNEL, on) };
+  return {
+    flush() {
+      if (hashing) emit({ t: Date.now(), kind: "sample", name: "recorder.cost", ms: hashing });
+      hashing = 0;
+    },
+    stop: () => void unsubscribe(CHANNEL, on),
+  };
 };

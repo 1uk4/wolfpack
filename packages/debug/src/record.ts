@@ -18,6 +18,8 @@ export interface RunHeader {
   dirty: boolean | null;
   build: string;
   load: number;
+  loadEnd?: number;
+  cpus?: number;
   dataSize: Record<string, number> | null;
   conditions: string[];
   repeat: number;

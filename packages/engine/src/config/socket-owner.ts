@@ -18,7 +18,7 @@ const thisHost: SocketHost = {
 export function refusedSocket(path: string, host: SocketHost = thisHost): Promise<{ gone: boolean; pids: string[] }> {
   if (host.platform !== "darwin") return Promise.resolve({ gone: true, pids: [] });
   return new Promise((resolve) => {
-    host.run("/usr/sbin/lsof", ["-t", path], { timeout: 2000, killSignal: "SIGKILL" }, (error, stdout, stderr) => {
+    host.run("/usr/sbin/lsof", ["-w", "-t", path], { timeout: 2000, killSignal: "SIGKILL" }, (error, stdout, stderr) => {
       const pids = error ? [] : stdout.split("\n").filter((line) => /^\d+$/.test(line));
       resolve({ gone: error?.code === 1 && !stdout && !stderr, pids });
     });

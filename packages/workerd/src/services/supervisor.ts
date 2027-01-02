@@ -126,7 +126,7 @@ function silentSocket(name: string, sock: string, reason: string, pids: string[]
   const held = reason === "timeout" ? ", and updates on this machine are held back until it answers or is stopped" : "";
   const kept = `so that two never write the same session. The wolf is ${state}${held}.`;
   const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
-  const find = platform === "darwin" ? `/usr/sbin/lsof -t ${quoted(sock)}` : `ss -xlp | grep -F ${quoted(sock)}`;
+  const find = platform === "darwin" ? `/usr/sbin/lsof -w -t ${quoted(sock)}` : `ss -xlp | grep -F ${quoted(sock)}`;
   const denied = reason === "EACCES" || reason === "EPERM";
   if (denied || (reason === "ECONNREFUSED" && pids.length === 0)) {
     const check = denied ? `Check the permissions for the user workerd runs as: ls -ld ${quoted(dirname(sock))} ${quoted(sock)}` : `Check with: ${find}`;

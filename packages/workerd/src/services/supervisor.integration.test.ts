@@ -1,8 +1,9 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadWolfConfig } from "@wolfpack/engine";
 import { WorkerdServer } from "../router/proxy.js";
 import { PackFileSchema } from "@wolfpack/protocol";
 import { Supervisor, backoffDelay, defaultWolfdCommand, type SupervisorOptions } from "./supervisor.js";
@@ -482,7 +483,7 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
   it("on macOS keeps a refusing socket that lsof gives a pid for, starts nothing and names the pid", async () => {
     const host = mac(null, "4242\n", "");
     const { sock, lines } = await startOnDeadSocket(host);
-    expect(host.run.mock.calls[0].slice(0, 2)).toEqual(["/usr/sbin/lsof", ["-t", sock]]);
+    expect(host.run.mock.calls[0].slice(0, 2)).toEqual(["/usr/sbin/lsof", ["-w", "-t", sock]]);
     expect(lines.filter((l) => /spawned pid|removed stale socket/.test(l))).toEqual([]);
     expect(existsSync(sock)).toBe(true);
     expect(sup!.status()[0]).toMatchObject({ adopted: true, pid: null });
@@ -516,7 +517,27 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", socketHost, log: (l) => lines.push(l) });
     sup.start();
     await until(() => sup!.status()[0].adopted, 8000, "adopted");
-    expect(lines.join("\n")).toContain(`/usr/sbin/lsof -t '${root}/o'\\''w.sock'`);
+    expect(lines.join("\n")).toContain(`/usr/sbin/lsof -w -t '${root}/o'\\''w.sock'`);
+  });
+
+  it("gives lsof and --socket the configured path through a symlinked folder, unresolved", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    mkdirSync(join(root, "real"));
+    symlinkSync(join(root, "real"), join(root, "link"));
+    const sock = join(root, "link", "w.sock");
+    writeFileSync(m.wolves[0].file, `name: alpha\nserve:\n  socket: ${sock}\n`);
+    deadSocket(sock);
+    const argv = join(root, "argv.json");
+    const record = `require("fs").writeFileSync(${JSON.stringify(argv)}, JSON.stringify(process.argv))`;
+    const socketHost = nothing();
+    const wolves = [loadWolfConfig(m.wolves[0].file).config];
+    sup = new Supervisor({ wolves, command: [process.execPath, "-e", record, "--"], transport: "socket", socketHost, log: () => {} });
+    sup.start();
+    await until(() => existsSync(argv) && readFileSync(argv, "utf8").endsWith("]"), 8000, "spawned");
+    expect(socketHost.run.mock.calls[0][1]).toEqual(["-w", "-t", sock]);
+    const spawned: string[] = JSON.parse(readFileSync(argv, "utf8"));
+    expect(spawned[spawned.indexOf("--socket") + 1]).toBe(sock);
   });
 
   it("logs each hang of an adopted wolfd once, with the status it answered", async () => {

@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,14 +58,27 @@ describe("a second wolfd on the den of one that stopped answering", { timeout: 6
 describe("a refusing socket on macOS", () => {
   it("is refused while lsof gives a pid and removed once it finds nothing", async () => {
     root = mkdtempSync(join(tmpdir(), "wst-"));
-    const socket = join(root, "w.sock");
+    mkdirSync(join(root, "real"));
+    symlinkSync(join(root, "real"), join(root, "link"));
+    const socket = join(root, "link", "w.sock");
     spawnSync(process.execPath, ["-e", "require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))", socket]);
     type Host = NonNullable<Parameters<typeof prepareSocketPath>[1]>;
-    const mac = (...result: Parameters<Parameters<Host["run"]>[3]>): Host => ({ platform: "darwin", run: (_f, _a, _o, done) => done(...result) });
+    const asked: string[][] = [];
+    const mac = (...result: Parameters<Parameters<Host["run"]>[3]>): Host => ({
+      platform: "darwin",
+      run: (_f, args, _o, done) => {
+        asked.push(args);
+        done(...result);
+      },
+    });
 
     await expect(prepareSocketPath(socket, mac(null, "4242\n", ""))).rejects.toThrow(/did not answer/);
     expect(existsSync(socket)).toBe(true);
     await prepareSocketPath(socket, mac({ code: 1 }, "", ""));
     expect(existsSync(socket)).toBe(false);
+    expect(asked).toEqual([
+      ["-w", "-t", socket],
+      ["-w", "-t", socket],
+    ]);
   });
 });

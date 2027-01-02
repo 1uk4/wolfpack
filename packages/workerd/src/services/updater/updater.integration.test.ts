@@ -751,6 +751,18 @@ describe("updater draining wolves", () => {
     expect(f.undrained.map((u) => u.wolf).sort()).toEqual(["a", "b"]);
   });
 
+  it("releases the wolves when the switch itself fails", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true } });
+    const { u, root } = mk(f.deps);
+    mkdirSync(path.join(root, "previous", "in-the-way"), { recursive: true });
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "install" });
+    expect(launched).toHaveLength(0);
+    expect(f.undrained.map((x) => x.wolf)).toEqual(["a"]);
+  });
+
   it("releases the wolves when workerd closes during the wait, and never restarts", async () => {
     publish("1.1.0");
     const f = fleet({ a: { drains: true, work: () => [command] } });

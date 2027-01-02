@@ -425,7 +425,10 @@ export function createUpdater(d: UpdaterDeps): Updater {
         if (closed) return;
         waiter = undefined;
         handedOff = true;
-        handedOff = await switchAndRestart(entry.version, from, restart, trigger, startedAt);
+        handedOff = await switchAndRestart(entry.version, from, restart, trigger, startedAt).catch((e: unknown) => {
+          handedOff = false;
+          throw e;
+        });
         return;
       }
       throw new UpdateError("manifest", "the release kept changing while waiting; try again");

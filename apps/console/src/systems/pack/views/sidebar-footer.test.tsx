@@ -66,6 +66,24 @@ describe("sidebar footer", () => {
     assert.equal(link.textContent, "mac: update waiting for scout");
   });
 
+  it("names each busy wolf once and counts what is not listed, waiting or blocked", async () => {
+    const waitingOn = [
+      { wolf: "alpha", kind: "command" },
+      { wolf: "alpha", kind: "model" },
+      { wolf: "beta", kind: "loop" },
+    ];
+    const line = async (updateState: object) => {
+      const host = await mount(api(async () => presence(updateState), "installing"));
+      const said = host.querySelector('a[href="#/settings?page=pack&sub=updates"]')?.textContent;
+      unmountView();
+      return said;
+    };
+    assert.equal(await line({ state: "installing", phase: "waiting-idle", waitingOn, waitingMore: 2 }), "mac: update waiting for alpha, beta and 2 more");
+    assert.equal(await line({ state: "idle", blocked: "retries", waitingOn }), "mac: not updated yet, still busy: alpha, beta");
+    assert.equal(await line({ state: "installing", phase: "waiting-idle" }), "mac: update waiting for wolves to go idle");
+    assert.equal(await line({ state: "idle", blocked: "retries" }), "mac: not updated yet");
+  });
+
   it("names the machine whose update failed and retries it once", async () => {
     const sent: unknown[] = [];
     const host = await mount(api(async () => presence(), "failed", sent));

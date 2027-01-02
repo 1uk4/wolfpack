@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
 import { usePackLoadRead } from "../hooks";
-import { updateArea } from "../model/machine-update";
+import { updateArea, waitedOn } from "../model/machine-update";
 import type { LoadMachine } from "../model/pack-load";
 import { PackUpdateButton, PackUpdateLine, machineErrors, machineFailed, usePackUpdate, type PackUpdate } from "./pack-update";
 
@@ -12,9 +12,10 @@ function heldUp(m: LoadMachine): string | null {
   if (!m.online) return null;
   const area = updateArea({ online: true, commands: ["update.run"], state: m.updateState, bundle: true, behind: [], busyWolves: 0 });
   if (area.kind !== "waiting" && area.kind !== "blocked") return null;
-  const on = area.on ? `${area.on.join(", ")}${area.more ? ` and ${area.more} more` : ""}` : "wolves to go idle";
-  if (area.kind === "waiting") return `${m.name}: update waiting for ${on}`;
-  return `${m.name}: not updated yet${area.on ? `, still busy: ${on}` : ""}`;
+  const { names, more } = waitedOn(m.updateState);
+  const on = names.length ? `${names.join(", ")}${more ? ` and ${more} more` : ""}` : "";
+  if (area.kind === "waiting") return `${m.name}: update waiting for ${on || "wolves to go idle"}`;
+  return `${m.name}: not updated yet${on ? `, still busy: ${on}` : ""}`;
 }
 
 function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {

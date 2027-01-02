@@ -12,7 +12,8 @@ import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { providerForSlot } from "@wolfpack/client/runtime";
 import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../services/subscription.js";
 import { rootUpdateUnit } from "../services/updater/adapters.js";
-import { writeUpdateRequest } from "../services/updater/request.js";
+import type { UpdateStatus } from "../services/updater/status.js";
+import { writeForceRestart, writeUpdateRequest } from "../services/updater/request.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   WORKERD_RESTART_EXIT_CODE,
@@ -127,6 +128,8 @@ export interface CommandRunnerOptions {
     channel: () => "stable" | "main";
     /** True when no wolf is running a turn. Checked before the request is written unless `force`. */
     wolvesIdle: () => Promise<boolean>;
+    drains: () => boolean;
+    status: () => UpdateStatus | undefined;
   };
   /** The one bundle updater (services/updater): update.run and update.rollback on user installs (Mac, Linux). */
   updater?: Updater;
@@ -326,13 +329,19 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       const state = await ru
         .systemctl(["show", "wolfpack-update@run.service", "wolfpack-update@rollback.service", "-p", "ActiveState", "--value"])
         .catch(() => null);
-      if (state && state.code === 0 && state.stdout.split("\n").some((l) => l.trim() === "activating" || l.trim() === "active"))
-        return fail(id, "update_busy", "an update is already running");
+      if (state && state.code === 0 && state.stdout.split("\n").some((l) => l.trim() === "activating" || l.trim() === "active")) {
+        const waiting = ru.status();
+        const sameChannel = args.channel === undefined || args.channel === waiting?.channel;
+        if (kind !== "run" || args.force !== true || waiting?.state !== "waiting-idle" || !waiting.waitJob || !sameChannel)
+          return fail(id, "update_busy", "an update is already running");
+        writeForceRestart(ru.stateDir, waiting.waitJob);
+        return ok(id, { started: true });
+      }
       if (kind === "run") {
         if (args.channel !== undefined && args.channel !== "stable" && args.channel !== "main")
           return fail(id, "invalid_args", "channel must be stable or main");
         const force = args.force === true;
-        if (!force && !(await ru.wolvesIdle())) return fail(id, "update_busy", "a wolf is running; wait for it to finish or force the update");
+        if (!force && !ru.drains() && !(await ru.wolvesIdle())) return fail(id, "update_busy", "a wolf is running; wait for it to finish or force the update");
         writeUpdateRequest(ru.stateDir, {
           channel: (args.channel as "stable" | "main" | undefined) ?? ru.channel(),
           force,

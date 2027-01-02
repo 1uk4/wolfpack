@@ -1,3 +1,8 @@
+export interface CutOffChild {
+  threadId: string;
+  conversationId: string;
+}
+
 /** Recover: after a restart, re-attach the children that can still do something; the settled rest stay dormant. */
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { closedOf } from "./child-summary.js";
@@ -7,7 +12,27 @@ import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, secure
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
 import { mergeIfShipped } from "./isolation/child-merge.js";
 import { flush, watchParent } from "./child-delivery.js";
-import { delivered, hold, pendingOf, pump } from "./child-slots.js";
+import { delivered, hold, pendingOf, pump, setPending } from "./child-slots.js";
+
+export function cutOff(ctx: ChildCtx, parentThreadId: string): CutOffChild[] {
+  const conversations = ctx.set.byParent(parentThreadId).flatMap((rec) => {
+    rec.outbox = [];
+    if (rec.state === "running" || rec.state === "queued" || rec.state === "waiting" || rec.resuming) {
+      rec.state = "stopped";
+      rec.finishedAt = new Date().toISOString();
+      delete rec.resuming;
+      delete rec.step;
+      delete rec.queuedSeq;
+      setPending(
+        rec,
+        pendingOf(rec).filter((m) => m.owner),
+      );
+    }
+    return [{ threadId: rec.id, conversationId: rec.conversationId }, ...cutOff(ctx, rec.id)];
+  });
+  ctx.persist();
+  return conversations;
+}
 
 /** Re-attach the persisted children (call after the feature threads, before the engine resumes). */
 export async function recover(ctx: ChildCtx): Promise<void> {

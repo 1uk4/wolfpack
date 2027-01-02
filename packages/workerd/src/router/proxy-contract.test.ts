@@ -1,4 +1,4 @@
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { runContractSuite } from "@wolfpack/protocol/testing";
 import { StubServer } from "@wolfpack/protocol/testing";
 import { WorkerdServer } from "./proxy.js";
@@ -22,3 +22,10 @@ afterAll(async () => {
 });
 
 runContractSuite(() => url, { raiseCard: (id) => stub.raiseCard(id) });
+
+it("refuses to drain a wolf for a caller, whatever the method", async () => {
+  for (const method of ["PUT", "GET", "DELETE"]) {
+    const res = await fetch(`${url}/v1/wolves/alpha/drain`, { method });
+    expect([method, res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([method, 403, "forbidden"]);
+  }
+});

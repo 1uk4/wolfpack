@@ -61,6 +61,8 @@ function scripted(gate?: Promise<void>) {
       const msg = /^message (\w+): (.*)$/s.exec(lastText);
       if (msg) return tool("subagent_message", { name: msg[1], message: msg[2] });
       if (lastText === "pwd") return tool("bash", { command: "pwd" });
+      const merge = /^merge (\w+)$/.exec(lastText);
+      if (merge) return tool("subagent_merge", { name: merge[1], action: "retry" });
       if (lastText === "HOLD") {
         await Promise.race([gate, new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()))]);
         return fauxAssistantMessage("held done");
@@ -69,6 +71,7 @@ function scripted(gate?: Promise<void>) {
     }
     if (lastText.includes("WRITEFILE")) return tool("bash", { command: "echo kept > note.txt" });
     if (lastText.includes("PWD")) return tool("bash", { command: "pwd" });
+    if (lastText.includes("COMMITFILE")) return tool("bash", { command: "echo kept > c.txt && git add c.txt && git commit -qm c" });
     if (lastText.includes("SLOW")) {
       await Promise.race([gate, new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()))]);
       return fauxAssistantMessage("slow done");
@@ -134,6 +137,37 @@ const FEATURE_BRANCH = "feat/eat0001-work-wolfpack-feat0001";
 const openFeature = async (w: TestWolf) => (await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE })).id;
 
 describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
+  it("a drain waits for a merge in progress", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "git-slow-"));
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const [armed, reached, go] = ["armed", "reached", "go"].map((n) => join(bin, n));
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\ncase "$*" in *"rev-list --count"*) if [ -e ${armed} ]; then : > ${reached}; i=0; while [ ! -e ${go} ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; fi;; esac\nexec ${realGit} "$@"\n`,
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    const prev = setGitCommand(join(bin, "git"));
+    cleanups.push(() => {
+      setGitCommand(prev);
+      rmSync(bin, { recursive: true, force: true });
+    });
+    const { w } = await boot();
+    const feature = await openFeature(w);
+    await say(w, "spawn writer name=landing: COMMITFILE", feature);
+    await settled(w, 1, feature);
+    await vi.waitFor(() => expect(ledgerOf(w, regOf(w).children[0].id)).toContain("kept: 1 commit(s) not merged"), { timeout: 8000 });
+    writeFileSync(armed, "");
+    await w.client.submit(feature, "merge landing", { whenBusy: "reject" });
+    await vi.waitFor(() => expect(existsSync(reached)).toBe(true), { timeout: 8000 });
+    const drain = async (method: string, body?: unknown) =>
+      (await fetch(`${w.url}/v1/wolves/testwolf/drain`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const during = await drain("PUT", { id: "d1", hold: "all", leaseSeconds: 60 });
+    expect(during.state).toBe("waiting");
+    expect(during.waiting).toContainEqual({ kind: "tool", what: "merge", title: "landing", subagent: true });
+    writeFileSync(go, "");
+    await vi.waitFor(async () => expect((await drain("GET")).state).toBe("drained"), { timeout: 8000 });
+  });
+
   it("a resume sent while the settle cleanup is still reading git keeps the child's work: the cleanup yields, nothing is removed under a live child", async () => {
     const bin = mkdtempSync(join(tmpdir(), "git-slow-"));
     const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();

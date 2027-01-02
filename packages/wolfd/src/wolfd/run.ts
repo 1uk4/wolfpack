@@ -91,9 +91,12 @@ import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
 import type { RunningHubKb } from "./ports/kb.js";
 import { prepareSocketPath } from "./socket.js";
+import { reconcile } from "./lifecycle/reconcile.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
+import { recordCommandsIn } from "@wolfpack/engine/tools/command-record.js";
+import { endDeadCommands } from "@wolfpack/engine/tools/dead-commands.js";
 import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
@@ -633,6 +636,7 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
+      halt: (ids, unsent) => engine.conversations.halt(ids, unsent),
       create: async (kind) => {
         const key = await prompts.sync();
         const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });
@@ -667,6 +671,7 @@ async function startConfigured(
     const activityBag = activityOpt(env, config.identity.name, config.file, log);
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
+      drain: engine.drain,
       threadCosts,
       usageLedger: {
         dir: usageLedgerDir,
@@ -788,7 +793,10 @@ async function startConfigured(
     });
     await server.attach();
     opened.threads = server.threads;
-    engine.resume();
+    const commandRecords = join(config.den, "running-commands");
+    await endDeadCommands(commandRecords, log);
+    recordCommandsIn(commandRecords);
+    await engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
@@ -940,26 +948,6 @@ function memoryExtensionInstalled(installed: readonly Extension[]): boolean {
  */
 function withExtensionTools(configured: readonly string[], registered: readonly string[]): string[] {
   return [...new Set([...configured, ...registered])].sort();
-}
-
-/** `root(init)` only applies at creation; on later starts configure when stored state differs from desired. */
-async function reconcile(conv: EngineConversation, want: ConfigureOptions, onInstructionsChanged?: () => Promise<void>): Promise<void> {
-  const w = await conv.watch();
-  const have = w.snapshot.agent;
-  await w.stop();
-  const haveTools = Array.isArray(have.tools) ? have.tools : undefined;
-  const sameTools =
-    haveTools !== undefined && want.tools !== undefined && haveTools.length === want.tools.length && want.tools.every((t, i) => haveTools[i] === t);
-  const same =
-    have.model?.provider === want.model?.provider &&
-    have.model?.modelId === want.model?.modelId &&
-    have.cwd === want.cwd &&
-    have.instructions === want.instructions &&
-    (have.thinkingLevel ?? undefined) === (want.thinkingLevel ?? undefined) &&
-    sameTools;
-  if (!same) await conv.configure(want);
-  // A recorded (snapshotted) Claude system prompt would outlive the edit, and the engine has no way to reconfigure it in place: drop the provider session so the next round rebuilds it (only on a real change; conversation history lives in the engine and is kept).
-  if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 
 /** The `worktree:` block of wolf.yaml (root, autosquash; what workerd generates), the fallback when no workspace.yaml is found; the engine's config loader ignores it. The one place that knows where the block lives. */

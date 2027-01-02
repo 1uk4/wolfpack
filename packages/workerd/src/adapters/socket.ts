@@ -27,14 +27,14 @@ function errorMessage(buf: string): string {
   }
 }
 
-/** POST a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message, followed by wolfd's own error message when the body carries one. */
-export function postJson(upstream: string, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
+/** POST (or `method`) a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message, followed by wolfd's own error message when the body carries one. */
+export function postJson(upstream: string, path: string, body: unknown, timeoutMs: number, method = "POST"): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const sock = socketOf(upstream);
     const target = sock ? { socketPath: sock } : { hostname: new URL(upstream).hostname, port: new URL(upstream).port };
     const payload = JSON.stringify(body);
     const req = request(
-      { ...target, path, method: "POST", timeout: timeoutMs, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } },
+      { ...target, path, method, timeout: timeoutMs, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } },
       (res) => {
         let buf = "";
         res.setEncoding("utf8");

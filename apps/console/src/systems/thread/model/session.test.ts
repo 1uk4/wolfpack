@@ -1439,3 +1439,39 @@ describe("ThreadSession detail read in mid-turn", () => {
     assert.deepEqual(answered(reply, ["one "], [row("entry-4", "user", "steer", "2099-01-01T00:00:00.000Z")]), ["earlier", ["ask"]]);
   });
 });
+
+describe("ThreadSession snapshot in mid-turn", () => {
+  const started = "2026-12-03T10:00:00.000Z";
+  const prompt = msg("entry-1", "user", "go");
+  const reply = (when: string) => ({
+    ...msg("entry-2", "assistant", "one "),
+    at: when,
+    tools: [{ callId: "c1", name: "bash", args: {}, result: "cut", textOffset: 4 }],
+  });
+  const snapshot = (s: ThreadSession, row: ReturnType<typeof msg>, text: string) =>
+    s.applyEvent(
+      ev(9, {
+        type: "snapshot",
+        upToId: 9,
+        thread: detail([prompt, row], { busy: true, turnStartedAt: started }),
+        inFlight: { turnId: "turn-17", text },
+      }),
+    );
+  const calls = (s: ThreadSession) => s.getSnapshot().messages.flatMap((m) => m.parts.flatMap((p) => p.toolCallId ?? []));
+
+  it("keeps the finished reply before a turn that has no input of its own", () => {
+    const s = session(fake());
+    s.applyDetail(detail([prompt, reply(at)]));
+    snapshot(s, reply(at), "");
+    assert.deepEqual(texts(s), ["user:go", "assistant:one ", "assistant:"]);
+    assert.deepEqual(calls(s), ["c1"]);
+  });
+
+  it("shows a stored step of the running turn once when the snapshot streams it", () => {
+    const s = session(fake());
+    s.applyDetail(detail([prompt, reply(started)], { busy: true, turnStartedAt: started }));
+    snapshot(s, reply(started), "one ");
+    assert.deepEqual(texts(s), ["user:go", "assistant:one "]);
+    assert.deepEqual(calls(s), ["c1"]);
+  });
+});

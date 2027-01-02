@@ -13,7 +13,8 @@ import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMachineUpdater, manifestUrlFor, readUpdaterSubscription, startAutoUpdate, manifestOverride } from "../services/updater/wire.js";
 import { installRoot, pickAdapter } from "../services/updater/adapters.js";
 import { currentVersion, previousVersion } from "../services/updater/layout.js";
-import { readStatus, toUpdateState } from "../services/updater/status.js";
+import { rootStatus, toUpdateState } from "../services/updater/status.js";
+import { oneshotDrains } from "../services/updater/request.js";
 import { checkedUpdateState, startChannelCheck } from "../services/updater/channel-check.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
@@ -308,6 +309,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
   let stopAutoUpdate: (() => void) | undefined;
+  let closeUpdater: (() => Promise<void>) | undefined;
   let stopChannelCheck: (() => void) | undefined;
   let stopLoad: (() => void) | undefined;
   let bundleVersionNow: () => string | null = () => null;
@@ -434,7 +436,16 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // The watchdog health-checks the port workerd really listens on (`--port` from a join unit, not only WORKERD_PORT).
       port: opts.port ?? workerdPort(env),
       ownDir: dirname(fileURLToPath(import.meta.url)),
-      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfRunning(n) } }),
+      ...(linkOnly
+        ? {}
+        : {
+            wolves: {
+              names: () => supervisor.configs().map((c) => c.identity.name),
+              busy: (n) => supervisor.wolfRunning(n),
+              drain: (n, request) => supervisor.wolfDrain(n, request),
+              undrain: (n, id) => supervisor.wolfUndrain(n, id),
+            },
+          }),
       log,
     });
     // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.
@@ -443,6 +454,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     if (rootCut()) bundleVersionNow = () => currentVersion(installRoot(env));
     if (updater) {
       updater.init();
+      closeUpdater = () => updater.close();
       bundleVersionNow = () => updater.runningVersion();
       void updater.resume().catch((e) => log(`[workerd] update resume failed: ${(e as Error).message}`));
       stopAutoUpdate = startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
@@ -516,7 +528,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           return channelCheck && !updater.isSource() ? checkedUpdateState(updater.status(), channelCheck.result(), ctx) : toUpdateState(updater.status(), ctx);
         }
         return channelCheck
-          ? checkedUpdateState(readStatus(installRoot(env)), channelCheck.result(), {
+          ? checkedUpdateState(rootStatus(installRoot(env)), channelCheck.result(), {
               host,
               current: currentVersion(installRoot(env)),
               previous: previousVersion(installRoot(env)),
@@ -574,6 +586,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               systemctl: execSystemctl,
               stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
               channel: () => readUpdaterSubscription(subscriptionFile(env)).channel,
+              drains: () => oneshotDrains(installRoot(env)),
+              status: () => rootStatus(installRoot(env)),
               wolvesIdle: async () =>
                 !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
             },
@@ -769,6 +783,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   async function doShutdown(): Promise<void> {
     wake?.stop();
     stopAutoUpdate?.();
+    await closeUpdater?.();
     stopChannelCheck?.();
     stopLoad?.();
     presence?.stop();

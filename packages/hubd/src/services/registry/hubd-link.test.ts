@@ -454,6 +454,18 @@ describe("hubd worker link: hello and registration", () => {
     expect((await wolfOf("fresh")).host).toBe("box");
   });
 
+  it("a wolf moved to another machine keeps it when that machine's hello omits it before it ever reported there", async () => {
+    await seed().must(seed().machine("a"), "machine a");
+    await seed().must(seed().machine("b"), "machine b");
+    await register("w", [], "a");
+    await join_((await mint("worker", "a")).token, "a", { wolves: [{ name: "w", domains: [] }] });
+    const etag = (await fetch(`${hub.url}/v1/pack`, { headers: OP })).headers.get("etag")!;
+    const body = JSON.stringify({ patch: { wolves: { w: { machine: "b" } } } });
+    await seed().must(fetch(`${hub.url}/v1/pack`, { method: "PATCH", headers: { ...OP, "If-Match": etag }, body }), "move w");
+    await join_((await mint("worker", "b")).token, "b", { wolves: [] });
+    expect((await wolfOf("w")).host).toBe("b");
+  });
+
   it("a retired wolf is never resurrected and is listed in welcome.retired", async () => {
     await register("alpha");
     const { token } = await mint("worker", "box");

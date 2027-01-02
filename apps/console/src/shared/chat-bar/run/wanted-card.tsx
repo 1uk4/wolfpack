@@ -113,7 +113,7 @@ function Watch({ w, api, threadApi }: { w: WantedCard; api: AttachedThreadApi; t
     if (!w.former) return;
     if (w.former.ref) a.attach(w.former.ref);
     else a.detach();
-    a.setMinimized(w.former.minimized || a.minimized);
+    a.setMinimized(w.former.minimized || a.minimized, false);
   };
   const read = (first: boolean) =>
     void getNewestPage(threadApi, w.threadId).then(
@@ -133,7 +133,7 @@ function Watch({ w, api, threadApi }: { w: WantedCard; api: AttachedThreadApi; t
   const start = useEffectEvent(() => {
     w.former ??= { ref: api.attached, minimized: api.minimized };
     api.attach({ wolf: w.wolf, threadId: w.threadId });
-    api.setMinimized(false);
+    api.setMinimized(false, false);
     setAskOpened(w.threadId, false);
     read(true);
   });

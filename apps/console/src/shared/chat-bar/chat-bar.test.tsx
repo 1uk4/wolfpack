@@ -891,6 +891,7 @@ describe("the floating chat bar in the shell", () => {
         threadId: THREAD_A,
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
+      needRows = [{ key: "card:howler:a:c2", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
       await mount("#/work", [paged]);
       assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
       assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
@@ -1805,6 +1806,7 @@ describe("Answer on a Needs you card", () => {
     try {
       const plain = { ...ask("p1", "x"), card: { title: "Two things", tool: "ask", fields: [{ id: "confirm", kind: "confirm", label: "Ship?" }] } };
       await onBravo([ask("c1", "Lamp?"), plain]);
+      const stored = JSON.stringify([...mem]);
       await open("c1");
       assert.equal(sheetCall(), "c1");
       await open("p1");
@@ -1812,6 +1814,13 @@ describe("Answer on a Needs you card", () => {
       assert.equal(document.querySelector('[data-testid="bar-card"]')?.getAttribute("data-call-id"), "p1");
       await press(document.querySelector('[data-testid="bar-sheet-close"]'));
       await settle();
+      assert.equal(state(), "minimized");
+      assert.deepEqual(
+        [...mem].filter(([k]) => /minimized/i.test(k)),
+        (JSON.parse(stored) as [string, string][]).filter(([k]) => /minimized/i.test(k)),
+        "the collapse is the phone's, not saved as the owner's",
+      );
+      await press(document.querySelector('[data-testid="chat-bar-expand"]'));
       assert.match(chip(), /Bravo/);
     } finally {
       win.matchMedia = was;

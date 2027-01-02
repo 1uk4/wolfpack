@@ -20,6 +20,7 @@ import {
   extractRecord,
   graduationDistillInput,
   observe,
+  placeDir,
   serializeBranchEntries,
   tidyRecord,
   withoutRecord,
@@ -86,8 +87,8 @@ if (chunk) {
 }
 
 const topics = new Map<string, { file: string; title: string; summary: string }>();
-for (const dir of ["memory/archive", "memory/topics"]) {
-  for (const file of files(join(den, dir), ".md")) {
+for (const dir of [join(den, "memory", "archive"), placeDir(den, { kind: "legacy" })]) {
+  for (const file of files(dir, ".md")) {
     const front = /^---\n([\s\S]*?)\n---/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
     const field = (k: string) => new RegExp(`^${k}: (.*)$`, "m").exec(front)?.[1]?.trim() ?? "";
     const id = field("id");

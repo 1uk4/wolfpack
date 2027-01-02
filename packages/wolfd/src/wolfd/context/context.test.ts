@@ -220,7 +220,7 @@ describe("composeProjectContext", () => {
 
     it("a subagent thread keeps only its profile prompt (neither section)", () => {
       put("wolf/agent/AGENTS.md", "identity text");
-      const out = childInstructions({ name: "scout", description: "d", body: "Scout prompt." } as never, "scout-1");
+      const out = childInstructions({ name: "scout", description: "d", body: "Scout prompt." } as never, "scout-1", "/w");
       expect(out).toContain("Scout prompt.");
       expect(out).not.toContain("identity text");
       expect(out).not.toContain("orchestrator");

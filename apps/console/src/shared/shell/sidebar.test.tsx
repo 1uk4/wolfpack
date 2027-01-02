@@ -825,6 +825,33 @@ describe("sidebar: thread states", () => {
     assert.equal(rowOf(again.host, "Broken helper"), undefined);
   });
 
+  it("a failed helper's X removes its row and count without opening it, until it fails again", async () => {
+    const helper = { id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Broken helper", state: "failed", finishedAt: ago(2) };
+    rows.push(helper);
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const x = m.host.querySelector('button[aria-label="Dismiss failed Broken helper"]');
+    assert.ok(x, "the failed row has an X");
+    assert.ok(x.closest("a") === null, "the X is not inside the link");
+    let focused = false;
+    const links = [...m.host.querySelectorAll("[data-testid=session-row]")];
+    const next = links[links.indexOf(rowOf(m.host, "Broken helper")!) + 1] as HTMLElement;
+    next.focus = () => void (focused = true);
+    await click(x);
+    assert.ok(focused, "focus moves to the next row");
+    assert.equal(rowOf(m.host, "Broken helper"), undefined);
+    assert.equal(focusRoute(m.host), "/work");
+    await click(m.host.querySelector("[data-testid=thread-fold]") ?? m.host.querySelector("[data-testid=wolf-fold][data-wolf=luna]"));
+    assert.doesNotMatch(text(m.host.querySelector("[data-testid=sidebar]")!), /Failed/);
+    await click(m.host.querySelector("[data-testid=thread-fold]") ?? m.host.querySelector("[data-testid=wolf-fold][data-wolf=luna]"));
+    unmountView();
+    const again = await mountView(view, { hash: "#/work", api, prefs });
+    assert.equal(rowOf(again.host, "Broken helper"), undefined);
+    unmountView();
+    helper.finishedAt = ago(1);
+    const later = await mountView(view, { hash: "#/work", api, prefs });
+    assert.match(text(rowOf(later.host, "Broken helper")), /Failed/);
+  });
+
   it("shimmers only while busy, whether or not the row also needs the owner", async () => {
     rows = [
       { id: "t1", wolf: "luna", kind: "home", title: "Luna home", status: "idle", compactingSince: ago(2) },

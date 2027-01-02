@@ -50,11 +50,16 @@ test("every core map is compact: at most 1300px wide (the long kb-curator chain 
   }
 });
 
-test("sub-agents reads left to right: Parent, Spawn, Sub-agent, Delivery", async () => {
+test("sub-agents reads left to right: Parent, Spawn, Instructions, Sub-agent, Delivery", async () => {
   const out = await layoutMap(CORE_SYSTEM_MAPS.find((m) => m.id === "sub-agents")!);
   const x = (id: string): number => out.nodes.find((n) => n.id === id)!.x;
-  assert.ok(x("parent") < x("spawn") && x("spawn") < x("sub-agent") && x("sub-agent") < x("delivery.subagent-completed"));
-  assert.ok(out.width <= 1000, `${out.width}`);
+  assert.ok(
+    x("parent") < x("spawn") &&
+      x("spawn") < x("delivery.subagent-child-instructions") &&
+      x("delivery.subagent-child-instructions") < x("sub-agent") &&
+      x("sub-agent") < x("delivery.subagent-completed"),
+  );
+  assert.ok(out.width <= 1150, `${out.width}`);
 });
 
 test("no edge label is shortened: every chip is wide enough for its longest word and tall enough for its wrapped lines", async () => {

@@ -192,9 +192,6 @@ export const UPDATE_POLL_RUNNING_MS = 2000;
 export function useUpdatesView(): QueryShape<UpdatesView> {
   return useServiceQuery(queries.updates(useApi()));
 }
-export function useRetryUpdate() {
-  return useServiceMutation(mutations.retryUpdate(useApi()));
-}
 export function useRunMachineUpdate() {
   return useServiceMutation(updateMutations.runMachineUpdate(useApi()));
 }

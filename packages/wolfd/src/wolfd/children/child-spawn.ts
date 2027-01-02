@@ -129,7 +129,7 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
     ...(model.thinking ? { thinkingLevel: model.thinking as ThinkingLevel } : {}),
     tools,
     cwd,
-    instructions: childInstructions(def, name, plan.workspace ? { ws: plan.workspace, offLimits: plan.offLimits ?? [] } : undefined, rules),
+    instructions: childInstructions(def, name, cwd, plan.workspace ? { ws: plan.workspace, offLimits: plan.offLimits ?? [] } : undefined, rules),
   };
   let owned: Awaited<ReturnType<SubagentOptions["createOwned"]>>;
   try {

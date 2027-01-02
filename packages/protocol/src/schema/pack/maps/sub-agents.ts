@@ -33,12 +33,14 @@ export const SUB_AGENTS_MAP: SystemMap = {
   codeSteps: [
     { id: "delivery.subagent-completed", label: "Delivery: Sub-agent completed", codeRef: SUB },
     { id: "spawn", label: "Spawn (checks depth, caps, queue)", codeRef: `${SUB}:446` },
+    { id: "delivery.subagent-child-instructions", label: "Instructions every helper gets", codeRef: "packages/prompts/src/delivery-text.ts" },
   ],
   stores: [{ id: "thread", kind: "thread", label: "Child thread", codeRef: "packages/wolfd/src/wolfd/children/store/subagent-store.ts" }],
   edges: [
     { from: "t-spawn", to: "parent", label: "triggers", crosses: "the subagent tool call" },
     { from: "parent", to: "spawn", label: "sends", crosses: "agent name and brief" },
-    { from: "spawn", to: "sub-agent", label: "sends", crosses: "brief, profile and child rules" },
+    { from: "spawn", to: "delivery.subagent-child-instructions", label: "sends", crosses: "agent name and folder" },
+    { from: "delivery.subagent-child-instructions", to: "sub-agent", label: "sends", crosses: "brief, profile and child rules" },
     { from: "sub-agent", to: "thread", label: "writes", crosses: "child turns" },
     { from: "sub-agent", to: "delivery.subagent-completed", label: "returns", crosses: "final answer" },
     { from: "delivery.subagent-completed", to: "parent", label: "returns", crosses: "Sub-agent completed message" },

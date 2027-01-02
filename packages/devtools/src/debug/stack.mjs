@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createDebugCollector } from "../preview/runtime-preview-debug.mjs";
 import { createSlotProxy } from "../preview/runtime-preview-slot-proxy.mjs";
-import { buildData } from "./data/build.mjs";
+import { buildData, seedData } from "./data/build.mjs";
 import { freePort, startStack } from "../stack/service-e2e/stack.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -15,13 +15,14 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size 
   let wolfLog;
   let dataSize = null;
   let record;
+  let seconds;
   const stack = await startStack({
     keys: [],
     wolves: ["w1"],
-    prepare: (dir) => {
+    prepare: async (dir) => {
       idLog = `${dir}/wolves/w1/submit-ids.log`;
       wolfLog = `${dir}/wolves/w1/debug-records.jsonl`;
-      if (size) fs.writeFileSync(`${dir}/wolves/w1/unthrottled`, "");
+      if (size) seconds = await seedData(`${dir}/wolves/w1`, size);
       const debugLog = recording ? ["--debug-log", wolfLog] : [];
       return { wolfArgs: ["--id-log", idLog, ...debugLog, ...(tokensPerSecond ? ["--tokens-per-second", String(tokensPerSecond)] : [])] };
     },
@@ -47,7 +48,6 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size 
         read = end;
       };
       let collecting;
-      // Called once the made-up data is in: building it is not part of the run.
       record = () => {
         if (!recording) return;
         read = fs.existsSync(wolfLog) ? fs.statSync(wolfLog).size : 0;
@@ -61,11 +61,8 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size 
   let data;
   try {
     if (size) {
-      data = await buildData(stack, size);
+      data = await buildData(stack, size, seconds);
       dataSize = data.dataSize;
-      // The run starts from a freshly started wolf that holds the history and streams at the asked speed.
-      fs.rmSync(`${stack.dir}/wolves/w1/unthrottled`);
-      await stack.restartWolfd("w1");
     }
     record();
   } catch (e) {

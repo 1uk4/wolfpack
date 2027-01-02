@@ -1,6 +1,6 @@
 import { subscribe } from "node:diagnostics_channel";
 import { lookup } from "node:dns/promises";
-import { accessSync, appendFileSync, constants, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { systemNetwork } from "../../../../gateway/dist/network.js";
@@ -101,14 +101,11 @@ if (debugLog) {
   startRecording({ src: "wolf", probes: wolfProbes, write: (batch) => appendFileSync(debugLog, batch.map((r) => `${JSON.stringify(r)}\n`).join("")) });
 }
 
-// While this file is there the model is not slowed down: the debug stack writes it to build history quickly.
-const unthrottled = existsSync(join(root, "unthrottled"));
-
 const wolf = await startTestWolf({
   root,
   name: basename(root),
-  script: Array.from({ length: 100_000 }, () => respond),
-  tokensPerSecond: unthrottled ? undefined : Number(flag("--tokens-per-second")) || undefined,
+  script: Array.from({ length: 500 }, () => respond),
+  tokensPerSecond: Number(flag("--tokens-per-second")) || undefined,
   yaml: `serve:\n  socket: ${join(root, "wolfd.sock")}\n`,
   env: { WORK_ENDPOINT: process.env.WORK_ENDPOINT, WORK_TOKEN: process.env.WORK_TOKEN },
   log: (line) => console.log(line),

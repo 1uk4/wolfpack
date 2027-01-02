@@ -5,7 +5,7 @@ const idOf = (i) => `kb-wolfpack-made${String(i).padStart(3, "0")}`;
 
 export const kbEntries = {
   name: "kbEntries",
-  sizes: { "1x": 80, "10x": 800 },
+  sizes: { "1x": 1000, "10x": 1000 },
   async build({ api }, count) {
     for (let from = 0; from < count; from += 200) {
       const changes = Array.from({ length: Math.min(200, count - from) }, (_, n) => {
@@ -19,5 +19,5 @@ export const kbEntries = {
       await api("POST", "/v1/kb/commits", { changes });
     }
   },
-  read: async ({ graph }) => (await graph()).filter((node) => node.kind === "entry" && String(node.id).startsWith("ent:kb-wolfpack-made")).length,
+  read: async ({ graph }) => ({ kbEntries: (await graph()).filter((node) => node.kind === "entry" && String(node.id).startsWith("ent:kb-wolfpack-made")).length }),
 };

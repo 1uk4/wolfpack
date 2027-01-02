@@ -18,7 +18,6 @@ export interface RunHeader {
   dirty: boolean | null;
   build: string;
   load: number;
-  /** The size each kind of data really reached, by kind; null when the run built none. */
   dataSize: Record<string, number> | null;
   conditions: string[];
   repeat: number;

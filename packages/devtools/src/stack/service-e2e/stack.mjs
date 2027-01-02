@@ -154,7 +154,7 @@ export async function startStack({
       fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${real}`);
     }
 
-    const extra = prepare?.(dir) ?? {};
+    const extra = (await prepare?.(dir)) ?? {};
     const cfg = {
       dir,
       root: ROOT,
@@ -200,7 +200,8 @@ export async function startStack({
 
     const wolfd = (method, url, body) => unixRequest(sockets.workerdSocket, method, url, body);
     const thread = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}`);
-    const ready = (name) => eventually(() => thread(`${name}/home`), `${name} answers (see ${dir}/logs/machine.log)`, 60_000);
+    const newest = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}?limit=1`);
+    const ready = (name) => eventually(() => newest(`${name}/home`), `${name} answers (see ${dir}/logs/machine.log)`, 60_000);
     for (const name of wolves) await ready(name);
 
     let console_;
@@ -246,7 +247,7 @@ export async function startStack({
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);
     }
 
-    const idle = (id) => eventually(async () => !(await thread(id)).busy, `${id} is idle`);
+    const idle = (id) => eventually(async () => !(await newest(id)).busy, `${id} is idle`);
     async function say(id, input) {
       const replies = async () => (await thread(id)).messages.filter((m) => m.role === "assistant" && m.text);
       await idle(id);

@@ -27,6 +27,7 @@ const recording = values.recording !== "off";
 const build = await ensureExport({ root: ROOT, recording });
 console.log(`console export: commit ${build.commit}${build.dirty ? " (dirty)" : ""}, ${build.reused ? "reused" : "built now"}`);
 
+if (values.size) process.env.TMPDIR ??= "/var/tmp";
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "debug-home-"));
 for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CHROME_PATH"].includes(name)) delete process.env[name];
 process.env.HOME = home;
@@ -36,7 +37,7 @@ const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tok
   fs.rmSync(home, { recursive: true, force: true });
   throw e;
 });
-if (stack.data) console.log(`made-up data ${values.size}: ${JSON.stringify(stack.data)}`);
+if (stack.data) console.log(`made-up data ${values.size} (sizes taken from one pack): ${JSON.stringify(stack.data)}`);
 let stopping;
 const stop = () => (stopping ??= stack.stop().finally(() => fs.rmSync(home, { recursive: true, force: true })));
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => void stop().then(() => process.exit(0)));

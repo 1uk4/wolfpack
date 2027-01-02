@@ -15,7 +15,6 @@
  *   successful one (rev = successful completed calls with that id: the same rule as the live events). The full
  *   (uncapped) args are kept aside for it, since the call's own `args` are capped.
  * - A `pi.compaction` entry becomes its own assistant-role row with empty text and `compaction: {summary, reason}`.
- * - Only entries present in the engine's snapshot/stream are visible; after compaction the older history is gone.
  * - `at` is the message's own timestamp (ms epoch) when present, else the time we first saw the entry.
  */
 import { visibleFields, type ThreadMessage, type ThreadObject } from "@wolfpack/protocol";
@@ -162,6 +161,18 @@ const callRound = new WeakMap<object, number>();
 /** The uncapped arguments of each folded call (the capped `args` on the message cannot rebuild an object). */
 const callFullArgs = new WeakMap<object, unknown>();
 
+function roundHasCall(list: readonly ThreadMessage[], round: number, id: string): boolean {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const tools = list[i]!.tools ?? [];
+    for (let j = tools.length - 1; j >= 0; j--) {
+      const at = callRound.get(tools[j]!);
+      if (at === round && tools[j]!.callId === id) return true;
+      if (at !== undefined && at < round) return false;
+    }
+  }
+  return false;
+}
+
 /** Fold one engine entry into the list: user/assistant messages (rounds merged), tool results onto their call. */
 export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date = () => new Date()): void {
   settleCut(list, entry);
@@ -186,10 +197,9 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       .filter((b) => b.type === "text")
       .map((b) => b.text ?? "")
       .join("");
-    // A call is skipped only as a REPLAY of its own round (same callId, same round timestamp), never because the
-    // id appeared in an earlier round or turn.
+    // A call is skipped only as a REPLAY of its own round (same callId and round timestamp), not because an earlier round or turn used the id.
     const round = typeof msg.timestamp === "number" ? msg.timestamp : undefined;
-    const isReplay = (id: string): boolean => round !== undefined && list.some((m) => m.tools?.some((t) => t.callId === id && callRound.get(t) === round));
+    const isReplay = (id: string): boolean => round !== undefined && roundHasCall(list, round, id);
     const all = blocks.filter((b) => b.type === "toolCall" && b.id);
     const calls = all.filter((b) => !isReplay(b.id!));
     if (all.length > 0 && calls.length === 0) return; // the whole round is a replay
@@ -220,8 +230,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     const msg = entry.model?.[0] as { toolCallId?: string; isError?: boolean } | undefined;
     if (!msg?.toolCallId) return;
     for (let i = list.length - 1; i >= 0; i--) {
-      // The most recent UNRESOLVED call with this id (reused ids pair each result to its own call); a result for an
-      // already-resolved call (a replay) lands on the most recent one.
+      // The newest UNRESOLVED call with this id (ids get reused); a replayed result for a resolved call lands on the newest one.
       const matches = (list[i].tools ?? []).filter((c) => c.callId === msg.toolCallId);
       const call = [...matches].reverse().find((c) => c.result === undefined) ?? matches.at(-1);
       if (!call) continue;

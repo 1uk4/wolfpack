@@ -1,10 +1,12 @@
 /** The `@wolfpack/usage`-backed UsagePort; `usage()` is the module-level seam, as `hub()` is. */
 import {
+  appendUsageEvent,
   convThreadsFile,
   createConvThreadMap,
   createStampRegistry,
   createUsageIngester,
   defaultLedgerDir,
+  eventFromMessage,
   machineId,
   mirroredHosts,
   parseUsageEvent,
@@ -24,6 +26,8 @@ const usageAdapter: UsagePort = {
   summarizeWolf: summarizeWolfDays,
   parseEvent: parseUsageEvent,
   defaultLedgerDir,
+  eventFromMessage,
+  appendEvent: appendUsageEvent,
 };
 
 export function usage(): UsagePort {

@@ -5,6 +5,7 @@
  */
 import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -32,7 +33,7 @@ import {
   type CompactionConfig,
   type EngineContextStats,
 } from "./compaction.js";
-import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
+import { USER_ENTRY_KIND, cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
 import type { EngineEvent, EngineSnapshot } from "./events.js";
@@ -42,6 +43,7 @@ import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbort
 import { createDrainGate, type DrainGate } from "./drain-gate.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
 import { requestMarkExtension } from "./request-mark.js";
+import { reportSummaryCalls } from "./summary-calls.js";
 import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -90,6 +92,7 @@ export interface WolfEngineOptions {
   onReport?: (error: unknown) => void;
   /** wolf.yaml `compaction:`. Unset: pi-durable's defaults. See compaction.ts. */
   compaction?: CompactionConfig;
+  onSummaryCall?: (conversationId: string | undefined, message: AssistantMessage) => void;
 }
 
 export interface ConfigureOptions {
@@ -125,10 +128,21 @@ export interface SubmitResult {
 
 export interface EngineWatch {
   /** State at attach, captured atomically with the subscription (no gap/dup before the first batch). */
-  snapshot: EngineSnapshot;
+  snapshot: RecentSnapshot;
   /** One array per engine commit. Ends when stop() is called or the engine closes. */
   batches: AsyncIterable<readonly EngineEvent[]>;
   stop(): Promise<void>;
+}
+
+const HISTORY_PAGE = 200;
+
+type Entries = EngineSnapshot["entries"];
+
+export type RecentSnapshot = EngineSnapshot & { older?: Entries };
+
+export interface WatchOptions {
+  recent?: number;
+  keepOlder?: () => (entry: Entries[number]) => boolean;
 }
 
 export interface EngineConversation {
@@ -152,11 +166,11 @@ export interface EngineConversation {
   /** Context size, window and compaction history. `compacting` covers manual compactions this process started. */
   contextStats(): Promise<EngineContextStats & { compacting: boolean }>;
   /** Engine-native events; feed `batches` through mapEngineEvents (seed with `snapshot`). */
-  watch(): Promise<EngineWatch>;
+  watch(opts?: WatchOptions): Promise<EngineWatch>;
+  recentEntries?(upTo: number, count: number): Promise<{ entries: Entries; more: boolean }>;
 }
 
 export interface WolfEngine {
-  /** pi-durable version in use. */
   readonly version: string;
   /** Set when open() backed up the store. */
   readonly backup?: BackupResult;
@@ -253,10 +267,10 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   let compaction = opts.compaction;
   let compactionNow = compactionSettings(models, compaction);
   const notices: (() => Promise<void>)[] = [];
-  const harness = await Harness.open(
+  const harness: Harness = await Harness.open(
     storage,
     {
-      models,
+      models: opts.onSummaryCall ? reportSummaryCalls(models, () => harness, opts.onSummaryCall, opts.onReport) : models,
       registry,
       env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? defaultCwd }),
       onReport: opts.onReport,
@@ -288,6 +302,40 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
   const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
   const compactionHistory = createCompactionHistory();
+
+  async function* entryPages(conv: Conversation, upTo: number, order: "ascending" | "descending") {
+    let cursor: Parameters<Conversation["entries"]>[2];
+    do {
+      const page = await conv.entries({ maxEntryId: upTo as Entries[number]["id"], order }, HISTORY_PAGE, cursor, ctx);
+      cursor = page.next;
+      yield page;
+      await new Promise<void>((r) => setImmediate(r));
+    } while (cursor !== undefined);
+  }
+
+  const readRecent = async (conv: Conversation, upTo: number, count: number, reach = upTo): Promise<{ entries: Entries; more: boolean }> => {
+    const out: Array<Entries[number]> = [];
+    for await (const { items, next } of entryPages(conv, upTo, "descending")) {
+      for (const [i, e] of items.entries()) {
+        out.push(e);
+        if (out.length >= count && e.id <= reach && e.kind === USER_ENTRY_KIND)
+          return { entries: out.reverse(), more: i < items.length - 1 || next !== undefined };
+      }
+    }
+    return { entries: out.reverse(), more: false };
+  };
+
+  const recentSnapshot = async (conv: Conversation, snap: EngineSnapshot, o: WatchOptions): Promise<RecentSnapshot> => {
+    if (o.recent === undefined || snap.entries.length === 0) return snap;
+    const ids = snap.entries.filter((e) => e.head === undefined).map((e) => e.id);
+    const newest = Math.max(...snap.entries.map((e) => e.id));
+    const { entries, more } = await readRecent(conv, newest, o.recent, ids.length ? Math.min(...ids) : newest);
+    if (!more) return { ...snap, entries };
+    const older: Array<Entries[number]> = [];
+    const keep = o.keepOlder?.();
+    for await (const { items } of entryPages(conv, entries[0]!.id - 1, "ascending")) if (keep) older.push(...items.filter(keep));
+    return { ...snap, entries, older };
+  };
 
   const wrap = (conv: Conversation): EngineConversation => {
     /** The running Stop final step: the owner's next message cancels it and gets the tools back before anything is submitted. */
@@ -445,7 +493,9 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         await conv.configure(agentChange(c), ctx);
       },
 
-      async watch() {
+      recentEntries: (upTo, count) => readRecent(conv, upTo, count),
+
+      async watch(o = {}) {
         const stream = await watchEvents(harness, conv.id, ctx);
         const queue: (readonly EngineEvent[])[] = [];
         let wake: (() => void) | undefined;
@@ -458,16 +508,21 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           queue.push(events.map(cutWording));
           wake?.();
         });
+        const resynced = (e: Parameters<typeof recentSnapshot>[1]) =>
+          recentSnapshot(conv, e, o).catch((err) => {
+            opts.onReport?.(err);
+            return e;
+          });
         async function* batches() {
           while (true) {
             const next = queue.shift();
-            if (next) yield next;
+            if (next) yield await Promise.all(next.map((e) => (e.type === "snapshot" ? resynced(e) : e)));
             else if (done) return;
             else await new Promise<void>((r) => (wake = r));
           }
         }
         return {
-          snapshot: stream.snapshot,
+          snapshot: await recentSnapshot(conv, stream.snapshot, o),
           batches: batches(),
           stop: async () => {
             await stream.stop();

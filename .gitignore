@@ -62,6 +62,7 @@ dist-release/
 
 # Static console build (apps/console/static-shell)
 /apps/console/static-shell/out/
+/apps/console/static-shell/out-debug/
 /apps/console/static-shell/.next/
 /apps/console/static-shell/next-env.d.ts
 packages/cli/.rebuild.lock

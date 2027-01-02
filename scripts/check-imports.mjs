@@ -8,7 +8,7 @@ import { isTestOnly, sourceFiles } from "./walk-source.mjs";
 
 /** Lowest layer first. Packages in one group must not import each other. */
 export const PACKAGE_LAYERS = [
-  ["work", "usage", "agents", "gateway"],
+  ["work", "usage", "agents", "gateway", "debug"],
   ["protocol"],
   ["kb-core", "client", "workspaces"],
   ["engine", "connections"],

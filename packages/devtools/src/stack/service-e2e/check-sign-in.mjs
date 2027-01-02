@@ -177,7 +177,7 @@ export async function checkSignIn({ keep = false } = {}) {
     });
     await step("h", "a second wolf has no access", async () => {
       const list = await s.turn("w2/home", [["service_tools", {}]]);
-      need(/No service is connected/.test(list), list.slice(0, 200));
+      need(/No service is available to this wolf right now/.test(list), list.slice(0, 200));
       const said = await refused("read_total", /No service with that id/, "w2");
       need(!fs.existsSync(`${s.dir}/wolves/w2/den/connections/tokens/${id}.json`), "w2 has a token file");
       return said;

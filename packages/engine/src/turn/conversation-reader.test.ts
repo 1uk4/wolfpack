@@ -24,6 +24,20 @@ const read = (...entries: object[]) => {
 };
 
 describe("latestCard", () => {
+  it("given several tools, returns the newest card of any and the later results of all", async () => {
+    const result = (id: number, toolName: string, extra: object = {}) => ({
+      conversationId: 1,
+      id,
+      model: [{ role: "toolResult", toolName, toolCallId: `c${id}`, ...extra }],
+    });
+    const conversation = {
+      entries: async () => ({ items: [result(4, "bash"), result(3, "subagent_merge"), result(2, "ask", { details: { [CARD_DETAILS_KEY]: card } }), asked] }),
+    };
+    const reader = createConversationReader({ conversation: async () => conversation } as unknown as Harness);
+    const found = await reader.latestCard(1, ["thread_open", "ask", "subagent_merge"], (_card, tool) => tool === "ask");
+    expect(found).toMatchObject({ callId: "c2", laterResults: [{ entryId: 3 }] });
+  });
+
   it("marks an answer superseded once another card has been answered after it", async () => {
     expect(await read(asked, answer(2, "old"))).not.toHaveProperty("answerSuperseded");
     expect(await read(asked, answer(2, "old"), answer(3, "other"))).toMatchObject({ status: "answered", answerSuperseded: true });

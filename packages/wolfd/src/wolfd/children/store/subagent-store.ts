@@ -36,6 +36,7 @@ export interface ChildRecord {
   workspace?: Workspace;
   /** Set when the finished child's clean, fully merged worktree was removed automatically (nothing unique in it): a resume recreates it from the parent tip. Absent after a merge or an explicit abandon. */
   workspaceCleaned?: Workspace;
+  abandoned?: boolean;
   /** The git working dir this writer holds in the writer guard until it is done; re-acquired after a restart. */
   guardDir?: string;
   state: SubagentState;

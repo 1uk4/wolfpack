@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "@wolfpack/debug": "*",
     "@types/node": "^22.0.0",
     "playwright-core": "1.63.0",
     "typescript": "^5.7.0"

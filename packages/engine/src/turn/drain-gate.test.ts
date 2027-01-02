@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,6 +78,23 @@ const eventually = (check: () => void) => vi.waitFor(check, { timeout: 5_000, in
 const held = (n: number) => eventually(() => expect(status().held).toBe(n));
 
 describe("drain gate", () => {
+  it("marks a held request for the debug recorder only once it is released", async () => {
+    let marks = 0;
+    const mark = () => void marks++;
+    subscribe("wolfpack:wolf.model", mark);
+    try {
+      const { go } = await open([fauxAssistantMessage("DONE")]);
+      drain();
+      await go();
+      await held(1);
+      expect(marks).toBe(0);
+      engine.drain.cancel("d1");
+      await eventually(() => expect(marks).toBe(1));
+    } finally {
+      unsubscribe("wolfpack:wolf.model", mark);
+    }
+  });
+
   it("holds a model call under `all` until cancelled, then reports no drain", async () => {
     const { faux, go } = await open([fauxAssistantMessage("DONE")]);
     drain();

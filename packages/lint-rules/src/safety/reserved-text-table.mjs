@@ -240,4 +240,17 @@ export default [
       ],
     },
   },
+  {
+    id: "debug-conditions-path",
+    enforces: "Only packages/devtools/src/debug/ writes the path of the debug conditions.",
+    why: "A module loaded by a computed path gets past the import table: the conditions stay with the throwaway stack.",
+    files: ["apps/**", "packages/**", "scripts/**", "deploy/**"],
+    except: ["packages/devtools/src/debug/**", TESTS],
+    pattern: /debug\/conditions\b/,
+    allow: [THIS_TABLE, { path: "packages/lint-rules/src/boundaries/table.mjs", reason: "the import ban spells the folder" }],
+    examples: {
+      good: [at("packages/devtools/src/preview/x.mjs", `load("../debug/rules.mjs");\n`)],
+      bad: [at("packages/devtools/src/preview/x.mjs", `load(path.resolve(here, "../debug/conditions/index.mjs"));\n`)],
+    },
+  },
 ];

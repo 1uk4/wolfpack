@@ -1,6 +1,9 @@
-/** The console CI shards: every test file lands in exactly one shard, deterministically. */
+// wolfpack-test: no-cache
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { parseShard, shardFiles } from "./shard-files.mjs";
 
 const FILES = ["tests/e.test.ts", "tests/a.test.ts", "tests/c.test.ts", "tests/b.test.ts", "tests/d.test.ts", "tests/f.test.ts", "tests/g.test.ts"];
@@ -20,6 +23,18 @@ describe("shardFiles", () => {
     const files = [slow[0], "src/shared/d.test.ts", "src/shared/e.test.ts", slow[1], "src/systems/pack/views/connections/d.test.ts", "src/systems/pack/views/connections/e.test.ts", slow[2]];
     const perShard = [1, 2, 3].map((n) => shardFiles(files, n, 3).filter((f) => slow.includes(f)).length);
     assert.deepEqual(perShard, [1, 1, 1]);
+  });
+
+  it("puts every test file in the tree, .tsx included, in exactly one of the 5 CI shards", () => {
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const files = ["src", "scripts"].flatMap((top) =>
+      readdirSync(join(root, top), { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.test\.tsx?$/.test(f))
+        .map((f) => `${top}/${f}`),
+    );
+    assert.ok(files.some((f) => f.endsWith(".test.tsx")));
+    const shards = [1, 2, 3, 4, 5].map((n) => shardFiles(files, n, 5));
+    assert.deepEqual(shards.flat().sort(), files.sort());
   });
 
   it("does not depend on the input order", () => {

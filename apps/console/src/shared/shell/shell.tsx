@@ -36,7 +36,7 @@ function useDesktop(): boolean {
 
 /**
  * The shell: desktop sidebar and phone bottom bar, both built from the manifests. Pages are empty until F17.
- * `notify` mounts the needs-you notifications once, whatever the layout; the list is the pinned section in the Threads list.
+ * `notify` mounts the needs-you notifications once, whatever the layout.
  */
 function ShellFrame({
   systems,

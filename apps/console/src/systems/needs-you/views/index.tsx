@@ -223,14 +223,18 @@ export function NeedsYouPage(): ReactNode {
   };
 
   const requestsLoad = loadOf(requests);
+  const canSelect = held.rows.some(batchable);
   return (
     <section data-testid="needs-you-page" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <QueryView load={load} loadingText="Loading what waits for you…" onRetry={() => void first.reload()}>
         {() => (
           <div {...held.props}>
-            {requestsLoad.status === "error" ? <StateBlock kind="error" text={requestsLoad.message} onRetry={() => void requests.refresh()} /> : null}
-            {held.rows.some(batchable) ? (
-              <div className="flex min-h-11 flex-wrap items-center gap-2 px-4 pt-2">
+            {held.rows.length > 0 ? (
+              <div
+                data-testid="needs-you-select"
+                inert={!canSelect}
+                className={`flex min-h-11 flex-wrap items-center gap-2 px-4 pt-2 ${canSelect ? "" : "invisible"}`}
+              >
                 <label className="inline-flex min-h-11 items-center gap-2 pr-2 text-sm">
                   <span className="inline-flex size-11 items-center justify-center">
                     <input
@@ -260,6 +264,7 @@ export function NeedsYouPage(): ReactNode {
                 {eachToolCallOnce.map(row)}
               </ul>
             )}
+            {requestsLoad.status === "error" ? <StateBlock kind="error" text={requestsLoad.message} onRetry={() => void requests.refresh()} /> : null}
           </div>
         )}
       </QueryView>

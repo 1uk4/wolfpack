@@ -328,6 +328,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   presenceTimer.unref();
   let loopStop: () => Promise<void> = async () => undefined; // the loop scheduler (wireLoops) stops here at shutdown
   const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, limits, kbSettings, requireKnowledge } = await wireStores(opts);
+  let needsYouFlush: () => Promise<void> = async () => undefined;
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -533,6 +534,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const {
       announceGraduated,
       needsYou,
+      needsYouStore,
       flushObservations,
       graduationJobs,
       readableDomains,
@@ -574,6 +576,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     });
     loopScheduler.start();
     loopStop = () => loopScheduler.stop();
+    needsYouFlush = needsYouStore.flush;
     const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
@@ -869,6 +872,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         void tried("curator", () => at("curator", drained));
         void tried("sendDelivery", () => sendDelivery?.stop());
         void tried("sendKeys", () => sendKeys.flush());
+        void tried("needsYouStore", () => needsYouFlush());
         void tried("push", () => push?.notifier.stop());
         void tried("watcher", () => at("watcher", stopWatcher()));
         void tried("tokens", () => at("tokens", tokensFlush()));

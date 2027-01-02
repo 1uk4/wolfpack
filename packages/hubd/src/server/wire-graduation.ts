@@ -285,6 +285,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     announceMessageDecided,
     announceGraduated,
     needsYou,
+    needsYouStore,
     flushObservations,
     graduationJobs,
     readableDomains,

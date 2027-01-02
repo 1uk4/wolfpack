@@ -219,6 +219,19 @@ describe("Needs you page", () => {
     assert.equal(rows(m.host).filter((r) => /Approved/.test(text(r))).length, 2);
   });
 
+  it("keeps the select line's room when nothing can be selected, so the first request does not push rows down", async () => {
+    const f = fake([item("loop:work-demo-loop", "loop", 1, "Nightly: failed", { workId: "work-demo-loop" })]);
+    const m = await mount(f.api);
+    const line = () => m.host.querySelector('[data-testid="needs-you-select"]')!;
+    assert.match(line().className, /invisible/);
+    f.state.items = [...f.state.items, approval("apr-2", "archive", 2)];
+    await act(async () => {
+      m.hub.emit("needs-you", "needs-you.changed");
+      await tick();
+    });
+    assert.doesNotMatch(line().className, /invisible/);
+  });
+
   it("adds a late older row at the end while the pointer is on the list or a touch is recent, then sorts it", async () => {
     const f = fake([approval("apr-2", "archive", 2)]);
     const m = await mount(f.api);

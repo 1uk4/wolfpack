@@ -425,7 +425,14 @@ describe("wolfpack test runner: console tests", () => {
     });
     expect(code).toBe(0);
     expect(calls()).toHaveLength(1);
-    expect(calls()[0]!.args).toEqual(["--test", "--test-timeout=120000", "--test-concurrency=3", "--test-name-pattern=quiz", "src/a.test.ts"]);
+    expect(calls()[0]!.args).toEqual([
+      "--test",
+      "--test-force-exit",
+      "--test-timeout=120000",
+      "--test-concurrency=3",
+      "--test-name-pattern=quiz",
+      "src/a.test.ts",
+    ]);
     expect(calls()[0]!.cwd).toMatch(/apps\/console$/);
     expect(calls()[0]!.nodeEnv).toBe("test");
     expect(calls()[0]!.nice).toBeGreaterThanOrEqual(10);
@@ -579,8 +586,27 @@ describe("wolfpack test runner: console tests", () => {
     expect(calls()).toHaveLength(3);
   });
 
+  it("ends a console file with its last test, whatever timers it left, and still reports a failure", async () => {
+    const left = "setInterval(() => {}, 1000);\n";
+    writeConsoleFile("left.test.mjs", `import { it } from "node:test";\nit("ok", () => {});\n${left}`);
+    writeConsoleFile("bad.test.mjs", `import { it } from "node:test";\nit("bad", () => { throw new Error("no"); });\n${left}`);
+    const run = (file: string) =>
+      runTests({
+        ...base(),
+        tsxBin: realTsx,
+        tsxVersion: "x",
+        args: ["run", `apps/console/src/${file}`],
+        env: env(),
+        noCache: true,
+        fileTimeoutMs: 10_000,
+        stdio: "ignore",
+      });
+    expect(await run("left.test.mjs")).toBe(0);
+    expect(await run("bad.test.mjs")).not.toBe(0);
+  }, 30_000);
+
   it("fails a console file that never finishes within the per-file limit and names it", async () => {
-    writeConsoleFile("hang.test.mjs", 'import { it } from "node:test";\nit("ok", () => {});\nsetInterval(() => {}, 1000);\n');
+    writeConsoleFile("hang.test.mjs", 'import { it } from "node:test";\nit("hangs", () => new Promise(() => {}));\nsetInterval(() => {}, 1000);\n');
     const t0 = Date.now();
     const out: string[] = [];
     const code = await runTests({

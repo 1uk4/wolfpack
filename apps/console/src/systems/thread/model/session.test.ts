@@ -1474,4 +1474,31 @@ describe("ThreadSession snapshot in mid-turn", () => {
     assert.deepEqual(texts(s), ["user:go", "assistant:one "]);
     assert.deepEqual(calls(s), ["c1"]);
   });
+
+  it("shows the finished reply on a fresh open, also one of tool calls with no text", () => {
+    for (const text of ["one ", ""]) {
+      const s = session(fake());
+      snapshot(s, { ...reply(at), text, tools: reply(at).tools.map((t) => ({ ...t, textOffset: text.length })) } as never, "");
+      assert.deepEqual(texts(s), ["user:go", `assistant:${text}`, "assistant:"]);
+      assert.deepEqual(calls(s), ["c1"]);
+    }
+  });
+
+  it("splits a stored reply that the running turn added to, so nothing shows twice", () => {
+    const s = session(fake());
+    const tools = [
+      { callId: "c1", name: "bash", args: {}, result: "r", textOffset: 1 },
+      { callId: "c2", name: "bash", args: {}, result: "r", textOffset: 8 },
+    ];
+    snapshot(s, { ...reply(at), text: "one\n\nnew", tools } as never, "new and more");
+    assert.deepEqual(texts(s), ["user:go", "assistant:one", "assistant:new and more"]);
+    assert.deepEqual(calls(s), ["c1", "c2"]);
+  });
+
+  it("keeps a turn resumed after a restart in one piece", () => {
+    const s = session(fake());
+    snapshot(s, { ...reply(at), id: "entry-18" }, "one ");
+    assert.deepEqual(texts(s), ["user:go", "assistant:one "]);
+    assert.deepEqual(calls(s), ["c1"]);
+  });
 });

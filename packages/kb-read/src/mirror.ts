@@ -1,11 +1,14 @@
 /**
  * Pure read side of the local kb-mirror (`<domainsRoot>/<domain>/{_digest.json,entries/<id>.md}`) behind the kb_map, kb_read
  * and kb_search tools. Only the domains passed in `visible` can be reached (the wolf's subscriptions; empty = every domain on disk).
- * Search is local term scoring over title, summary and body; it does not use the hub or embeddings.
+ * Search is local word scoring over title, summary and body (mirror-rank.ts); it does not use the hub or embeddings.
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
+import { flattenSections, resolveSection, sectionEntryIds, sectionTitles, tidy } from "./mirror-sections.js";
+import { addPassages, passageLine } from "./mirror-passage.js";
+import { buildRankIndex, rank, type RankDoc, type RankIndex } from "./mirror-rank.js";
 
 /**
  * KB_BASE is the mirror BASE (entries live under `<base>/domains/<domain>`). Returns the domains root KbMirror reads.
@@ -29,11 +32,23 @@ export interface EntryLine {
   id: string;
   title: string;
   summary: string;
+  section?: string;
+  outside?: boolean;
+  passage?: string;
 }
 
-/** kb_search result text: one `id | title | summary` line per hit, or a fixed no-match line. The ONLY formatter; parseKbSearchHits reads it back. */
-export function formatKbSearchLines(r: readonly EntryLine[]): string {
-  return r.length ? r.map((e) => `${e.id} | ${e.title} | ${e.summary}`).join("\n") : "No matching entries.";
+const OUTSIDE_FACTOR = 1.5;
+const OUTSIDE_LIMIT = 3;
+
+/** kb_search result text: an optional note, then one `id | title | summary | section` line per hit and its passage. The ONLY formatter; parseKbSearchHits reads it back. */
+export function formatKbSearchLines(r: readonly EntryLine[], note?: string): string {
+  const lines = note ? [note] : [];
+  r.forEach((e, i) => {
+    if (e.outside && !r[i - 1]?.outside) lines.push("Outside that section:");
+    lines.push([e.id, e.title, e.summary, ...(e.section ? [e.section] : [])].join(" | "));
+    if (e.passage) lines.push(passageLine(e.passage));
+  });
+  return lines.join("\n") || "No matching entries.";
 }
 
 /** Entry ids of a kb_search result text (the inverse of formatKbSearchLines for ids): the first field of each line that starts with a safe `kb-` id. */
@@ -89,19 +104,16 @@ const mtime = async (p: string): Promise<number> => {
   }
 };
 
-interface Head extends EntryLine {
-  body: string;
-  lower: { title: string; summary: string; body: string };
-}
 interface DomainCache {
   key: string;
   sections: DigestSection[];
   digestOk: boolean;
   ids: string[];
-  heads: Map<string, Head>;
+  heads: Map<string, RankDoc>;
+  titles: Map<string, string>;
 }
 
-function parseHead(id: string, text: string): Head {
+function parseHead(id: string, text: string): RankDoc {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const fm = m?.[1] ?? "";
   const body = m ? m[2]! : text;
@@ -123,12 +135,13 @@ function parseHead(id: string, text: string): Head {
       "")
   ).slice(0, 200);
   const title = field("title") || heading || id;
-  return { id, title, summary, body, lower: { title: title.toLowerCase(), summary: summary.toLowerCase(), body: body.toLowerCase() } };
+  return { id, title, summary, body };
 }
 
 export class KbMirror {
   private cache = new Map<string, DomainCache>();
   private listed?: { key: number; at: number; names: string[] };
+  private indexes = new Map<string, { key: string; index: RankIndex }>();
 
   /** `subscribed` empty = every domain on disk. This equals renderKbAccess (packages/memory/src/prompt-context.ts), the single rule for what a wolf may see; keep them in step. */
   constructor(
@@ -202,7 +215,7 @@ export class KbMirror {
     } catch {
       /* none */
     }
-    const heads = new Map<string, Head>();
+    const heads = new Map<string, RankDoc>();
     for (let i = 0; i < ids.length; i += 32) {
       await Promise.all(
         ids.slice(i, i + 32).map(async (id) => {
@@ -216,9 +229,21 @@ export class KbMirror {
         }),
       );
     }
-    const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads };
+    const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads, titles: new Map() };
+    c.titles = sectionTitles(this.tree(c, domain));
     this.cache.set(domain, c);
     return c;
+  }
+
+  private indexOf(domain: string, c: DomainCache): RankIndex {
+    const hit = this.indexes.get(domain);
+    if (hit?.key === c.key) return hit.index;
+    const index = buildRankIndex(
+      c.ids.map((id) => c.heads.get(id)!),
+      hit?.index,
+    );
+    this.indexes.set(domain, { key: c.key, index });
+    return index;
   }
 
   private tree(c: DomainCache, domain: string): DigestSection[] {
@@ -300,25 +325,53 @@ export class KbMirror {
     return undefined;
   }
 
-  async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
-    const terms = query
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((t) => t.length > 1);
-    if (!terms.length) return [];
-    const ds = (await this.domains()).filter((d) => !domain || d === domain);
-    const hits: Array<EntryLine & { score: number }> = [];
-    for (const d of ds) {
-      const c = await this.load(d);
-      for (const h of c.heads.values()) {
-        let score = 0;
-        for (const t of terms) score += (h.lower.title.includes(t) ? 5 : 0) + (h.lower.summary.includes(t) ? 3 : 0) + (h.lower.body.includes(t) ? 1 : 0);
-        if (score > 0) hits.push({ id: h.id, title: h.title, summary: h.summary, score });
-      }
+  private line(c: DomainCache, { id, title, summary, body }: RankDoc): { line: EntryLine; body: string } {
+    return { line: { id, title, summary, section: c.titles.get(id) }, body };
+  }
+
+  private async loadSearched(domain?: string): Promise<Array<{ name: string; c: DomainCache; index: RankIndex }>> {
+    const out = [];
+    for (const name of (await this.domains()).filter((d) => !domain || d === domain)) {
+      const c = await this.load(name);
+      out.push({ name, c, index: this.indexOf(name, c) });
     }
-    return hits
-      .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-      .slice(0, Math.max(1, limit))
-      .map(({ id, title, summary }) => ({ id, title, summary }));
+    return out;
+  }
+
+  async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
+    const searched = await this.loadSearched(domain);
+    const owner = new Map(searched.flatMap((d) => d.c.ids.map((id) => [id, d.c] as const)));
+    const { inside, marks } = rank(
+      query,
+      searched.map((d) => d.index),
+    );
+    return addPassages(
+      inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(owner.get(doc.id)!, doc)),
+      marks,
+    );
+  }
+
+  async searchSection(query: string, section: string, domain?: string, limit = 10): Promise<{ note?: string; hits: EntryLine[] }> {
+    const searched = await this.loadSearched(domain);
+    const refs = searched.flatMap((d) => flattenSections(d.name, this.tree(d.c, d.name)));
+    if (!refs.length) return { hits: [] };
+    const { found, note } = resolveSection(section, refs);
+    if (!found) return { note, hits: [] };
+    const { c, index } = searched.find((d) => d.name === found.domain)!;
+    const ids = sectionEntryIds(found.sec);
+    const { inside, outside, marks } = rank(query, [index], (d) => ids.has(d.id));
+    const floor = inside.length ? OUTSIDE_FACTOR * inside[0]!.score : 0;
+    const hits = [
+      ...inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(c, doc)),
+      ...outside
+        .filter((h) => !inside.length || h.score >= floor)
+        .slice(0, OUTSIDE_LIMIT)
+        .map(({ doc }) => {
+          const { line, body } = this.line(c, doc);
+          return { line: { ...line, outside: true }, body };
+        }),
+    ];
+    const none = inside.length ? undefined : `No matching entries in section "${tidy(found.sec.title)}".`;
+    return { note: [note, none].filter(Boolean).join("\n") || undefined, hits: addPassages(hits, marks) };
   }
 }

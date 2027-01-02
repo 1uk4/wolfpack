@@ -848,8 +848,7 @@ describe("the floating chat bar in the shell", () => {
       assert.equal(state(), "minimized", "collapsed after navigating away");
       const icon = document.querySelector('[data-testid="chat-bar"]') as HTMLElement;
       assert.equal(icon.style.top, "", "not placed top-left");
-      assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
-      assert.match(icon.style.bottom, /--safe-bottom/);
+      assert.match(icon.style.bottom, /--tab-bar-h/, "bottom offset includes the tab bar and the safe area in it");
       assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
       await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
       await settle();

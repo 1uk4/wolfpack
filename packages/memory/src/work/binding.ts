@@ -93,7 +93,7 @@ export function bindingLabel(title: string | null | undefined, max = 28, ready =
  */
 export function readyBoundContext(item: { title: string; kind: string }): string {
   const done = roleOfWorkKind(String(item.kind)) === "deliverable" ? "all tasks done" : "shipped";
-  return `Bound to ${item.title} — ${done}, ready to graduate (press g / task_graduate). Follow-up discussion goes to its Record.`;
+  return `Bound to ${item.title} — ${done}, ready to graduate (the console's Graduate button, or task_graduate). Follow-up discussion goes to its Record.`;
 }
 
 /** The line a task_done reply ends with when it leaves the session bound to the finished item. */

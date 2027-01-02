@@ -1684,10 +1684,10 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTypedTool({
         name: "task_create",
         description:
-          'Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf "$0" names an earlier item). Tasks under a feature should name the tasks that must finish first in dependsOn (full ids, or "$n" for an earlier batch item; none if nothing blocks it); task_link adds links later. Tasks/issues/spikes default to the bound task\'s feature if partOf is not specified. ' +
-          "PARENT MUST BE IN THE SAME DOMAIN as the new item — a task in one domain cannot sit under a feature in another. " +
+          'Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf "$0" names an earlier item). Under a feature, a task should name in dependsOn the tasks that must finish first. Use full ids, or "$n" for an earlier batch item; none if nothing blocks it. task_link adds links later. Tasks/issues/spikes default to the bound task\'s feature if partOf is not specified. ' +
+          "PARENT MUST BE IN THE SAME DOMAIN as the new item: a task in one domain cannot sit under a feature in another. " +
           "If no fitting feature exists in that domain, OMIT partOf and the item lands in the domain's Inbox. " +
-          "Pick domain by SUBJECT: a code change to a skill belongs to the domain that owns the code, even if the skill is about something else. " +
+          "Pick domain by SUBJECT. A code change to a skill belongs to the domain that owns the code, even if the skill is about something else. " +
           "Under a feature the item always takes the feature's assignee (an `assignee` that differs is ignored, and the reply says so). A loose item (no partOf, or the Inbox) can be created only for yourself; only the owner can give one to another wolf.",
         parameters: Type.Object({
           kind: Type.Optional(routeField("task_create", "kind", "Type: initiative, feature, task, issue, spike")),
@@ -1993,7 +1993,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "Ship the active task and optionally bind to the next unfinished sibling." +
           ID_NOTE +
           " Shipping another item leaves your binding as it is." +
-          " To ship SEVERAL tasks, call task_done ONCE with ids: [...] (never one call per task, never parallel calls): the user then answers a single multi-select card, and after their answer you call task_done again with the same ids and confirm: false; only the ones they picked ship, the rest are reported as not shipped.",
+          " To ship SEVERAL tasks, call task_done ONCE with ids: [...] (never one call per task, never parallel calls). The user then answers a single multi-select card. After their answer, call task_done again with the same ids and confirm: false. Only the ones they picked ship; the rest are reported as not shipped.",
         parameters: Type.Object({
           confirm: Type.Optional(Type.Boolean({ description: "Override auto-ship policy" })),
           bindNext: Type.Optional(Type.Boolean({ description: "Auto-bind to next unfinished sibling (default: true)" })),
@@ -2160,8 +2160,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         raisesCard: true,
         description:
           "Ask the owner to graduate finished work into the knowledge base. You cannot graduate on your own and there is no auto-graduate: the owner decides. " +
-          "task_graduate(id) distills one item, previews what would be sent, and files an approval request on the hub (the reply names the request id; report it and move on). " +
-          "task_graduate(ids: [...]) offers SEVERAL items in ONE multi-select card (features first, each with a short summary and a more-details link); the owner picks, and their console graduates the picked ones. Your turn ends there. When they answer, call task_graduate once more with the same ids and reconcile: true: it checks each one on the hub and reports which graduated and which did not. Unpicked items stay eligible; offer them again later. named is the list of loose tasks the owner explicitly named; a loose task not in named is not offered (the single id argument counts as named). Features and initiatives need no naming. " +
+          "task_graduate(id) distills one item, previews what would be sent, and files an approval request on the hub. The reply names the request id; report it and move on. " +
+          "task_graduate(ids: [...]) offers SEVERAL items in ONE multi-select card: features first, each with a short summary and a more-details link. The owner picks, and their console graduates the picked ones. Your turn ends there. When they answer, call task_graduate once more with the same ids and reconcile: true. That call checks each one on the hub and reports which graduated and which did not. Unpicked items stay eligible; offer them again later. named is the list of loose tasks the owner explicitly named. A loose task not in named is not offered (the single id argument counts as named). Features and initiatives need no naming. " +
           "Where no card can be shown (headless), ids files one approval request per eligible item instead. " +
           "If it returns an error, no request exists and the owner has not been asked: say so plainly. " +
           "Eligible: a feature whose tasks are all done, an initiative whose features have all graduated, and a loose task only when the owner names it.",

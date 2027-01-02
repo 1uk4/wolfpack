@@ -80,6 +80,9 @@ jobs:
         if: env.ANY == 'true'
         continue-on-error: true
         run: pnpm --filter @wolfpack/console check:ui
+      - name: writing (changed Markdown, warn only)
+        run: git diff -z --name-only --diff-filter=d HEAD^1 -- 'docs/*.md' 'packages/agents/*.md' | xargs -0 -r node scripts/check-writing.mjs
+        continue-on-error: true
       - name: fail if any check failed
         if: always() && env.ANY == 'true'
         env:

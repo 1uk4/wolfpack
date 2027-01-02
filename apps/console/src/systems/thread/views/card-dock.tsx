@@ -60,7 +60,7 @@ export function CardDock({
       ))}
       {cards.length > 0 && <CardBanner count={cards.length} open={open} onToggle={() => setToggled(!open)} />}
       {cards.length > 0 && open && (
-        <ul aria-label="Waiting for you" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+        <ul aria-label="Waiting for you" className="flex max-h-[calc(var(--dvh)*0.5)] flex-col gap-2 overflow-y-auto">
           {cards.map((c) => (
             <li key={c.callId}>
               <CardView

@@ -8,6 +8,7 @@ export { sweep, type SweepResult, type SweepEvent } from "./sweep/sweep.js";
 export { runSweepTick, type SweepTickOptions, type SweepTickResult } from "./sweep/tick.js";
 export { defaultSweepWriter, type SweepWriter } from "./sweep/sweep-writer.js";
 export { renderEntry } from "./produce/commit.js";
+export { produceEntry } from "./produce/produce.js";
 export { renderDomainDigest } from "./produce/domains.js";
 export { syncDelivered } from "./produce/groups.js";
 export {

@@ -24,6 +24,12 @@ export default [
   script("shims", "No source file only re-exports, except index barrels and package entry files.", "Leftover move shims hide where code lives."),
   script("sizes", "Files stay under 1000 lines and folders are not overfull.", "No god files."),
   script("tests", "Tests sit next to their source; no tests/ or fixtures/ folders.", "A module's tests are found beside it."),
+  script(
+    "writing",
+    "Markdown in docs/ and packages/agents/ keeps to the sentence length, filler phrase and em dash rules of writing.md.",
+    "Readers who were not there follow short, plain text.",
+    "pnpm check:writing [files]; CI: checks job (changed files, warn only)",
+  ),
   {
     id: "check-ui",
     script: "apps/console/scripts/check-ui.mjs",

@@ -48,3 +48,21 @@ describe("kb_read hub fallback", () => {
     expect(bad.text).toContain("the hub answered HTTP 503");
   });
 });
+
+describe("kb_search", () => {
+  it("passes section through and writes each hit's passage under it", async () => {
+    const root = mirrorRoot();
+    writeFileSync(
+      join(root, "alpha", "entries", "kb-alpha-a1.md"),
+      `---\ntitle: T\nsummary: Notes on how the studio runs its firing days, who loads the shelves, where the tools live, what to check before opening the lid, and which buckets stay for classes.\n---\nThe glaze is blue.`,
+    );
+    writeFileSync(join(root, "alpha", "entries", "kb-alpha-a2.md"), "---\ntitle: U\nsummary: note\n---\nThe glaze is red.");
+    const sections = [{ sectionId: "sec-alpha-pots", title: "Pots", summary: "s", entryIds: ["kb-alpha-a1"], children: [] }];
+    writeFileSync(join(root, "alpha", "_digest.json"), JSON.stringify({ sections }));
+    const t = createKbTools(new KbMirror(root, ["alpha"])).find((x) => x.name === "kb_search")!;
+    const r = await t.execute({ query: "glaze", section: "Pots" } as never, {} as never);
+    expect((r.content[0] as { text: string }).text).toBe(
+      "kb-alpha-a1 | T | Notes on how the studio runs its firing days, who loads the shelves, where the tools live, what to check before opening the lid, and which buckets stay for classes. | Pots\n  > The glaze is blue.",
+    );
+  });
+});

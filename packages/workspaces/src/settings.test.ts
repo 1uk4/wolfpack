@@ -131,6 +131,7 @@ describe("the wolfpack workspace file", () => {
       "comments",
       "routine-brief",
       "flaky-tests",
+      "writing",
     ]);
   });
 });

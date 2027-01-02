@@ -38,7 +38,7 @@ export function toDurableResult(result: ToolResult): Omit<ToolExecutionResult, "
   // A card result carries the card in details (see engine/cards.ts) and always terminates the run.
   if (result.card) {
     const raised = cardResult(result.card, content.map((c) => c.text).join("\n") || undefined);
-    return raised;
+    return result.endTurn === false ? { ...raised, control: undefined } : raised;
   }
   if (result.endTurn) return { output: content, control: { terminate: true } };
   return { output: content };

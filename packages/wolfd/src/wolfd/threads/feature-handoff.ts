@@ -61,7 +61,7 @@ export class FeatureHandoff {
 
   constructor(private readonly d: FeatureHandoffDeps) {}
 
-  /** Give the tool bridges their host: the handoff tools (thread_open, threads_list), ask_revise and thread_review. */
+  /** Give the tool bridges their host: the handoff tools (thread_open, threads_list), ask_revise, ask_withdraw and thread_review. */
   installBridges(): void {
     const opts = this.d.opts;
     if (opts.threadBridge) {
@@ -169,6 +169,11 @@ export class FeatureHandoff {
       const threadOf = (cid: string) => [...this.d.threads.values()].find((t) => String(t.conv.id) === String(cid));
       opts.askBridge.host = {
         reviseTarget: (cid, callId) => threadOf(cid)?.reviseTarget(callId) ?? { problem: "ask_revise: this conversation has no questionnaire." },
+        withdrawProblem: (cid, callId) => {
+          const t = threadOf(cid);
+          return t ? t.cards.withdrawProblem(callId) : "ask_withdraw: this conversation has no questionnaire.";
+        },
+        isChild: (cid) => threadOf(cid)?.isChild === true,
       };
     }
     if (opts.threadReviewBridge) {

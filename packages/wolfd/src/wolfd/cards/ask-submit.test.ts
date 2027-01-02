@@ -6,8 +6,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY, confirmCard, pagedCard } from "@wolfpack/engine/turn";
-import { askCard } from "../../extensions/ask.js";
+import { askCard, withdrawResult } from "../../extensions/ask.js";
+import { openNotes } from "@wolfpack/engine/notices/superseded-note.js";
+import { messagesFromEntries } from "../threads/messages.js";
+import { olderCardEntries } from "./cards.js";
 import { ThreadRuntime } from "../threads/thread.js";
+import { storeAttachment } from "../threads/attachments.js";
 import { loadHeld } from "../threads/queue/held-store.js";
 import { removeThread, saveThread } from "../threads/threads.js";
 
@@ -82,6 +86,7 @@ const card: Card = askCard({
     { title: "P2", questions: [q("c", { required: true })] },
   ],
 });
+const unmarked: Card = { ...card, meta: undefined };
 const toolEntry = (callId: string, c: Card) =>
   ({
     id: 10,
@@ -164,7 +169,7 @@ describe("questionnaire save, note and submit", () => {
   });
 
   it("is 404 for an unknown card and after a plain message superseded the set", async () => {
-    const { rt } = await rig();
+    const { rt } = await rig(unmarked);
     expect(await code(rt.submitCard("nope", {}))).toBe("not_found");
     await rt.submit("never mind", "steer", [], { origin: "owner" });
     expect(await code(rt.submitCard("k", { answers: { a: { value: "x" }, c: { value: "y" } } }))).toBe("not_found");
@@ -303,7 +308,7 @@ describe("questionnaire save, note and submit", () => {
   });
 
   it("a parent agent's message into a child does not supersede the child's open question; the operator's does", async () => {
-    const eng = fakeEngine([toolEntry("k", card)]);
+    const eng = fakeEngine([toolEntry("k", unmarked)]);
     const host = {
       name: "w",
       focus: createFocusStore(undefined),
@@ -341,7 +346,7 @@ describe("questionnaire save, note and submit", () => {
   });
 
   it("an owner message supersedes a paged questionnaire and the settle event carries the pages already answered", async () => {
-    const { rt, events } = await rig();
+    const { rt, events } = await rig(unmarked);
     rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await rt.submit("never mind", "steer", [], { origin: "owner" });
     expect(events.find((e) => e.type === "card-settled" && e.callId === "k")).toMatchObject({
@@ -357,7 +362,7 @@ describe("questionnaire save, note and submit", () => {
       kind: "pi.assistant",
       model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }],
     } as never;
-    const { rt } = await rig(card, undefined, [callEntry, toolEntry("k", card)]);
+    const { rt } = await rig(unmarked, undefined, [callEntry, toolEntry("k", unmarked)]);
     rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await rt.submit("never mind", "steer", [], { origin: "owner" });
     const call = rt
@@ -374,15 +379,36 @@ describe("questionnaire save, note and submit", () => {
       model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }],
     } as never;
     const den = mkdtempSync(join(tmpdir(), "wolfd-sup-"));
-    const first = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    const first = await rig(unmarked, den, [callEntry, toolEntry("k", unmarked)]);
     first.rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await first.rt.submit("never mind", "steer", [], { origin: "owner" });
-    const second = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    const second = await rig(unmarked, den, [callEntry, toolEntry("k", unmarked)]);
     const call = second.rt
       .detail()
       .messages.flatMap((m) => m.tools ?? [])
       .find((t) => t.callId === "k");
     expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
+  });
+
+  it("a message closing an old questionnaire carries its drafted images once, within the per-message cap, naming what was left out", async () => {
+    const den = mkdtempSync(join(tmpdir(), "wolfd-img-"));
+    const { eng, rt } = await rig(unmarked, den);
+    const [o1, o2, o3, o4, o5, o6, o7, d1, d2] = Array.from(
+      { length: 9 },
+      (_, i) => storeAttachment(den, "w/home", Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(8, i + 1)]), "image/png").id,
+    );
+    rt.bindCardText("k", "a", "", [o1!, d1!]);
+    rt.bindCardText("k", "b", "", [d2!]);
+    const own = [o1!, o2!, o3!, o4!, o5!, o6!, o7!];
+    await rt.submit(
+      "never mind",
+      "steer",
+      own.map((id) => ({ id })),
+      { origin: "owner" },
+    );
+    const parts = eng.submitted[0]!.input as unknown as { type: string; text?: string }[];
+    expect(parts.filter((x) => x.type === "image")).toHaveLength(8);
+    expect(parts.map((x) => x.text ?? "").join("\n")).toContain("1 more image was not sent");
   });
 
   it("a paged submit drops the answer of a showIf-hidden question: it is neither delivered nor shown to the agent", async () => {
@@ -451,6 +477,92 @@ describe("questionnaire save, note and submit", () => {
     await tick(100);
     await ab;
     expect(rt.detail().pendingCards?.[0]).toMatchObject({ callId: "k", pageAnswers: { a: { value: "x" }, c: { value: "y" } } });
+  });
+});
+
+describe("a questionnaire the owner writes past", () => {
+  const note = openNotes([{ callId: "k", labels: ["A", "B", "C"] }]);
+  const userEntry = (text: string, id = 11) => ({ id, kind: "pi.user", model: [{ role: "user", content: text, timestamp: 2 }] }) as never;
+  const withdrawEntry = { ...(toolEntry("w", withdrawResult("k").card as Card) as object), id: 12 } as never;
+  const pendingIds = (rt: ThreadRuntime) => (rt.detail().pendingCards ?? []).map((c) => c.callId);
+  const owner = (rt: ThreadRuntime, text: string) => rt.submit(text, "steer", [], { origin: "owner" });
+
+  it("stays open, says so at the head of each owner message, and can still be answered", async () => {
+    const { eng, rt, events } = await rig();
+    await owner(rt, "a question first");
+    await owner(rt, "and another");
+    expect(eng.submitted.map((x) => String(x.input))).toEqual([`${note}a question first`, `${note}and another`]);
+    expect(events.filter((e) => e.type === "card-settled")).toEqual([]);
+    expect(pendingIds(rt)).toEqual(["k"]);
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submitCard("k", { answers: { c: { value: "y" } } });
+    expect(String(eng.submitted[2]!.input)).toContain("Q1 A: x");
+    expect(pendingIds(rt)).toEqual([]);
+  });
+
+  it("can still be skipped", async () => {
+    const { eng, rt } = await rig();
+    await owner(rt, "hm");
+    await rt.skipCard("k");
+    expect(eng.submitted[1]!.cardAnswers).toMatchObject({ cards: [{ callId: "k", skipped: true }] });
+  });
+
+  it("holds a sub-agent result until the owner writes past it, also after a restart", async () => {
+    const { eng, rt } = await rig();
+    expect((await rt.submit("result", "steer", [], { origin: "agent" })).disposition).toBe("held");
+    await owner(rt, "hello");
+    await tick(10);
+    expect(sent(eng, 0)).toEqual(["hello", "result"]);
+    const again = await rig(card, undefined, [toolEntry("k", card), userEntry(`${note}hello`)]);
+    expect(pendingIds(again.rt)).toEqual(["k"]);
+    expect((await again.rt.submit("later", "steer", [], { origin: "agent" })).disposition).toBe("steered");
+  });
+
+  it("is closed after a restart when it carries no mark, as before", async () => {
+    const old = { ...card, meta: undefined };
+    const { rt } = await rig(old, undefined, [toolEntry("k", old), userEntry("hello")]);
+    expect(pendingIds(rt)).toEqual([]);
+  });
+
+  it("sends the answers of two open ones one by one, the newer first", async () => {
+    const newer = askCard({ pages: [{ title: "N", questions: [q("n")] }] });
+    const { eng, rt } = await rig(card, undefined, [toolEntry("k", card), { ...(toolEntry("n", newer) as object), id: 11 }]);
+    await owner(rt, "later");
+    await rt.skipCard("n");
+    await rt.skipCard("k");
+    expect(eng.submitted.slice(1).map((x) => (x.cardAnswers as { cards: { callId: string }[] }).cards.map((c) => c.callId))).toEqual([["n"], ["k"]]);
+  });
+
+  it("closes when withdrawn, live and after a restart; unknown and closed calls are refused", async () => {
+    const { eng, rt, events } = await rig();
+    expect(rt.cards.withdrawProblem("other")).toMatch(/no open questionnaire/);
+    eng.push([{ type: "message_end", entry: withdrawEntry }]);
+    await tick(10);
+    expect(events.filter((e) => e.type === "card-settled")).toMatchObject([{ callId: "k", closed: "superseded", withdrawn: true }]);
+    expect(pendingIds(rt)).toEqual([]);
+    expect(rt.cards.withdrawProblem("k")).toMatch(/no open questionnaire/);
+    const again = await rig(card, undefined, [toolEntry("k", card), withdrawEntry]);
+    expect(pendingIds(again.rt)).toEqual([]);
+  });
+
+  it("reads in the history without the note, and as withdrawn once it is", () => {
+    const call = { type: "toolCall", id: "k", name: "ask", arguments: {} };
+    const asked = {
+      id: 9,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", content: [call, { ...call, id: "w", name: "ask_withdraw" }], timestamp: 1 }],
+    } as never;
+    const list = messagesFromEntries([asked, toolEntry("k", card), userEntry(`${note}hello`)]);
+    expect(list[1]!.text).toBe("hello");
+    expect(list[0]!.tools![0]!.closed).toBeUndefined();
+    const done = messagesFromEntries([asked, toolEntry("k", card), withdrawEntry]);
+    expect(done[0]!.tools![0]).toMatchObject({ closed: "superseded", dismissed: true, withdrawn: true });
+  });
+
+  it("keeps the messages that passed it when older entries are read back", () => {
+    const keep = olderCardEntries();
+    const entries = [toolEntry("k", card), userEntry("plain", 11), userEntry(`${note}hi`, 12), userEntry("other", 13)];
+    expect(entries.map((e) => keep(e))).toEqual([true, true, true, false]);
   });
 });
 
@@ -606,19 +718,19 @@ describe("a subagent's questionnaire queues in the parent's sheet", () => {
     expect(f.parent.detail().pendingCards?.[0]).toMatchObject({ callId: "tc", source: { kind: "tool", label: "crawl_run" } });
   });
 
-  it("is left pending by a plain message to the parent, which dismisses only the parent's own card", async () => {
+  it("is left pending by a plain message to the parent, and so is the parent's own questionnaire", async () => {
     const f = await family({ parentCard: true });
     await f.kidRaises();
     await f.parent.submit("never mind", "steer", [], { origin: "owner" });
     await tick(10);
-    expect(f.parent.detail().pendingCards?.map((c) => c.callId)).toEqual(["kk"]);
-    expect(f.parentEvents.filter((e) => e.type === "card-settled")).toMatchObject([{ callId: "pk", closed: "superseded" }]);
+    expect(f.parent.detail().pendingCards?.map((c) => c.callId)).toEqual(["kk", "pk"]);
+    expect(f.parentEvents.filter((e) => e.type === "card-settled")).toEqual([]);
   });
 
   it("settles as superseded on the parent stream when the child is discarded", async () => {
     const f = await family();
     await f.kidRaises();
-    f.kid.supersedePending();
+    f.kid.closeAsChild();
     expect(f.parentEvents.find((e) => e.type === "card-settled")).toMatchObject({ callId: "kk", outcome: "dismissed", closed: "superseded" });
     expect(f.parent.status()).toBe("idle");
   });

@@ -1,5 +1,4 @@
 /** Delivery: results and questions go to the parent as steer messages; the outbox is flushed, drained and retried here. */
-import { holdingBack } from "../cards/cards.js";
 import { dropStaleMergeNotices } from "./store/child-outbox.js";
 import type { ChildRecord, Delivery } from "./store/subagent-store.js";
 import { type ChildCtx } from "./child-ctx.js";
@@ -93,7 +92,7 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
     if (parent.runOver) return;
     // Only to an idle parent with no card a message would close (a steer into a running turn is not wanted). Held ones go out
     // when a turn ends: the answer to a card starts one, so they follow it rather than interrupt it.
-    if (parent.isRunning || holdingBack(parent.cards.pending()).length > 0) return;
+    if (parent.isRunning || parent.cards.holdingBack().length > 0) return;
     // The record that takes a queued input away can follow the turn's end: no event would bring us back.
     if (parent.hasQueuedInput) return retryLater(ctx, parentId);
     const { rec, d } = next;

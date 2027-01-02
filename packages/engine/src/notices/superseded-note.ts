@@ -30,13 +30,34 @@ export function supersededNotes(cards: readonly SupersededCard[]): string {
 export const SUPERSEDED_NOTE_LINE = /^\(Your pending [^\n]*? question \(call [^\n]*?\) was superseded by this message\.\)/;
 const ANY_NOTE_HEAD = /^(?:\(Your pending [^\n]*? question \(call [^\n]*?\) was superseded by this message\.\)\n)+\n/;
 
+const OPEN = String.raw`\(Your ask questionnaire \(call ([^\n]*?)\) is still open; do not ask it again\. Questions: [^\n]*\)`;
+export const OPEN_NOTE_LINE = new RegExp(`^${OPEN}`);
+const OPEN_BLOCK = new RegExp(String.raw`^(?:${OPEN}\n)+\n`);
+const LABELS_CAP = 200;
+
+export function openNotes(cards: readonly { callId: string; labels: readonly string[] }[]): string {
+  const line = (c: (typeof cards)[number]): string => {
+    const labels = c.labels.join("; ").replace(/\s+/g, " ");
+    const shown = JSON.stringify(labels.length > LABELS_CAP ? `${labels.slice(0, LABELS_CAP)}…` : labels);
+    return `(Your ask questionnaire (call ${c.callId.replace(/\s+/g, " ")}) is still open; do not ask it again. Questions: ${shown})`;
+  };
+  return cards.length ? `${cards.map(line).join("\n")}\n\n` : "";
+}
+
+export const stripOpenNotes = (text: string): string => text.replace(OPEN_BLOCK, "");
+
+export function openNoteCalls(text: string): string[] {
+  const block = OPEN_BLOCK.exec(text.replace(ANY_NOTE_HEAD, ""))?.[0] ?? "";
+  return [...block.matchAll(new RegExp(`^${OPEN}$`, "gm"))].map((m) => m[1]!);
+}
+
 /**
  * The message without its superseded notes. With `cards` (the ones actually superseded by this message) only their
  * exact note lines are removed, so a user typing similar text is left alone. Without it (the memory observer has no
  * card state) any well-formed note block at the head goes.
  */
 export function stripSupersededNotes(text: string, cards?: readonly SupersededCard[]): string {
-  if (!cards) return stripTaskNotice(text.replace(ANY_NOTE_HEAD, ""));
+  if (!cards) return stripTaskNotice(stripOpenNotes(text.replace(ANY_NOTE_HEAD, "")));
   const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const mine = cards.map((c) =>
     c.paged

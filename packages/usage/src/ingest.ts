@@ -27,6 +27,7 @@ export interface IngestState {
 }
 
 export interface IngestOptions extends CollectOptions {
+  signal?: AbortSignal;
   ledgerDir: string;
   /** Applied to each NEW row before it is appended (turn-boundary stamping). Rows already in the ledger are never rewritten. */
   stamp?: (e: UsageEvent) => UsageEvent;
@@ -146,6 +147,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
     let unchanged = 0;
 
     for (const src of sources) {
+      opts.signal?.throwIfAborted();
       const stamps = src.watch.map((f) => [f, stamp(f)] as const);
       const same = stamps.every(([f, s]) => {
         const p = prev.files[f];
@@ -160,7 +162,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
       let complete = true;
       try {
         if (src.live && src.kind === "durable") {
-          const r = await readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file], opts.priceOverride);
+          const r = await readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file], opts.priceOverride, opts.signal);
           events = r.events;
           next.marks[src.file] = r.mark;
           complete = r.complete;
@@ -168,6 +170,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
           events = await readSource(src, opts.priceOverride);
         }
       } catch (err) {
+        opts.signal?.throwIfAborted();
         failed.push(`${src.host}/${src.wolf} ${src.kind} unreadable: ${(err as Error).message}`);
         continue;
       }
@@ -189,6 +192,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
     const keeping = new Set(kept);
     for (const e of fresh) if (!keeping.has(e)) added[e.source]--;
     await yieldToOtherWork();
+    opts.signal?.throwIfAborted();
     appendLedger(opts.ledgerDir, kept);
     if (!opts.wolf && !opts.dens) {
       // Forget files that no longer exist (only a full run sees them all; a

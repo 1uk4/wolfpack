@@ -12,6 +12,7 @@ export function usageRoutes(): RouteDef[] {
         if (!machine) throw new HttpError("invalid_request", "machine is required");
         const ledger = svc.opts.usageLedger;
         if (!ledger) return c.json(200, { machine, days: [] });
+        await ledger.settled?.();
         await ledger.refresh?.();
         return c.json(
           200,

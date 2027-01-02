@@ -817,7 +817,7 @@ async function startConfigured(
       try {
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
-        ingester.stop();
+        const ingested = ingester.stop();
         wi?.close();
         packSkills?.close();
         await helperAsks?.stop();
@@ -830,6 +830,7 @@ async function startConfigured(
         // asked again: turns that ended during the close have queued reaps too
         const late = new Promise((r) => setTimeout(r, Math.max(0, reapBy - Date.now())).unref());
         await Promise.race([watchdog?.stop(), late]);
+        await ingested;
       } finally {
         await saved;
       }

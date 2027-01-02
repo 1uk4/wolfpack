@@ -172,11 +172,12 @@ function runThrough<T>(steps: Generator<void, T>): T {
   }
 }
 
-async function runYielding<T>(steps: Generator<void, T>): Promise<T> {
+async function runYielding<T>(steps: Generator<void, T>, signal?: AbortSignal): Promise<T> {
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
     await yieldToOtherWork();
+    signal?.throwIfAborted();
   }
 }
 
@@ -218,6 +219,7 @@ export async function readLiveDurableStore(
   wolf: string,
   mark: DurableMark | undefined,
   priceOverride?: PriceTable,
+  signal?: AbortSignal,
 ): Promise<{ events: UsageEvent[]; mark: DurableMark; complete: boolean }> {
   const { DatabaseSync } = loadSqlite();
   const ino = fs.statSync(file).ino;
@@ -234,7 +236,7 @@ export async function readLiveDurableStore(
     const first = range.lo ?? 0;
     const rebuilt = !!mark && ((range.hi ?? 0) < mark.id || first !== mark.first || ino !== mark.ino);
     const after = mark && !rebuilt ? mark.id : 0;
-    const r = await runYielding(scan(db, after, file, host, wolf, priceOverride));
+    const r = await runYielding(scan(db, after, file, host, wolf, priceOverride), signal);
     return { events: r.events, mark: { id: r.id, first, ino }, complete: r.complete };
   } finally {
     db.close();

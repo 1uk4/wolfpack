@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
@@ -145,4 +145,41 @@ it("a memory step logged after the last turn's copy is in the next answer, with 
   });
   const answer = (await usage()) as { days: { rows: { model: string; input: number }[] }[] };
   expect(answer.days.flatMap((d) => d.rows).filter((r) => r.model === "late-model")).toMatchObject([{ step: "consolidate", calls: 1, input: 7 }]);
+});
+
+it("a usage request waits for the ingest still running, so a first read is not answered empty", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "wolfd-usage-"));
+  temps.push(dir);
+  let finish!: () => void;
+  const running = new Promise<void>((r) => (finish = r));
+  const s = new WolfServer({
+    name: "w",
+    usageLedger: { dir, refresh: async () => {}, settled: () => running },
+    conversation: new ScriptedEngine({ delayMs: 1, id: "901" }),
+  });
+  servers.push(s);
+  await s.attach();
+  const answer = fetch(`${await s.listen()}/v1/wolves/w/usage?machine=alpha`);
+  await new Promise((r) => setTimeout(r, 100));
+  appendFileSync(
+    join(dir, "2026-12.jsonl"),
+    JSON.stringify({
+      id: "1",
+      ts: "2026-12-01T10:00:00Z",
+      wolf: "w",
+      source: "engine",
+      use: "main",
+      provider: "anthropic",
+      billing: "api",
+      model: "m1",
+      input: 100,
+      output: 50,
+      cacheRead: 0,
+      cacheWrite: 0,
+      costUsd: 0.5,
+      costSource: "reported",
+    }) + "\n",
+  );
+  finish();
+  expect(((await (await answer).json()) as { days: { day: string }[] }).days.map((d) => d.day)).toEqual(["2026-12-01"]);
 });

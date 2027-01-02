@@ -71,6 +71,16 @@ describe("usage backfill from wolfd", () => {
     expect(readLedger(t.ledger)).toHaveLength(1);
   });
 
+  it("leaves no ingest lock behind once a stop in the middle of a run has resolved", async () => {
+    const t = tree();
+    const ing = createUsageIngester({ den: t.den, wolf: "ranger", ledgerDir: t.ledger, backfill: { wolvesRoot: t.root, hosts: [] }, log: () => {} });
+    ing.start();
+    const lock = path.join(t.ledger, ".ingest.lock");
+    expect(fs.existsSync(lock)).toBe(true);
+    await ing.stop();
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
   it("backfills at most once an hour: turns in between run only the den ingest", async () => {
     const t = tree();
     let at = 0;

@@ -101,7 +101,7 @@ export interface UsageIngester {
   /** Waits (never rejects, at most timeoutMs) for a den ingest begun after this call; not while the backfill holds the lock. */
   refresh(timeoutMs?: number): Promise<void>;
   settled(): Promise<void>;
-  stop(): void;
+  stop(): Promise<void>;
 }
 
 export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
@@ -115,6 +115,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
         hosts: [],
         dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }],
         engineOnly: c.engineOnly,
+        signal: stopping.signal,
         priceOverride: o.priceOverride,
         ...(o.stamp ? { stamp: o.stamp } : {}),
       }));
@@ -128,6 +129,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
         hosts: c.hosts,
         localHost: c.localHost,
         wolf: c.wolf,
+        signal: stopping.signal,
         priceOverride: o.priceOverride,
         ...(o.stamp ? { stamp: o.stamp } : {}),
       }));
@@ -136,6 +138,8 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   let running = false;
   let again = false;
   let stopped = false;
+  const stopping = new AbortController();
+  let idle = Promise.resolve();
   let backfilling = false;
   let wantFull = false; // chat rows too: copied mid-turn they would keep no item, or the last turn's
   let backfillDue = false;
@@ -152,6 +156,8 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       return;
     }
     running = true;
+    let ended = (): void => {};
+    idle = new Promise<void>((resolve) => (ended = resolve));
     let copied = (): void => {};
     copying = new Promise<void>((resolve) => (copied = resolve));
     const callers = waiting.splice(0);
@@ -185,7 +191,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (msg !== lastError) {
+      if (!stopped && msg !== lastError) {
         o.log(`usage ingest failed: ${msg}`); // once per distinct error, never into the turn
         appendIngestLog(`wolfd ${o.wolf}: ${msg}`, o.logDir);
       }
@@ -194,6 +200,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       copied();
       running = false;
       backfilling = false;
+      ended();
       if (again && !stopped) {
         again = false;
         void fire();
@@ -244,9 +251,11 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
     settled: () => copying,
     stop() {
       stopped = true;
+      stopping.abort();
       clearTimeout(timer);
       waiting = [];
       for (const release of unreleased) release();
+      return idle;
     },
   };
 }

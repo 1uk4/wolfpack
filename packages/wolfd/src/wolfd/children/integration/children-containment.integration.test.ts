@@ -3,8 +3,11 @@
  * rewritten to the child's worktree, its prompt says where it works, write and edit refuse paths outside it, a commit
  * that lands on the main checkout is reported, and a child without a worktree is left alone.
  */
-import { abandonRec } from "../isolation/child-merge.js";
+import { withWorktreeLock } from "../isolation/child-cleanup.js";
+import { abandonRec, mergeByName } from "../isolation/child-merge.js";
+import { setPending } from "../child-slots.js";
 import type { ChildCtx } from "../child-ctx.js";
+import type { ChildRecord } from "../store/subagent-store.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -246,6 +249,31 @@ describe("worktree child containment", () => {
     await abandonRec(ctx, rec as never, true); // with the owner's yes
     expect(regOf(w).children[0].workspace).toBeUndefined();
     expect(rec!.pending).toBeUndefined();
+  });
+
+  it.each(["while the finish cleanup removes the worktree", "after it is gone"])("abandons a child %s", async (when) => {
+    const { w, r } = await boot();
+    await say(w, "spawn editor: MODE_FENCE");
+    await settled(w, 1);
+    const [rec] = (w.wolf.server as unknown as { registry: { childSet: { records: ChildRecord[] } } }).registry.childSet.records;
+    const { ctx } = (w.wolf.server as unknown as { subagents: { ctx: ChildCtx } }).subagents;
+    const ws = rec!.workspace!;
+    await vi.waitFor(() => expect(ctx.worktreeOps.size).toBe(0));
+    setPending(rec!, [{ text: "for later", owner: true }]);
+    const removed = withWorktreeLock(ctx, rec!.id, async () => {
+      r.git(["worktree", "remove", "--force", ws.path]);
+      r.git(["branch", "-D", ws.branch]);
+      await new Promise((done) => setTimeout(done, 50));
+      rec!.workspaceCleaned = ws;
+      delete rec!.workspace;
+    });
+    if (when === "after it is gone") await removed;
+    const out = await mergeByName(ctx, ctx.port.thread(rec!.parentThreadId)!.conv.id, rec!.name, "abandon", true);
+    await removed;
+    expect(out).toMatchObject({ text: expect.stringContaining(`Abandoned ${ws.branch}`) });
+    expect(out).not.toHaveProperty("isError", true);
+    expect(rec).not.toHaveProperty("workspaceCleaned");
+    expect(rec).not.toHaveProperty("pending");
   });
 
   it("reports a commit that landed on the main checkout, with a ledger entry, and does not revert it", async () => {

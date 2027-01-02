@@ -157,7 +157,7 @@ export class Lifecycle {
     return this.baseUrl;
   }
 
-  /** Listen on a unix socket (dir 0700; stale file removed, live one refused). Returns `unix:<path>`. */
+  /** Listen on a unix socket (dir 0700; stale file removed, live or silent one refused). Returns `unix:<path>`. */
   async listenSocket(path: string): Promise<string> {
     await prepareSocketPath(path);
     await new Promise<void>((resolve, reject) => {

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,17 +17,9 @@ afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-const holdsSession = (pid: number) =>
-  readdirSync(`/proc/${pid}/fd`).some((fd) => {
-    try {
-      return readlinkSync(`/proc/${pid}/fd/${fd}`).endsWith("/session.sqlite");
-    } catch {
-      return false;
-    }
-  });
-
 describe("a second wolfd on the den of one that stopped answering", { timeout: 60_000 }, () => {
-  it.skipIf(!existsSync(bin))("refuses to start and leaves the first one's socket", async () => {
+  it("refuses to start and leaves the first one's socket", async () => {
+    expect(existsSync(bin), "wolfd is not built: build packages/wolfd first").toBe(true);
     root = mkdtempSync(join(tmpdir(), "wst-"));
     const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
     const models = join(root, "models.json");
@@ -57,7 +49,6 @@ describe("a second wolfd on the den of one that stopped answering", { timeout: 6
 
     const started = startWolf({ configPath: config, env, home: root, socket }).then((w) => (second = w));
 
-    await started.catch(() => undefined);
     await expect(started).rejects.toThrow(/did not answer/);
     expect(statSync(socket).ino).toBe(inode);
   });

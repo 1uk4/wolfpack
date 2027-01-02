@@ -5,14 +5,26 @@ export const UNIX_PREFIX = "unix:";
 export const socketOf = (upstream: string): string | undefined => (upstream.startsWith(UNIX_PREFIX) ? upstream.slice(UNIX_PREFIX.length) : undefined);
 
 /** GET /v1/wolves on the unix socket at `path`. Only "gone" (nobody listening) makes the socket safe to remove; "silent" may be a busy wolfd. */
-export function probeSocket(path: string, timeoutMs = 1000): Promise<"live" | "gone" | "silent"> {
+export function probeSocket(path: string, timeoutMs = 1000, onSilent?: (reason: string) => void): Promise<"live" | "gone" | "silent"> {
   return new Promise((resolve) => {
+    let timedOut = false;
+    const silent = (reason: string) => {
+      onSilent?.(reason);
+      resolve("silent");
+    };
     const req = request({ socketPath: path, path: "/v1/wolves", method: "GET", timeout: timeoutMs }, (res) => {
       res.resume();
-      resolve(res.statusCode === 200 ? "live" : "silent");
+      if (res.statusCode === 200) resolve("live");
+      else silent(`status ${res.statusCode}`);
     });
-    req.on("timeout", () => req.destroy());
-    req.on("error", (e: NodeJS.ErrnoException) => resolve(["ENOENT", "ECONNREFUSED", "ENOTSOCK"].includes(e.code ?? "") ? "gone" : "silent"));
+    req.on("timeout", () => {
+      timedOut = true;
+      req.destroy();
+    });
+    req.on("error", (e: NodeJS.ErrnoException) => {
+      if (["ENOENT", "ECONNREFUSED", "ENOTSOCK"].includes(e.code ?? "")) resolve("gone");
+      else silent(timedOut ? "timeout" : (e.code ?? e.message));
+    });
     req.end();
   });
 }

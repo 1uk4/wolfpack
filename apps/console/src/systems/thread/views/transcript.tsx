@@ -24,7 +24,7 @@ import { parseSubagentMessage, type ChildThread } from "../model/subagent-messag
 import { parseHandoffNotice, parseThreadMessage, parseToolOutcome, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
-import { freshStartPressId } from "../model/fresh-start/fresh-start";
+import { freshStartPressId, withoutPageMarkers } from "../model/fresh-start/fresh-start";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
@@ -230,7 +230,7 @@ function MessageBody({
     if (item.kind === "text")
       return (
         <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS} running={running && item === last}>
-          {item.part.text ?? ""}
+          {message.role === "assistant" ? withoutPageMarkers(item.part.text ?? "") : (item.part.text ?? "")}
         </MessageResponse>
       );
     if (item.kind === "reasoning") {

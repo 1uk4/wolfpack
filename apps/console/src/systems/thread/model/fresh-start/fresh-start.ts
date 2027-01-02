@@ -11,6 +11,8 @@ const textOf = (m: ViewMessage): string =>
 export const freshStartPressId = (m: ViewMessage): string | undefined =>
   m.role === "user" ? /\[fresh-start id=([A-Za-z0-9-]{1,64})\]\s*$/.exec(textOf(m))?.[1] : undefined;
 
+export const withoutPageMarkers = (text: string): string => text.replace(/^=== (?:END )?PAGE [0-9a-f]{8}-[0-9a-f-]*(?: =*)?[ \t]*$/gm, "");
+
 const cleared = (m: ViewMessage): boolean =>
   m.parts.some((p) => p.type === THREAD_COMPACTION_PART && (p.data as { reason?: string } | undefined)?.reason === "fresh-start");
 

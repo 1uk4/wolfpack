@@ -116,7 +116,7 @@ export function partsByHeading(text: string): CatalogPart[] | undefined {
 }
 
 const PIPELINE_FRAGMENTS: Record<string, string> = {
-  "pipeline.clarity-block": "the distill, KB produce and Record prompts",
+  "pipeline.clarity-block": "the distill and KB produce prompts",
   "pipeline.distill-graduation": "pipeline.distill",
   "pipeline.distill-graduation-standing": "pipeline.distill",
   "pipeline.observer-user": "pipeline.observer",
@@ -267,8 +267,8 @@ function pipelineEntries(): CatalogEntry[] {
     pipeline(
       "clarity-block",
       "Shared writing rules",
-      "Clarity block (full in distill, KB produce and Record; certainty line alone in tidy, work distill and work log)",
-      "Distill, KB produce and Record prompts",
+      "Clarity block (full in distill and KB produce; certainty line alone in tidy, work distill and work log)",
+      "Distill and KB produce prompts",
       "packages/work/src/clarity.ts",
       CLARITY_BLOCK,
       { constants: ["CLARITY_BLOCK", "CLARITY_CERTAINTY"] },

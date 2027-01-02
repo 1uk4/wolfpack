@@ -70,14 +70,19 @@ const firstLine = (m: { message: { content?: unknown } }): string => {
  * unmerged commits is abandoned freely. Otherwise only the owner's structured yes passes (never the model's say-so):
  * a confirm card with a label unique to the branch and count, answered true and not spent (no later "Abandoned
  * <branch>" result), or the conflict card's own "Abandon branch" option for this branch, matched by label and value.
- * Skipping the card counts as no. Returns undefined to go ahead, else the result to return instead.
+ * Skipping the card counts as no. Returns `held` (return it instead), or `confirmed`: true only after that yes.
  */
-export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: ToolContext, name: string): Promise<ToolResult | undefined> {
+export async function abandonGate(
+  bridge: SubagentBridge,
+  tool: string,
+  ctx: ToolContext,
+  name: string,
+): Promise<{ held: ToolResult } | { confirmed: boolean }> {
   const info = await bridge.require().abandonInfo(String(ctx.conversationId), name);
-  if (!info) return undefined;
-  if (info.refusal) return { content: [{ type: "text", text: info.refusal }], isError: true };
-  if (info.unmerged === 0 && info.dirty === 0) return undefined;
-  const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
+  if (!info) return { confirmed: false };
+  if (info.refusal) return { held: { content: [{ type: "text", text: info.refusal }], isError: true } };
+  if (info.unmerged === 0 && info.dirty === 0) return { confirmed: false };
+  const text = (t: string, extra: Partial<ToolResult> = {}) => ({ held: { content: [{ type: "text" as const, text: t }], ...extra } });
   if (!ctx.conversation?.latestCard)
     return text(`Not abandoned: ${info.branch} has unmerged or uncommitted work and nobody can confirm here.`, { isError: true });
   const parts = [
@@ -93,7 +98,7 @@ export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: Too
     });
   const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
   const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Abandoned ${info.branch}`)) ?? false;
-  if (yes && !spent) return undefined;
+  if (yes && !spent) return { confirmed: true };
   // The conflict card's own "Abandon branch" answer (this branch, matched by label and value).
   const isConflictCard = (c: Card) => {
     const f = c.fields[0];
@@ -107,7 +112,7 @@ export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: Too
   const conflict = await ctx.conversation.latestCard("ask", isConflictCard);
   if (conflict?.status === "answered") {
     const f = conflict.card.fields[0];
-    if ((conflict.answers?.[f.id] as { value?: unknown } | undefined)?.value === "abandon") return undefined;
+    if ((conflict.answers?.[f.id] as { value?: unknown } | undefined)?.value === "abandon") return { confirmed: true };
   }
   if (found?.status === "skipped" || found?.status === "answered")
     return text(`Not abandoned: the user said no. ${info.branch} stays. Do not ask again unless they bring it up.`);
@@ -198,9 +203,9 @@ export function createSubagentExtension(
       execute: async (args, ctx) => {
         const a = args as { name: string; abandon?: boolean };
         if (a.abandon !== true) return out(await bridge.require().stopByName(String(ctx.conversationId), a.name));
-        const held = await abandonGate(bridge, "subagent_stop", ctx, a.name);
-        if (held) return held;
-        return out(await bridge.require().stopByName(String(ctx.conversationId), a.name, true, true));
+        const gate = await abandonGate(bridge, "subagent_stop", ctx, a.name);
+        if ("held" in gate) return gate.held;
+        return out(await bridge.require().stopByName(String(ctx.conversationId), a.name, true, gate.confirmed));
       },
     }),
     defineTool({
@@ -217,9 +222,9 @@ export function createSubagentExtension(
       execute: async (args, ctx) => {
         const a = args as { name: string; action: string };
         if (a.action !== "abandon") return out(await bridge.require().mergeByName(String(ctx.conversationId), a.name, a.action));
-        const held = await abandonGate(bridge, "subagent_merge", ctx, a.name);
-        if (held) return held;
-        return out(await bridge.require().mergeByName(String(ctx.conversationId), a.name, a.action, true));
+        const gate = await abandonGate(bridge, "subagent_merge", ctx, a.name);
+        if ("held" in gate) return gate.held;
+        return out(await bridge.require().mergeByName(String(ctx.conversationId), a.name, a.action, gate.confirmed));
       },
     }),
   ];

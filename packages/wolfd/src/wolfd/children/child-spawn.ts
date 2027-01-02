@@ -279,7 +279,9 @@ export async function stopByName(ctx: ChildCtx, callerConversationId: string, na
     if (refusal) return fail(refusal);
   }
   const stopped = await stop(ctx, rec.id, "parent");
-  return abandon ? abandonRec(ctx, rec, confirmed, stopped.text) : stopped;
+  if (!abandon) return stopped;
+  const res = await abandonRec(ctx, rec, confirmed, stopped.text);
+  return res.isError ? fail(`${stopped.text}\n${res.text}`) : res;
 }
 
 /** Undo a spawn that did not get going: forget the child, close its thread, end its owner task. */

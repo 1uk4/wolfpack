@@ -10,6 +10,7 @@ import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { Children } from "./children.js";
 import type { ToolOutcome } from "./child-types.js";
+import { usedYes } from "./isolation/subagent-merge.js";
 
 /** Late-bound handle to the manager: the tools are installed in the engine before the server (and its manager) exists. */
 export class SubagentBridge {
@@ -68,9 +69,7 @@ const firstLine = (m: { message: { content?: unknown } }): string => {
 /**
  * The abandon gate, shared by subagent_merge (action abandon) and subagent_stop (abandon: true). A branch with no
  * unmerged commits is abandoned freely. Otherwise only the owner's structured yes passes (never the model's say-so):
- * a confirm card with a label unique to the branch and count, answered true and not spent (no later "Abandoned
- * <branch>" result), or the conflict card's own "Abandon branch" option for this branch, matched by label and value.
- * Skipping the card counts as no. Returns `held` (return it instead), or `confirmed`: true only after that yes.
+ * the newest abandon card of this branch decides, whichever tool raised it, until a later result says it was acted on. Returns `held` (return it instead), or `confirmed`: true only after that yes.
  */
 export async function abandonGate(
   bridge: SubagentBridge,
@@ -80,7 +79,27 @@ export async function abandonGate(
 ): Promise<{ held: ToolResult } | { confirmed: boolean }> {
   const info = await bridge.require().abandonInfo(String(ctx.conversationId), name);
   if (!info) return { confirmed: false };
-  if (info.refusal) return { held: { content: [{ type: "text", text: info.refusal }], isError: true } };
+  const confirmStart = `Abandon ${info.branch} (`;
+  const isConflictCard = (c: Card) => {
+    const f = c.fields[0];
+    return (
+      f.kind === "single" &&
+      f.label.startsWith(`Merge conflict merging ${info.branch} into `) &&
+      f.options.some((o) => o.value === "abandon" && o.label === "Abandon branch")
+    );
+  };
+  const found = await ctx.conversation?.latestCard?.(
+    ["subagent_stop", "subagent_merge", "ask"],
+    // (the model words `ask` cards itself, so only the conflict card counts from `ask`)
+    (c, by) => c.fields.length === 1 && ((by !== "ask" && c.fields[0].label.startsWith(confirmStart)) || isConflictCard(c)),
+  );
+  const used = found?.laterResults.some((m) => firstLine(m) === usedYes(info.branch)) ?? false;
+  const field = found?.card.fields[0];
+  const answer = found?.status === "answered" ? (found.answers?.[field!.id] as { value?: unknown } | undefined)?.value : undefined;
+  const conflict = found !== undefined && isConflictCard(found.card);
+  const yes = !used && (conflict ? answer === "abandon" : answer === true);
+  // (a refusal after a yes uses that yes up)
+  if (info.refusal) return { held: { content: [{ type: "text", text: yes ? `${usedYes(info.branch)}\n${info.refusal}` : info.refusal }], isError: true } };
   if (info.unmerged === 0 && info.dirty === 0) return { confirmed: false };
   const text = (t: string, extra: Partial<ToolResult> = {}) => ({ held: { content: [{ type: "text" as const, text: t }], ...extra } });
   if (!ctx.conversation?.latestCard)
@@ -91,30 +110,13 @@ export async function abandonGate(
   ].filter(Boolean);
   const n = parts.join(", ");
   const label = `Abandon ${info.branch} (${n})?`;
-  const found = await ctx.conversation.latestCard(tool, (c) => c.fields.length === 1 && c.fields[0].label === label);
   if (found?.status === "pending")
     return text(`The user was already asked whether to abandon ${info.branch}; their answer is pending. Do not ask again: your turn ends here.`, {
       endTurn: true,
     });
-  const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
-  const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Abandoned ${info.branch}`)) ?? false;
-  if (yes && !spent) return { confirmed: true };
-  // The conflict card's own "Abandon branch" answer (this branch, matched by label and value).
-  const isConflictCard = (c: Card) => {
-    const f = c.fields[0];
-    return (
-      c.fields.length === 1 &&
-      f.kind === "single" &&
-      f.label.startsWith(`Merge conflict merging ${info.branch} into `) &&
-      f.options.some((o) => o.value === "abandon" && o.label === "Abandon branch")
-    );
-  };
-  const conflict = await ctx.conversation.latestCard("ask", isConflictCard);
-  if (conflict?.status === "answered") {
-    const f = conflict.card.fields[0];
-    if ((conflict.answers?.[f.id] as { value?: unknown } | undefined)?.value === "abandon") return { confirmed: true };
-  }
-  if (found?.status === "skipped" || found?.status === "answered")
+  const decides = conflict || field?.label === label;
+  if (decides && yes) return { confirmed: true };
+  if (!conflict && field?.label === label && !used && (found?.status === "skipped" || found?.status === "answered"))
     return text(`Not abandoned: the user said no. ${info.branch} stays. Do not ask again unless they bring it up.`);
   return text(
     `Asked the user to confirm abandoning ${info.branch}, which has ${n}. Your turn ends here. If they answer yes, call the same tool again to abandon it; if no, do not.`,
@@ -124,7 +126,7 @@ export async function abandonGate(
           tool,
           question: label,
           title: "Abandon branch?",
-          description: `${info.branch} has ${n}. Its worktree and branch are deleted and the unmerged work is lost.`,
+          description: `${info.branch} has ${n}. Its worktree and branch are deleted; a copy without ignored files is kept for 30 days.`,
           confirmLabel: "Abandon",
           rejectLabel: "Keep",
         }),

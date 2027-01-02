@@ -3,7 +3,8 @@
  * package's (mergeChild, abandonChild); the orchestration is the children supervisor's (children/children.ts).
  */
 import type { ThreadEvent } from "@wolfpack/protocol";
-import type { Workspace } from "@wolfpack/workspaces";
+import type { AbandonedCopy, Workspace } from "@wolfpack/workspaces";
+import { workspace } from "../../adapters/workspace.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 import { FEATURE_COMPLETE_AFTER_SHIPPED } from "../../threads/end-of-feature.js";
 
@@ -40,6 +41,33 @@ const notesText = (notes?: string[]): string => (notes?.length ? `\n\n${notes.jo
 
 export const mergedText = (ws: Workspace, feature: Workspace, commits: number, notes?: string[]): string =>
   `Merged ${ws.branch} into ${feature.branch} (${commits} commit${commits === 1 ? "" : "s"}); its worktree and branch are removed.${notesText(notes)}`;
+
+export function goneText(rec: ChildRecord, ws: Workspace, problem: "is missing" | "can't be read"): string {
+  const { shellQuote: q } = workspace();
+  return (
+    `Not merged: the worktree folder ${ws.path} ${problem}. Nothing was changed. Restore it with:\n` +
+    `  git -C ${q(ws.repo.mainDir)} worktree add -f ${q(ws.path)} ${q(ws.branch)}\n` +
+    `then call subagent_merge({ name: "${rec.name}", action: "retry" }).`
+  );
+}
+
+export function copyText(ws: Workspace, copy: AbandonedCopy, name: string): string {
+  const { shellQuote: q } = workspace();
+  const unchecked = "The worktree folder was already gone. Unsaved files can't be checked.";
+  if (!copy.ref) return `${unchecked} The branch was gone too: there was nothing to copy.`;
+  const restore = `restore-${name}-${copy.ref.slice(copy.ref.lastIndexOf("/") + 1)}`;
+  return [
+    `A copy is kept for 30 days at ${copy.ref}. To get it back as a new branch:`,
+    `  git -C ${q(ws.repo.mainDir)} branch ${q(restore)} ${q(copy.ref)}`,
+    ...(copy.unsaved ? ["Unsaved files come back as a commit."] : []),
+    ...(copy.otherTip ? ["HEAD and the branch differed: the commit's other parents hold the other tip."] : []),
+    ...(copy.staged ? ["The staged version of files differed and is another parent of the commit."] : []),
+    ...(copy.gone ? [unchecked] : []),
+    "Ignored files are not in it.",
+  ].join("\n");
+}
+
+export const usedYes = (branch: string): string => `Abandon of ${branch} acted on.`;
 
 export function homeText(rec: ChildRecord, ws: Workspace): string {
   return (

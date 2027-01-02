@@ -853,6 +853,38 @@ describe("the floating chat bar in the shell", () => {
     assert.ok(calls.includes("submit forget the lamp"), "the text went to the thread as a plain message");
   });
 
+  it("a message sent while a questionnaire that stays is open leaves its sheet up and says so (work-wolfpack-Iw9THXy)", async () => {
+    BAR_EXTRAS.cards = false;
+    setWide(true);
+    const paged = {
+      callId: "c9stays",
+      threadId: THREAD_A,
+      card: { title: "Lamp", tool: "ask", paged: true, meta: { stays: true }, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }] },
+    };
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+    await openQs();
+    const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+    await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "one thing first");
+    assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent, "Message the thread (questions stay open)");
+    await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+    await settle();
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') !== null);
+    const send = () => frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+    await act(async () =>
+      (await import("./ask-note.ts")).setAskAction(THREAD_A, "c9stays", {
+        label: "Submit",
+        ariaLabel: "Submit",
+        disabled: false,
+        busy: false,
+        answered: true,
+        press: () => {},
+      }),
+    );
+    assert.equal(send().dataset.mode, "ask");
+    await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "and another");
+    assert.equal(send().dataset.mode, "queue", "an answered page does not take the Send button away");
+  });
+
   it("on a phone the bar's composer is never joined to an ask", async () => {
     BAR_EXTRAS.cards = true;
     setWide(false);

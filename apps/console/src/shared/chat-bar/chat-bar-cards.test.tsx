@@ -95,6 +95,22 @@ describe("useBarCards", () => {
     );
   });
 
+  it("a plain reply leaves a questionnaire that stays, and closes an unmarked one and a task_done card", async () => {
+    const stays = card("q1", { card: { tool: "ask", paged: true, meta: { stays: true }, fields: [] } });
+    const old = card("q2", { card: { tool: "ask", paged: true, fields: [] } });
+    const done = card("d1", { card: { tool: "task_done", fields: [] } });
+    await mountTree(<Probe session={{ cards: [stays, old, done] as never, messages: [] }} working={false} />);
+    await act(async () => cards.replied());
+    assert.deepEqual(
+      cards.pending.map((p) => p.callId),
+      ["q1"],
+    );
+    assert.deepEqual(
+      cards.superseded.map((s) => s.callId),
+      ["q2", "d1"],
+    );
+  });
+
   it("a plain reply closes the thread's own cards as superseded but keeps a subagent's", async () => {
     const own = card("c1");
     const sub = card("c2", { source: { kind: "subagent", label: "worker" } });

@@ -28,13 +28,13 @@ export interface BarCards {
   dismissPeek: () => void;
   /** A card was answered or skipped here: drop it at once. */
   settle: (callId: string) => void;
-  /** The owner sent free text: pending cards close as superseded (the wolf does the same), the peek goes. */
+  /** The owner sent free text: pending cards close as superseded, except those that stay (the wolf does the same), the peek goes. */
   replied: () => void;
 }
 
-/** A subagent's questionnaire, a hand-off confirmation and an owner action row are not closed by the owner's plain message; the thread's own cards are. */
+/** A staying or subagent's questionnaire, a hand-off confirmation and an owner action row are not closed by the owner's plain message; the thread's own cards are. */
 export const isSupersedable = (p: Pick<PendingCard, "source"> & { card?: { tool: string; meta?: Record<string, unknown> | undefined } }): boolean =>
-  p.source?.kind !== "subagent" && !p.card?.meta?.["row"] && !(p.card && isHandoffCard({ card: p.card }));
+  p.source?.kind !== "subagent" && p.card?.meta?.["stays"] !== true && !p.card?.meta?.["row"] && !(p.card && isHandoffCard({ card: p.card }));
 
 const textOf = (m: ViewMessage): string =>
   m.parts

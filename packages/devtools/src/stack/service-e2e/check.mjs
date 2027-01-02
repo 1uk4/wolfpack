@@ -222,7 +222,7 @@ export async function check({ keep = false, only } = {}) {
     });
     await step("g", "a second wolf sees no services", async () => {
       const list = await turn("w2", [["service_tools", {}]]);
-      need(/No service is connected/.test(list), list.slice(0, 200));
+      need(/No service is available to this wolf right now/.test(list), list.slice(0, 200));
       await refused("read_total", /No service with that id/, "w2");
       return list.replace("[step 1] ", "").trim();
     });

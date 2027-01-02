@@ -10,7 +10,13 @@ const { NeedsYouPage } = await import("./index.tsx");
 const at = (n: number) => `2026-12-0${n}T09:00:00.000Z`;
 const item = (key: string, kind: string, n: number, headline: string, over: object = {}) => ({ key, kind, raisedAt: at(n), headline, ...over });
 const approval = (rid: string, kind: string, n: number, over: object = {}) =>
-  item(`approval:${rid}`, "approval", n, `${kind} approval: ${rid}`, { requestId: rid, approvalKind: kind, title: `Title ${rid}`, workId: "work-demo-abc1234", ...over });
+  item(`approval:${rid}`, "approval", n, `${kind} approval: ${rid}`, {
+    requestId: rid,
+    approvalKind: kind,
+    title: `Title ${rid}`,
+    workId: "work-demo-abc1234",
+    ...over,
+  });
 const request = (id: string, kind: string, over: object = {}) => ({
   id,
   kind,
@@ -70,7 +76,13 @@ function fake(items: object[], requests: object[] = []) {
   };
   return { api, state, calls };
 }
-const mount = (api: unknown) => mountView(<NeedsYouPage />, { hash: "#/needs-you", api });
+const mount = (api: unknown) =>
+  mountView(
+    <React.StrictMode>
+      <NeedsYouPage />
+    </React.StrictMode>,
+    { hash: "#/needs-you", api },
+  );
 const press = (el: Element) =>
   act(async () => {
     (el as HTMLElement).click();
@@ -100,7 +112,12 @@ describe("Needs you page", () => {
     [/Pick a name/, /Title apr-1/, /alpha → beta/, /send_message/, /Merge/, /Nightly: failed/].forEach((re, i) => assert.match(got[i]!, re));
     assert.equal(m.host.querySelector('[data-testid="message-text"]')!.textContent, body);
     assert.match(m.host.querySelector('[data-testid="tool-args"]')!.textContent!, /"text": "hello"/);
-    assert.equal(rowOf(m.host, /Title apr-1/).querySelector("a")!.getAttribute("href"), "#/work?id=work-demo-abc1234");
+    assert.equal(
+      rowOf(m.host, /Title apr-1/)
+        .querySelector("a")!
+        .getAttribute("href"),
+      "#/work?id=work-demo-abc1234",
+    );
     assert.ok(rowOf(m.host, /Pick a name/).querySelector("a") === null);
   });
 

@@ -35,7 +35,7 @@ const holdSize = (row: HTMLElement): void => {
   if (area) row.style.setProperty("--held", `${area.offsetWidth}px`);
 };
 
-function Frame({
+export function Frame({
   leading,
   badge,
   title,
@@ -74,7 +74,10 @@ function Frame({
           </div>
           <div className="text-xs text-muted-foreground">{detail}</div>
         </div>
-        <div data-answer className={`flex min-h-11 max-w-full flex-wrap items-center gap-2 ${state.busy || done || state.error ? "min-w-[min(var(--held,0px),100%)]" : ""}`}>
+        <div
+          data-answer
+          className={`flex min-h-11 max-w-full flex-wrap items-center gap-2 ${state.busy || done || state.error ? "min-w-[min(var(--held,0px),100%)]" : ""}`}
+        >
           {children ? null : outcome}
           {open ? (
             <a href={open.href} onClick={onOpen} className="inline-flex min-h-11 items-center px-1 text-sm underline">
@@ -101,26 +104,23 @@ function Frame({
   );
 }
 
-const Age = ({ at }: { at: string }): ReactNode => <span title={at.slice(0, 16).replace("T", " ")}>{ageText(at, Date.now())}</span>;
+export const Age = ({ at }: { at: string }): ReactNode => <span title={at.slice(0, 16).replace("T", " ")}>{ageText(at, Date.now())}</span>;
 
-export function CardRow({ item, state, open, onOpen }: RowProps): ReactNode {
+export function CardDetail({ item }: { item: NeedsYouItem }): ReactNode {
   const where = [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ");
   return (
-    <Frame
-      badge={<MessageCircleQuestion aria-label="Question" role="img" className="size-4 shrink-0 text-muted-foreground" />}
-      title={item.headline}
-      detail={
-        <>
-          {where}
-          {where ? " · " : ""}
-          <Age at={item.raisedAt} />
-        </>
-      }
-      state={state}
-      open={open}
-      onOpen={onOpen}
-    />
+    <>
+      {where}
+      {where ? " · " : ""}
+      <Age at={item.raisedAt} />
+    </>
   );
+}
+
+export const CardBadge = (): ReactNode => <MessageCircleQuestion aria-label="Question" role="img" className="size-4 shrink-0 text-muted-foreground" />;
+
+export function CardRow({ item, state, open, onOpen }: RowProps): ReactNode {
+  return <Frame badge={<CardBadge />} title={item.headline} detail={<CardDetail item={item} />} state={state} open={open} onOpen={onOpen} />;
 }
 
 export function LoopRow({ item, state, open, off, onOpen, onClear }: RowProps & { onClear: () => void }): ReactNode {
@@ -162,7 +162,14 @@ function Answerable({
     <Frame
       leading={
         <label className="inline-flex size-11 shrink-0 items-center justify-center">
-          <input type="checkbox" aria-label={label} className="size-5 accent-current" checked={p.picked} disabled={off || !!p.state.outcome} onChange={p.onPick} />
+          <input
+            type="checkbox"
+            aria-label={label}
+            className="size-5 accent-current"
+            checked={p.picked}
+            disabled={off || !!p.state.outcome}
+            onChange={p.onPick}
+          />
         </label>
       }
       badge={<KindBadge kind={p.item.approvalKind ?? p.item.kind} />}
@@ -225,8 +232,11 @@ export function MessageRow(p: AnswerProps): ReactNode {
 
 export function ToolCallRow({ askId }: { askId: string }): ReactNode {
   return (
-    <li onPointerDownCapture={(e) => holdSize(e.currentTarget)}>
-      <ToolAskPanel askId={askId} />
+    <li onPointerDownCapture={(e) => holdSize(e.currentTarget)} className="flex items-start gap-2 px-4">
+      <span aria-hidden className="size-11 shrink-0" />
+      <div className="min-w-0 flex-1 *:px-0">
+        <ToolAskPanel askId={askId} />
+      </div>
     </li>
   );
 }

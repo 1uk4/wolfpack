@@ -2,14 +2,14 @@
 
 /**
  * The rows of the chat bar that wait on the owner: hand-offs (handoff-row.tsx), tool calls (tool-ask-row.tsx), then wolf-to-wolf messages (work-wolfpack-4M8l0cf). A message
- * goes to the hub with the owner's sign-in, never to wolfd. What a message row is doing lives here, not in the component: the queued list
- * remounts (dock, sheet, switcher) and the buttons must still be disabled. A decided one says so for a moment and goes, without waiting for
- * wolfd to close its card.
+ * goes to the hub with the owner's sign-in, never to wolfd. A decided one says so for a moment and goes, without waiting for wolfd to close
+ * its card.
  */
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { isWolfMessage, wolfMessageOf, type WolfMessageCard } from "./wolf-message";
 import { useWritesEnabled } from "../../app/app";
+import { decideMessage, useMessagePresses, type MessagePress } from "../../needs-you/message-press";
 import { useMessageDecision } from "../../query/needs-you-hooks";
 import { isHandoffCard } from "./handoff";
 import { handoffDemoCards } from "./handoff-demo";
@@ -20,42 +20,7 @@ import { demoAskCard, surfaceDemoAskIds } from "../../tool-ask/demo";
 import { toolAskIdOf } from "../../tool-ask/card-meta";
 import { ToolAskRow } from "./tool-ask-row";
 
-/** How long "Sent" / "Declined" stays before the row goes. */
-const SETTLED_MS = 1500;
-
-interface RowState {
-  busy?: "send" | "decline";
-  outcome?: string;
-  error?: string;
-  gone?: boolean;
-}
-
-let states: ReadonlyMap<string, RowState> = new Map();
-const subs = new Set<() => void>();
-const set = (id: string, s: RowState): void => {
-  states = new Map(states).set(id, s);
-  for (const cb of subs) cb();
-};
-const subscribe = (cb: () => void) => {
-  subs.add(cb);
-  return () => void subs.delete(cb);
-};
-const snapshot = () => states;
-
-/** The hub's answer is the message as it now is: an earlier decision elsewhere comes back as that decision, which settles the row too. */
-async function decide(id: string, action: "send" | "decline", call: () => Promise<{ message: { status: string } }>): Promise<void> {
-  set(id, { busy: action });
-  try {
-    const { message } = await call();
-    const outcome = message.status === "declined" ? "Declined" : "Sent";
-    set(id, { outcome });
-    setTimeout(() => set(id, { outcome, gone: true }), SETTLED_MS);
-  } catch (e) {
-    set(id, { error: e instanceof Error ? e.message : `Could not ${action} the message.` });
-  }
-}
-
-function WolfMessageRow({ message, state }: { message: WolfMessageCard; state: RowState | undefined }) {
+function WolfMessageRow({ message, state }: { message: WolfMessageCard; state: MessagePress | undefined }) {
   const hub = useMessageDecision();
   const writes = useWritesEnabled();
   const { id } = message;
@@ -75,8 +40,8 @@ function WolfMessageRow({ message, state }: { message: WolfMessageCard; state: R
       outcome={state?.outcome}
       error={state?.error}
       disabled={!writes && !isDemoMessage(id)}
-      onSend={() => void decide(id, "send", send)}
-      onDecline={() => void decide(id, "decline", decline)}
+      onSend={() => void decideMessage(id, "send", send)}
+      onDecline={() => void decideMessage(id, "decline", decline)}
     />
   );
 }
@@ -109,7 +74,7 @@ export function useOwnerRows<T extends { pending: PendingCard[] }>(
   thread: string,
   session: HandoffSession,
 ): { cards: T; count: number; lead: ReactNode } {
-  const now = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const now = useMessagePresses();
   const handoffs = [...bundle.pending.filter(isHandoffCard), ...handoffDemoCards()].sort((a, b) => String(a.raisedAt).localeCompare(String(b.raisedAt)));
   const messages = [...bundle.pending.filter(isWolfMessage), ...messageDemoCards()].map(wolfMessageOf).filter((m) => !now.get(m.id)?.gone);
   const asks = [...bundle.pending, ...surfaceDemoAskIds().map(demoAskCard)].filter((p) => toolAskIdOf(p.card));

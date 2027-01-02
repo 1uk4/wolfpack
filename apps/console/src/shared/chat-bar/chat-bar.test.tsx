@@ -666,6 +666,7 @@ describe("the floating chat bar in the shell", () => {
       threadId: THREAD_A,
       card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
     };
+    needRows = [{ key: "card:howler:a:c4", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
     await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
     await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
     await settle();
@@ -802,6 +803,7 @@ describe("the floating chat bar in the shell", () => {
           threadId: THREAD_A,
           card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
         };
+        needRows = [{ key: "card:howler:a:c9", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
         await mount(hash, [paged]);
         if (minimize) {
           await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());

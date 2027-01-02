@@ -91,7 +91,7 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
     setSent(allow);
     setError(null);
     const r = await decision.run({ id: askId, allow });
-    if (!r.ok) setError(r.error.message);
+    if (!r.ok) setError(r.error.code === "machine_offline" ? "Computer offline" : "Could not answer. Try again.");
     setSent(null);
     inflight.current = false;
     const held = document.activeElement;
@@ -120,7 +120,7 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
         <ToolAction id={id} action={ask.action} connection={ask.connection} helperUser={ask.helperUser} args={!compact || (pending && !long)} />
       </div>
       {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
-      {error ? (
+      {error && pending ? (
         <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
           {error}
         </p>

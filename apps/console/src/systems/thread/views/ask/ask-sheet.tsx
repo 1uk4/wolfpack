@@ -1,6 +1,7 @@
 "use client";
 // The paged ask sheet (TH-11, TH-14.91): one page at a time, Next saves the page as a draft, Submit sends the page on screen with the note.
 // Data goes through the thread hooks only (useSaveCardPage, useCardNote, useSubmitCard). Images in an answer box bind with that answer.
+import { approvePicks } from "../../../../shared/needs-you/approve-graduations";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Loader2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { PendingCard } from "@wolfpack/protocol";
@@ -331,7 +332,7 @@ export function AskSheet({
       const answers = draftAnswers(card, draft, skippedIds);
       const r = await submit.run({ answers, stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
       if (r.ok) {
-        if (api) sessionEntry(api, threadId).session.approvePicks(pending, answers);
+        if (api) approvePicks(api, threadId, pending, answers);
         submitted.current = true;
         void clearAskDrafts(askDrafts, threadId, callId, fieldIds);
         skipNoteSave.current = note !== "";
@@ -695,7 +696,7 @@ export function AskSheet({
                 onClick={() =>
                   void skipOther.run().then((r) => {
                     if (!r.ok) setError(errorText(r.error, "Could not skip."));
-                    else if (api) sessionEntry(api, threadId).session.approvePicks(pending, {});
+                    else if (api) approvePicks(api, threadId, pending, {});
                   })
                 }
                 className="min-h-11 rounded-md border border-input px-4 md:min-h-9"

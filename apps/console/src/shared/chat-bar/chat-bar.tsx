@@ -56,6 +56,7 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { useOwnerRows } from "./rows/owner-rows";
+import { useNeedsYouTotal } from "./needs-you-items";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
@@ -589,7 +590,7 @@ function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => voi
 /** The icon with nothing attached: it opens the owner's home thread (the bar attaches it) when there is one. */
 function DetachedIcon({ phone, dictation }: { phone: boolean; dictation: BarDictation }) {
   const api = useAttachedThread()!;
-  const needsYou = api.groups.reduce((n, g) => n + g.needsYou, 0);
+  const needsYou = useNeedsYouTotal() ?? api.groups.reduce((n, g) => n + g.needsYou, 0);
   return (
     <BarIcon
       phone={phone}
@@ -735,7 +736,7 @@ function Bar({
   // Images dropped on the bar (floating or docked) attach through the composer (bar-drop.ts); `dropping` lights the bar up.
   const { dropping, props: dropProps } = useBarDrop(docked);
   const minimized = api.minimized && !swap;
-  const needsYouTotal = groups.reduce((n, g) => n + g.needsYou, 0);
+  const hubTotal = useNeedsYouTotal();
   const wolfColor = api.wolves.find((w) => w.name === target.wolf)?.color;
   const allThreads = useMemo(() => Object.values(api.threads).flatMap((l) => l ?? []), [api.threads]);
   const color = barAccent(attachedThread ?? { id: target.threadId }, allThreads, wolfColor).hex;
@@ -777,8 +778,7 @@ function Bar({
   );
   // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise). The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
   const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
-  /** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
-  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length + messageCount);
+  const badgeCount = hubTotal ?? rawCards.pending.length + messageCount;
   const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
   useEffect(() => {
     publishBarAskHost(hostsAsk ? target.threadId : null);

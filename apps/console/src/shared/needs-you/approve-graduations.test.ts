@@ -1,7 +1,7 @@
 /** Seam: createSdkThreadApi().approveGraduations against a fake work client, injected sleep and clock. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createSdkThreadApi } from "./index.ts";
+import { createSdkThreadApi } from "../../systems/thread/api/index.ts";
 
 type Req = { id: string; workId: string; kind: string; status: string; requestedBy: { wolf: string }; requestedAt: string };
 const RAISED = "2026-12-27T09:00:00.000Z";

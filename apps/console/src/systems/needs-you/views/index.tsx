@@ -1,17 +1,20 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import type { NeedsYouItem } from "@wolfpack/protocol";
+import type { CardAnswers, NeedsYouItem, PendingCard } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { approvePicks } from "../../../shared/needs-you/approve-graduations";
+import { ConfirmRow, GraduationRow, HandoffCardRow, rowCardKind, WolfMessageCardRow } from "../../../shared/needs-you/card-rows";
 import { isDemoItem, needsYouDemo } from "../../../shared/needs-you/demo";
+import { answerCode, answerRefusal } from "../../../shared/needs-you/refusal";
 import { openTarget } from "../../../shared/needs-you/open-target";
 import { CardRow, LoopRow, MessageRow, RequestRow, ToolCallRow, type RowState } from "../../../shared/needs-you/rows";
 import { openRunInChat } from "../../../shared/chat-bar/run/run-open";
 import { loadOf } from "../../../shared/query/hooks";
-import { useClearLoop, useNeedsYouPages } from "../../../shared/query/needs-you-hooks";
+import { useClearLoop, useMessageDecision, useNeedsYouPages } from "../../../shared/query/needs-you-hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { explainWorkError, useApprovals, useDecideRequest, useDecideRequests } from "../../../shared/query/requests-hooks";
 import type { ApprovalRow } from "../../../shared/sdk";
-import { useFrameNeedsYou, useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
+import { useFrameNeedsYou, useFramePresence, useFrameThreadApi, useFrameThreads } from "../../../shared/shell/frame-data";
 import { noticeKey } from "../../../shared/shell/needs-you-model";
 import { wolfHex } from "../../../shared/shell/sidebar-parts";
 import { useSystems } from "../../../shared/shell/systems-context";
@@ -70,10 +73,45 @@ export function NeedsYouPage(): ReactNode {
     set([item], () => (r.ok ? { outcome: "Cleared" } : { error: explainWorkError(r.error) }));
   };
 
+  const threadApi = useFrameThreadApi();
+  const message = useMessageDecision();
+  /** What a hand-off row says once the hub drops it, by what was pressed. */
+  const handedOff = useRef(new Map<string, string>()).current;
+  const answerCard = async (item: NeedsYouItem, answers: CardAnswers, busy: "approve" | "reject", done: string) => {
+    if (isDemoItem(item)) return set([item], () => ({ outcome: done }));
+    set([item], () => ({ busy }));
+    try {
+      await threadApi.answerCard(item.threadId!, item.callId!, answers);
+      set([item], () => ({ outcome: done }));
+      approvePicks(threadApi, item.threadId!, { callId: item.callId!, card: item.card as PendingCard["card"], raisedAt: item.raisedAt }, answers);
+    } catch (e) {
+      const gone = answerCode(e) === "not_found" || answerCode(e) === "conflict";
+      set([item], () => (gone ? { outcome: "Already answered" } : { error: answerRefusal(e, "Could not answer. Try again.") }));
+    } finally {
+      void first.reload();
+    }
+  };
+  const handOff = async (item: NeedsYouItem, yes: boolean) => {
+    const key = noticeKey(item);
+    try {
+      if (!isDemoItem(item)) await threadApi.answerCard(item.threadId!, item.callId!, { confirm: { value: yes } });
+      handedOff.set(key, yes ? "Handed off" : "Declined");
+      if (!yes || isDemoItem(item)) set([item], () => ({ outcome: handedOff.get(key)! }));
+    } catch (e) {
+      if (answerCode(e) === "not_found") set([item], () => ({ outcome: "Already answered" }));
+      throw e;
+    } finally {
+      void first.reload();
+    }
+  };
+
   /** A row the hub has dropped offers no buttons. */
   const stateOf = (i: NeedsYouItem): RowState => {
-    const s = states.get(noticeKey(i)) ?? {};
-    return held.gone.has(noticeKey(i)) && !s.outcome && !s.busy ? { outcome: s.error ?? "No longer waiting" } : s;
+    const key = noticeKey(i);
+    const s = states.get(key) ?? {};
+    // A hand-off says for itself that its answer is held.
+    if (i.heldAnswer && rowCardKind(i) !== "handoff") return { outcome: "Answered; waiting for your other answers" };
+    return held.gone.has(key) && !s.outcome && !s.busy ? { outcome: handedOff.get(key) ?? s.error ?? "No longer waiting" } : s;
   };
 
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -96,15 +134,11 @@ export function NeedsYouPage(): ReactNode {
     });
   };
 
-  const seenAsks = new Set<string>();
+  const eachToolCallOnce = held.rows.filter((i, n, every) => !toolIdOf(i) || every.findIndex((x) => toolIdOf(x) === toolIdOf(i)) === n);
   const row = (item: NeedsYouItem): ReactNode => {
     const key = noticeKey(item);
     const askId = toolIdOf(item);
-    if (askId) {
-      if (seenAsks.has(askId)) return null;
-      seenAsks.add(askId);
-      return <ToolCallRow key={key} askId={askId} />;
-    }
+    if (askId) return <ToolCallRow key={key} askId={askId} />;
     const open = openTarget(item, threads.status === "ready" ? threads.data : [], itemLink);
     const common = {
       item,
@@ -113,6 +147,29 @@ export function NeedsYouPage(): ReactNode {
       off: !writes,
       onOpen: item.kind === "loop" && open?.threadId ? () => openRunInChat(open.threadId!) : undefined,
     };
+    const card = { ...common, off: !writes && !isDemoItem(item) };
+    switch (rowCardKind(item)) {
+      case "handoff":
+        return <HandoffCardRow key={key} {...card} send={(yes) => handOff(item, yes)} reload={first.reload} />;
+      case "message":
+        return (
+          <WolfMessageCardRow
+            key={key}
+            {...card}
+            send={(id, action) => (isDemoItem(item) ? Promise.resolve({ message: { status: action === "send" ? "sent" : "declined" } }) : message(id, action))}
+          />
+        );
+      case "graduation":
+        return <GraduationRow key={key} {...card} onApprove={(ids) => void answerCard(item, { picked: { value: ids } }, "approve", "Approved")} />;
+      case "confirm":
+        return (
+          <ConfirmRow
+            key={key}
+            {...card}
+            onAnswer={(yes, label) => void answerCard(item, { confirm: { value: yes } }, yes ? "approve" : "reject", `Answered: ${label}`)}
+          />
+        );
+    }
     if (item.kind === "card") return <CardRow key={key} {...common} />;
     if (item.kind === "loop") return <LoopRow key={key} {...common} onClear={() => void clearLoop(item)} />;
     const answer = {
@@ -167,7 +224,7 @@ export function NeedsYouPage(): ReactNode {
               <StateBlock kind="empty" text="Nothing is waiting for you." />
             ) : (
               <ul aria-label="Needs you" className="flex flex-col divide-y divide-border/40">
-                {held.rows.map(row)}
+                {eachToolCallOnce.map(row)}
               </ul>
             )}
           </div>

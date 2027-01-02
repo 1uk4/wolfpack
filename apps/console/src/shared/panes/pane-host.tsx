@@ -40,9 +40,9 @@ export function ratioWithin(ratio: number, width: number, first: { min: number; 
 }
 
 function PaneContent({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
-  const slide = useSlide(usePane().route, systems);
+  const [slide, slid] = useSlide(usePane().route, systems);
   return (
-    <div className="contents" data-slide={slide}>
+    <div className="contents" data-slide={slide} onAnimationEnd={(e) => void (e.animationName.startsWith("wp-slide") && slid())}>
       <PaneBody systems={systems} pair={pair} />
     </div>
   );

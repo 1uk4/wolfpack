@@ -49,7 +49,7 @@ const systems = [
     id: "thread",
     links: {},
     nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }],
-    routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }],
+    routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <a href="#/threads?id=a">thread</a> }],
   },
   {
     id: "work",
@@ -180,5 +180,32 @@ describe("needs-you notifications", () => {
     assert.deepEqual(made, ["luna:Question: x"]);
     delete (globalThis as Record<string, unknown>).Notification;
     delete (document as unknown as Record<string, unknown>).visibilityState;
+  });
+});
+
+describe("the phone's slide between the list and a thread", () => {
+  it("is marked only until its animation ends, or shortly after when none runs", async () => {
+    const marked = () => document.querySelector("[data-slide]")?.getAttribute("data-slide") ?? null;
+    const click = async (el: HTMLElement) => {
+      await act(async () => {
+        const e = new (window as unknown as { Event: typeof Event }).Event("click", { bubbles: true, cancelable: true });
+        Object.assign(e, { button: 0 });
+        el.dispatchEvent(e);
+        await tick();
+      });
+    };
+    const open = () => click(document.querySelector<HTMLElement>('a[href="#/threads?id=a"]:not(nav a)')!);
+    await mountView(view, { hash: "#/threads", api, prefs });
+    await settle();
+    await open();
+    assert.equal(marked(), "forward");
+    const ended = new (window as unknown as { Event: typeof Event }).Event("animationend", { bubbles: true });
+    Object.assign(ended, { animationName: "wp-slide-forward" });
+    await act(async () => void document.querySelector("[data-slide] > *")!.dispatchEvent(ended));
+    assert.equal(marked(), null, "the animation ended");
+    await click(backs()[0]!);
+    assert.equal(marked(), "back");
+    await act(async () => void (await tick(1100)));
+    assert.equal(marked(), null, "no animation ran");
   });
 });

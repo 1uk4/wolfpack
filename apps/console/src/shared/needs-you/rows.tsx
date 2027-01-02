@@ -119,8 +119,12 @@ export function CardDetail({ item }: { item: NeedsYouItem }): ReactNode {
 
 export const CardBadge = (): ReactNode => <MessageCircleQuestion aria-label="Question" role="img" className="size-4 shrink-0 text-muted-foreground" />;
 
-export function CardRow({ item, state, open, onOpen }: RowProps): ReactNode {
-  return <Frame badge={<CardBadge />} title={item.headline} detail={<CardDetail item={item} />} state={state} open={open} onOpen={onOpen} />;
+export function CardRow({ item, state, open, onOpen, onAnswer }: RowProps & { onAnswer?: (() => void) | undefined }): ReactNode {
+  return (
+    <Frame badge={<CardBadge />} title={item.headline} detail={<CardDetail item={item} />} state={state} open={onAnswer ? null : open} onOpen={onOpen}>
+      {onAnswer ? <Button onClick={onAnswer}>Answer</Button> : null}
+    </Frame>
+  );
 }
 
 export function LoopRow({ item, state, open, off, onOpen, onClear }: RowProps & { onClear: () => void }): ReactNode {

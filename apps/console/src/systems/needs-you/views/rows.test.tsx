@@ -173,4 +173,16 @@ describe("Needs you card rows", () => {
     assert.equal(outcome(s), "Answered; waiting for your other answers");
     for (const row of [x, t]) assert.equal(row.querySelectorAll("button").length, 0);
   });
+
+  it("offers Answer instead of the thread link for a card answered in the chat", async () => {
+    const f = fake([twoFields]);
+    f.api.threads.list = async () => ({ items: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] as never, next: null });
+    const m = await mount(f.api);
+    await wait(20);
+    const row = rows(m.host)[0]!;
+    assert.deepEqual(
+      [...row.querySelectorAll("button, a")].map((e) => e.textContent),
+      ["Answer"],
+    );
+  });
 });

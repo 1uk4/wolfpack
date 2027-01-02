@@ -9,6 +9,7 @@ import { answerCode, answerRefusal } from "../../../shared/needs-you/refusal";
 import { openTarget } from "../../../shared/needs-you/open-target";
 import { CardRow, LoopRow, MessageRow, RequestRow, ToolCallRow, type RowState } from "../../../shared/needs-you/rows";
 import { openRunInChat } from "../../../shared/chat-bar/run/run-open";
+import { requestCard } from "../../../shared/chat-bar/run/wanted-card";
 import { loadOf } from "../../../shared/query/hooks";
 import { useClearLoop, useMessageDecision, useNeedsYouPages } from "../../../shared/query/needs-you-hooks";
 import { QueryView } from "../../../shared/query/query-view";
@@ -170,7 +171,12 @@ export function NeedsYouPage(): ReactNode {
           />
         );
     }
-    if (item.kind === "card") return <CardRow key={key} {...common} />;
+    if (item.kind === "card") {
+      const { callId, wolf } = item;
+      const thread = open?.threadId;
+      const answer = wolf && callId && thread && !common.state.outcome ? () => requestCard(wolf, thread, callId) : undefined;
+      return <CardRow key={key} {...common} onAnswer={answer} />;
+    }
     if (item.kind === "loop") return <LoopRow key={key} {...common} onClear={() => void clearLoop(item)} />;
     const answer = {
       ...common,

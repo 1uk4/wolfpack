@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { activityLabel, emptyThreadView, keepLive, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
+import { wantedAnswered, wantedRefused } from "../../../shared/chat-bar/run/wanted-card";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { approvePicks, cancelApproval, hasApprovals } from "../../../shared/needs-you/approve-graduations";
 import { sessionEntry } from "./session-registry";
@@ -536,6 +537,7 @@ export class ThreadSession {
     };
     try {
       const ack = await call();
+      wantedAnswered(callId);
       this.answerRows.delete(callId);
       if (ack.disposition === "queued") {
         restore();
@@ -551,8 +553,10 @@ export class ThreadSession {
       this.change();
     } catch (e) {
       this.answerRows.delete(callId);
-      if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
-      else {
+      if ((e as { status?: unknown } | null)?.status === 404) {
+        wantedRefused(callId);
+        await this.refetch();
+      } else {
         restore();
         this.localError = failureOf(e).text;
         this.change();

@@ -3,6 +3,7 @@ import { ArrowLeftIcon, RepeatIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLoopRun, useLoopRunStart } from "../../../systems/loops/hooks";
 import type { AttachedRef } from "../../thread/chat-bar";
+import { WantedGone } from "./wanted-card";
 
 function runTime(iso: string): string {
   const d = new Date(iso);
@@ -42,20 +43,23 @@ export function BackToThread<T extends { id: string; title: string; kind?: strin
   titleOf: (thread: T, wolf: string) => string;
   onBack: ((to: AttachedRef) => unknown) | undefined;
 }): ReactNode {
-  if (!to) return null;
+  if (!to) return <WantedGone />;
   const thread = threads[to.wolf]?.find((t) => t.id === to.threadId);
   const title = thread ? titleOf(thread, to.wolf) : (to.slug ?? to.threadId);
   return (
-    <button
-      type="button"
-      data-testid="chat-bar-back"
-      disabled={!onBack}
-      onClick={() => void onBack?.(to)}
-      title={`Back to ${title}`}
-      className="pointer-events-auto mb-1.5 flex min-h-11 w-fit max-w-full shrink-0 items-center gap-1.5 self-start rounded-full border bg-card px-3.5 font-ui text-xs font-semibold text-foreground hover:bg-accent disabled:opacity-60"
-    >
-      <ArrowLeftIcon aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 truncate">Back to {title}</span>
-    </button>
+    <>
+      <WantedGone />
+      <button
+        type="button"
+        data-testid="chat-bar-back"
+        disabled={!onBack}
+        onClick={() => void onBack?.(to)}
+        title={`Back to ${title}`}
+        className="pointer-events-auto mb-1.5 flex min-h-11 w-fit max-w-full shrink-0 items-center gap-1.5 self-start rounded-full border bg-card px-3.5 font-ui text-xs font-semibold text-foreground hover:bg-accent disabled:opacity-60"
+      >
+        <ArrowLeftIcon aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">Back to {title}</span>
+      </button>
+    </>
   );
 }

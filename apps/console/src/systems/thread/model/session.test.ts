@@ -1282,3 +1282,97 @@ describe("ThreadSession settled asks", () => {
     assert.deepEqual(Object.keys(s.getSnapshot().settled), []);
   });
 });
+
+describe("ThreadSession detail read in mid-turn", () => {
+  const started = "2026-12-03T10:00:00.000Z";
+  const row = (id: string, role: "user" | "assistant", text: string, when: string) => ({ ...msg(id, role, text), at: when });
+  const midTurn = (messages: ReturnType<typeof msg>[]) => detail(messages, { busy: true, lastEventId: 40, turnStartedAt: started });
+  const replayed = () => {
+    const s = session(fake());
+    s.applyEvent(ev(1, { type: "turn-start", turnId: "turn-1" }));
+    s.applyEvent(ev(2, { type: "text-delta", turnId: "turn-1", text: "one " }));
+    return s;
+  };
+  const old = row("entry-1", "assistant", "old reply", "2026-12-03T09:00:00.000Z");
+  const prompt = row("entry-2", "user", "go", started);
+
+  it("keeps the replayed text, and the deltas after it still land", () => {
+    const s = replayed();
+    s.applyDetail(midTurn([old, prompt]));
+    s.applyEvent(ev(3, { type: "text-delta", turnId: "turn-1", text: "two" }));
+    assert.deepEqual(texts(s), ["assistant:old reply", "user:go", "assistant:one two"]);
+    assert.equal(s.getSnapshot().status, "streaming");
+  });
+
+  it("does not show twice what the turn already stored, on either side of a steer", () => {
+    const s = replayed();
+    s.applyDetail(
+      midTurn([
+        old,
+        prompt,
+        row("entry-3", "assistant", "one ", started),
+        row("entry-4", "user", "steer", started),
+        row("entry-5", "assistant", "one ", started),
+      ]),
+    );
+    assert.deepEqual(texts(s), ["assistant:old reply", "user:go", "user:steer", "assistant:one "]);
+  });
+
+  it("drops the live text when the record says the turn is over", () => {
+    const s = replayed();
+    s.applyDetail(detail([old, prompt, row("entry-3", "assistant", "one two", started)]));
+    assert.deepEqual(texts(s), ["assistant:old reply", "user:go", "assistant:one two"]);
+  });
+
+  it("keeps an object shown by a step the turn has stored", () => {
+    const s = replayed();
+    const object = { objectId: "d1", kind: "decision", rev: 1, data: {} };
+    s.applyDetail(midTurn([old, prompt, { ...row("entry-3", "assistant", "one ", started), objects: [object] } as ReturnType<typeof msg>]));
+    assert.deepEqual(texts(s), ["assistant:old reply", "user:go", "assistant:", "assistant:one "]);
+  });
+
+  const call = (callId: string, textOffset: number) => ({
+    callId,
+    name: "bash",
+    args: {},
+    result: "ok",
+    textOffset,
+    ...(callId === "ask" ? { card: { kind: "ask", resolution: { kind: "answered", values: {} } } } : {}),
+  });
+  const merged = (text: string, tools: ReturnType<typeof call>[]) =>
+    ({ ...row("entry-3", "assistant", text, "2026-12-03T09:00:00.000Z"), tools }) as ReturnType<typeof msg>;
+  const answered = (reply: ReturnType<typeof msg>, steps: string[], after: ReturnType<typeof msg>[] = []) => {
+    const s = session(fake());
+    s.applyEvent(ev(1, { type: "turn-start", turnId: "turn-1" }));
+    steps.forEach((text, i) => {
+      if (text) s.applyEvent(ev(2 + i * 2, { type: "text-delta", turnId: "turn-1", text }));
+      s.applyEvent(ev(3 + i * 2, { type: "tool-start", turnId: "turn-1", callId: `c${i + 1}`, name: "bash", args: {} }));
+    });
+    s.applyDetail(midTurn([reply, ...after]));
+    const parts = s.getSnapshot().messages[0]!.parts;
+    return [parts.map((p) => p.text ?? "").join(""), parts.flatMap((p) => p.toolCallId ?? [])];
+  };
+
+  it("cuts the resumed turn out of the reply a card answer left it in", () => {
+    const reply = merged("earlier\n\none \n\ntwo ", [call("ask", 7), call("c1", 13), call("c2", 19)]);
+    assert.deepEqual(answered(reply, ["one ", "two "]), ["earlier", ["ask"]]);
+    assert.deepEqual(answered(merged("earlier\n\ntwo ", [call("ask", 7), call("c1", 7), call("c2", 13)]), ["", "two "]), ["earlier", ["ask"]]);
+  });
+
+  it("keeps the reply's text when the streamed text does not match what was stored", () => {
+    const reply = merged("earlier\n\none ", [call("ask", 7), call("c1", 13)]);
+    assert.deepEqual(answered(reply, ["ne "]), ["earlier\n\none ", ["ask"]]);
+  });
+
+  it("leaves an earlier reply whole when a new turn reuses its call id", () => {
+    const plain = merged("check\n\nanswer", [call("c1", 5)]);
+    assert.deepEqual(answered(plain, [""], [prompt]), ["check\n\nanswer", ["c1"]]);
+    const asked = merged("check\n\nanswer", [call("ask", 5), call("c1", 5)]);
+    assert.deepEqual(answered(asked, [""], [prompt]), ["check\n\nanswer", ["ask", "c1"]]);
+  });
+
+  it("still cuts the resumed turn when a steer follows the answer", () => {
+    const reply = merged("earlier\n\none ", [call("ask", 7), call("c1", 13)]);
+    assert.deepEqual(answered(reply, ["one "], [row("entry-4", "user", "steer", "2099-01-01T00:00:00.000Z")]), ["earlier", ["ask"]]);
+  });
+});

@@ -10,9 +10,9 @@
   "DELETE /v1/keys/:slot": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "404 not_found",
-    "worker": "404 not_found",
-    "wolfScoped": "404 not_found",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
   "DELETE /v1/machines/:id": {
@@ -1242,7 +1242,7 @@
   "PATCH /v1/wolves/:name/memory/settings": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "404 not_found",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
@@ -1802,7 +1802,7 @@
   "POST /v1/wolves/:name/work/:id/graduate/confirm": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
@@ -1810,7 +1810,7 @@
   "POST /v1/wolves/:name/work/:id/graduate/preview": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "404 not_found",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
@@ -1826,7 +1826,7 @@
   "POST /v1/wolves/:name/work/graduation/promote": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
@@ -1834,7 +1834,7 @@
   "POST /v1/wolves/:name/work/observations/flush": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
@@ -2050,9 +2050,9 @@
   "PUT /v1/keys/:slot": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
-    "browser": "404 not_found",
-    "worker": "404 not_found",
-    "wolfScoped": "404 not_found",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
   "PUT /v1/pack": {

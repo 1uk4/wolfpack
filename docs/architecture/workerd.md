@@ -97,7 +97,7 @@ Built (decision 0034). `/direct/v1` in `proxy.ts` accepts the machine's local di
 
 - **Verification needs no hub.** `signed-auth.ts` caches the hub's public key and pack id from `GET /v1/pack` in `<configDir>/signing-key.json` (public data, 0600), at start and every 10 minutes; a failed refresh keeps the cached key. The verifier is `@wolfpack/protocol/signed-token`; `exp` is strict, `iat` allows 60 s of skew, lifetime is at most 72 h.
 - **Revoke lag offline** is the token lifetime; there is no revocation list.
-- **Scopes.** owner everything; `machine:<id>` its own machine; `wolf:<name>@<id>` that wolf only; a device token may read, and write only the thread and card routes in `DEVICE_WRITE_ROUTES`. Some writes are the owner's alone (below).
+- **Scopes.** owner everything; `machine:<id>` reads on its own machine; `wolf:<name>@<id>` reads of that wolf; a device token may read, and write only the thread and card routes in `DEVICE_WRITE_ROUTES`. Some writes are the owner's alone (below).
 - **KB mirror.** `GET /direct/v1/kb/domains` and `/direct/v1/kb/entries/:id?domain=` read the local mirror, read-only, for the domains this machine holds.
 
 ### Owner-only writes
@@ -107,6 +107,7 @@ On the direct path, these routes (`OWNER_WRITE_ROUTES` in `signed-auth.ts`) refu
 - `PUT` and `DELETE /v1/wolves/:name/skills/:id`
 - `PUT` and `DELETE /v1/wolves/:name/prompts/:id`
 - `PUT /v1/wolves/:name/settings`
+- `PATCH /v1/wolves/:name/memory/settings`
 - `POST /v1/wolves/:name/settings/reveal` and `.../settings/restart`
 
 This rule covers `/direct/v1` only. workerd's plain `/v1` and wolfd's own `/v1` (unix socket, or a loopback TCP port) check no token. So any process of the same user on the machine, wolves included, can still make these writes. A loopback TCP port does not tell users apart either, so on the TCP side this is not limited to that user. workerd listens on `127.0.0.1` by default; a `--host` outside loopback exposes its unauthenticated `/v1` to whoever can reach that address. The hub relay also uses plain `/v1` over loopback; for relayed writes the hub, not this list, decides who may make them (see `packages/workerd/src/router/relay.ts`).

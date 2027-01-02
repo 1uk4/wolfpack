@@ -131,6 +131,21 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   putWolfSettings: OWNER,
   revealWolfSetting: OWNER,
   restartWolf: OWNER,
+  patchMemorySettings: OWNER,
+  putLocalKey: OWNER,
+  deleteLocalKey: OWNER,
+  graduationPromote: OWNER,
+  previewGraduation: OWNER,
+  confirmGraduation: OWNER,
+  wolfMessageInbound: OWNER, // these three the relay refuses for the owner too
+  wolfMessageDecided: OWNER,
+  wolfSendInbound: OWNER,
+  consolidateMemory: DEVICE_UP,
+  promoteMemory: DEVICE_UP,
+  flushWorkObservations: OWNER,
+  graduationBusy: DEVICE_UP,
+  wolfLoopRun: DEVICE_UP,
+  wolfLoopDraft: DEVICE_UP,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
@@ -217,6 +232,13 @@ export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set([
   "putWolfSettings",
   "revealWolfSetting",
   "restartWolf",
+  "patchMemorySettings",
+  "putLocalKey",
+  "deleteLocalKey",
+  "graduationPromote",
+  "previewGraduation",
+  "confirmGraduation",
+  "flushWorkObservations",
 ]);
 
 /**

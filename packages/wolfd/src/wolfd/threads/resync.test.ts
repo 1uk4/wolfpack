@@ -67,7 +67,7 @@ describe("a resync while a turn is running", () => {
     await vi.waitFor(async () => expect((await page()).messages.at(-1)!.text).toBe("go"));
 
     const real = engineStreams.real;
-    const live = engineStreams.watches.findLast((w) => w.listener && String(w.args[1]) === String(tw!.wolf.conversation.id))!;
+    const live = [...engineStreams.watches].reverse().find((w) => w.listener && String(w.args[1]) === String(tw!.wolf.conversation.id))!;
     const conversation = (await tw.wolf.engine.harness.conversation(Number(tw.wolf.conversation.id) as never, ENGINE_CONTEXT))!;
     const prototype = Object.getPrototypeOf(conversation) as Durable.Conversation;
     const entries = prototype.entries;

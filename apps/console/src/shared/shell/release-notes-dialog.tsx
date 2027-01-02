@@ -1,6 +1,6 @@
 "use client";
 // The release notes of one release in a small modal: the GitHub release body as markdown (no raw HTML), plus a "View on GitHub" link.
-// Used by the update notice's "What's new" and by the once-after-an-update What's New. Data comes from ./frame-data.
+// Used by the once-after-an-update What's New. Data comes from ./frame-data.
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";

@@ -28,6 +28,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 18. **A button that sends something cannot send it twice** (owner, 25 Dec). A double click neither confirms nor sends again, and while the work runs the button shows a spinning loader, reads "Updating…" (or its own verb) and is disabled, in every place that offers the same action.
 25. **Sidebar rows are plain and quiet** (owner, 1 Jan). A helper is one unboxed line with a bot icon; a thread has a second line only when there is something to say. An empty drop target (the Den) shows only while something is dragged to it.
 26. **A row that reports a failure can be dismissed in place** (owner). It carries its own X, and dismissing it opens nothing.
+27. **The sidebar footer shows one short word about updates** (owner). Details live on the Pack page.
 
 ## Build a screen
 

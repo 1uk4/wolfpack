@@ -36,15 +36,6 @@ export function rowTitle(row: UpdateRow): string {
 
 export const DISMISS_KEY = "wolfpack.updates.dismissed";
 
-/** The release the notice is about: the console row's version, else the one version every part moves to, else null. */
-export function releaseVersion(rows: readonly UpdateRow[]): string | null {
-  const behind = rows.filter((r) => r.available !== null);
-  const consoleRow = behind.find((r) => r.name === "console");
-  if (consoleRow) return consoleRow.available;
-  const versions = new Set(behind.map((r) => r.available));
-  return versions.size === 1 ? [...versions][0]! : null;
-}
-
 /** What "Update all" does: rows it can start now, and rows it skips with the reason shown on that row. */
 export function planUpdateAll(rows: readonly UpdateRow[]): { run: UpdateRow[]; skipped: { row: UpdateRow; why: string }[] } {
   const run: UpdateRow[] = [];

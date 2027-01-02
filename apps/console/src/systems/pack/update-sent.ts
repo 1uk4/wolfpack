@@ -37,6 +37,10 @@ const drop = (machine: string): void => {
   delete next[machine];
   publish(next);
 };
+/** Forgets a rejected command's error: something newer was sent to the machine. */
+export const clearSentError = (machine: string): void => {
+  if (sent[machine]?.state === "error") drop(machine);
+};
 export const clearAllSent = (): void => publish({});
 
 /** How one machine's send is going, from the command and the machine's rows after it. */
@@ -99,7 +103,11 @@ export function useSentLocks(rows: readonly SentRow[], ready: boolean): Readonly
     if (!ready) return;
     const wake = (at: number) => setTimeout(() => publish({ ...sent }), Math.max(0, at - Date.now()) + 1);
     const timers = Object.entries(entries).flatMap(([id, e]) => {
-      const run = sentRun(e, rowsOf(rows, id));
+      const own = rowsOf(rows, id);
+      const workerd = own.filter((r) => r.name === "workerd");
+      const upToDate = (workerd.length ? workerd : own).every((r) => r.available === null && r.state !== "failed" && r.state !== "installing");
+      if (e.state === "error" && upToDate) return [setTimeout(() => drop(id), 0)];
+      const run = sentRun(e, own);
       if (run === "done") return [setTimeout(() => drop(id), DONE_SHOW_MS)];
       if (run === "failed") return [];
       // An old failure counts again from PENDING_UPDATE_TIMEOUT_MS on, with nothing else changing.

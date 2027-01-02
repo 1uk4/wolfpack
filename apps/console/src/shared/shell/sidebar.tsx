@@ -441,7 +441,7 @@ export function Sidebar({
       aria-label="Sessions"
       data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"}
       data-open="true"
-      style={phonePage ? { paddingBottom: "var(--tab-bar-h)" } : undefined}
+      style={phonePage ? { paddingBottom: "max(var(--tab-bar-h), var(--chat-bar-reserve, 0px))" } : undefined}
       className={
         page
           ? cn("flex min-h-full w-full min-w-0 flex-col", phonePage ? "flex-none" : "flex-1")

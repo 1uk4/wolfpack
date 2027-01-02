@@ -61,7 +61,7 @@ const systems = [
 const api = {
   threads: { list: async () => ({ items: [] }) },
   wolves: { list: async () => ({ items: [] }) },
-  needsYou: { list: async () => ({ items: [] }) },
+  needsYou: { list: async () => ({ items: [], counts: { total: 0, card: 0, approval: 0, conflict: 0, loop: 0 } }) },
 };
 const prefs = { read: async () => ({ value: null }), write: async () => {} };
 const view = (

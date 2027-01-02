@@ -10,16 +10,7 @@ import type { ThreadFact } from "./model/threads";
 import { useMemo } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { domainOfWorkId, tasksByParent, type Tally } from "./model/thread-progress";
-import {
-  keys,
-  mutations,
-  queries,
-  type WriteResult,
-  type UpdateVars,
-  type WorkDetail,
-  type WorkList,
-  type WorkspaceOption,
-} from "./service";
+import { keys, mutations, queries, type WriteResult, type UpdateVars, type WorkDetail, type WorkList, type WorkspaceOption } from "./service";
 
 export { explainWorkError, useApprovals, useDecideRequest, useDecideRequests } from "../../shared/query/requests-hooks";
 export type { DecideManyResult } from "./service";

@@ -1,0 +1,187 @@
+const STOP = new Set(
+  (
+    "a about all am an and any are as at be been but by can could did do does for from get gets got had happens has have how if in into is it its " +
+    "me my no not of on once one or our please should show so some tell than that the their them then there these they this those to us was we " +
+    "were what when where which who why will with would you your"
+  ).split(" "),
+);
+const FIELD_WEIGHTS = [5, 3, 1] as const;
+const STEM_ONLY = 0.9;
+const PREFIX = 0.3;
+const PREFIX_MIN = 4;
+const PHRASE = 3;
+const IDENTIFIER = 2;
+const MIN_SHARE = 0.5;
+
+export interface RankDoc {
+  id: string;
+  title: string;
+  summary: string;
+  body: string;
+}
+interface Indexed {
+  doc: RankDoc;
+  lower: [title: string, summary: string, body: string];
+  fields: Map<string, number>;
+  words: Set<string>;
+  titlePhrase: string;
+}
+export interface RankIndex {
+  entries: Indexed[];
+  df: Map<string, number>;
+}
+
+const PLURAL_E = /(?:ch|sh|x|ss|zz|o|us|ias)e$/;
+const S_ENDING = /(?:us|ias)$/;
+const SEPARATOR = /[^\p{L}\p{N}]+/u;
+const HUMP = /(?<=[\p{Ll}\p{N}])(?=\p{Lu})/u;
+
+function singular(word: string): string {
+  return word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+}
+
+function stem(word: string): string {
+  let w = singular(word);
+  if (w.length > 3 && w.endsWith("ie")) return `${w.slice(0, -2)}y`;
+  if (w.length > 3 && PLURAL_E.test(w)) w = w.slice(0, -1);
+  return w.length > 3 && S_ENDING.test(w) ? w.slice(0, -1) : w;
+}
+
+function forms(raw: string): string[] {
+  if (raw.length < 2) return [];
+  const parts = raw.split(HUMP);
+  const camel = parts.length > 1 ? parts.filter((p) => p.length > 1) : [];
+  return [raw, ...camel].map((w) => w.toLowerCase());
+}
+
+const words = (text: string): string[] => text.split(SEPARATOR).flatMap(forms);
+
+function identifiers(query: string): string[] {
+  const pieces = query.split(/\s+/).map((p) => p.replace(/^[^\p{L}\p{N}_/.]+|^\.{2,}|[^\p{L}\p{N}_]+$/gu, ""));
+  const like = (p: string) => /[\p{L}\p{N}_][./_-][\p{L}\p{N}_]|^[/_]|^\.[\p{L}\p{N}]|\p{Ll}\p{Lu}|\p{L}\p{N}|\p{N}\p{L}/u.test(p);
+  return [...new Set(pieces.filter((p) => p.length > 1 && like(p) && !/^(?:\p{L}\.)+\p{L}$/u.test(p)).map((p) => p.toLowerCase()))];
+}
+
+type Memo = Map<string, Array<[word: string, stem: string]>>;
+
+function indexDoc(doc: RankDoc, memo: Memo): Indexed {
+  const texts = [doc.title, doc.summary, doc.body] as const;
+  const fields = new Map<string, number>();
+  const all = new Set<string>();
+  texts.forEach((text, f) => {
+    for (const raw of new Set(text.split(SEPARATOR))) {
+      let known = memo.get(raw);
+      if (!known) memo.set(raw, (known = forms(raw).map((w) => [w, stem(w)])));
+      for (const [w, t] of known) {
+        all.add(w);
+        fields.set(t, (fields.get(t) ?? 0) | (1 << f));
+      }
+    }
+  });
+  return {
+    doc,
+    lower: texts.map((t) => t.toLowerCase()) as Indexed["lower"],
+    fields,
+    words: all,
+    titlePhrase: ` ${words(doc.title).map(stem).join(" ")} `,
+  };
+}
+
+export function buildRankIndex(docs: Iterable<RankDoc>, previous?: RankIndex): RankIndex {
+  const stale = new Map(previous?.entries.map((e) => [e.doc.id, e]));
+  const df = new Map(previous?.df);
+  const memo: Memo = new Map();
+  const entries: Indexed[] = [];
+  for (const doc of docs) {
+    const old = stale.get(doc.id);
+    if (old && old.doc.title === doc.title && old.doc.summary === doc.summary && old.doc.body === doc.body) {
+      stale.delete(doc.id);
+      entries.push({ ...old, doc });
+      continue;
+    }
+    const e = indexDoc(doc, memo);
+    for (const t of e.fields.keys()) df.set(t, (df.get(t) ?? 0) + 1);
+    entries.push(e);
+  }
+  for (const { fields } of stale.values()) {
+    for (const t of fields.keys()) {
+      const n = df.get(t)! - 1;
+      if (n) df.set(t, n);
+      else df.delete(t);
+    }
+  }
+  return { entries, df };
+}
+
+function longerWords(word: string, indexes: readonly RankIndex[]): string[] {
+  const start = singular(word);
+  if (start.length < PREFIX_MIN) return [];
+  const own = stem(word);
+  const found = new Set<string>();
+  for (const { df } of indexes) for (const t of df.keys()) if (t !== own && t.length > start.length + 1 && t.startsWith(start)) found.add(t);
+  return [...found];
+}
+
+export function rank(query: string, indexes: readonly RankIndex[]): RankDoc[] {
+  const all = words(query);
+  const telling = all.filter((w) => !STOP.has(w));
+  const terms = new Map((telling.length ? telling : all).map((w) => [stem(w), w]));
+  const entries = indexes.flatMap((i) => i.entries);
+  const idf = (df: number) => Math.log(1 + entries.length / (1 + df));
+  const weights = new Map<string, number>();
+  const prefixes = new Map<string, { longer: string[]; weight: number }>();
+  for (const [t, word] of terms) {
+    const df = indexes.reduce((n, i) => n + (i.df.get(t) ?? 0), 0);
+    const longer = longerWords(word, indexes);
+    if (longer.length) {
+      const holding = entries.filter((e) => e.fields.has(t) || longer.some((l) => e.fields.has(l))).length;
+      prefixes.set(t, { longer, weight: PREFIX * idf(holding) });
+    }
+    if (df || longer.length) weights.set(t, idf(df || entries.length));
+  }
+  const fieldSum = (bits: number) => FIELD_WEIGHTS.reduce((n, w, f) => n + (bits & (1 << f) ? w : 0), 0);
+  const whole = identifiers(query).map((piece) => {
+    const found = new Map<Indexed, number>();
+    for (const e of entries) {
+      const n =
+        e.doc.id.toLowerCase() === piece ? FIELD_WEIGHTS[0] : fieldSum(e.lower.reduce((bits, text, f) => bits | (text.includes(piece) ? 1 << f : 0), 0));
+      if (n) found.set(e, n);
+    }
+    return { found, weight: IDENTIFIER * idf(found.size) };
+  });
+  const order = [...terms.keys()];
+
+  const hits = entries.map((e) => {
+    let score = 0;
+    let matched = 0;
+    for (const [t, weight] of weights) {
+      const exact = e.fields.get(t) ?? 0;
+      const prefix = prefixes.get(t);
+      const partial = (prefix?.longer.reduce((bits, l) => bits | (e.fields.get(l) ?? 0), 0) ?? 0) & ~exact;
+      if (!exact && !partial) continue;
+      matched++;
+      score += fieldSum(exact) * weight * (e.words.has(terms.get(t)!) ? 1 : STEM_ONLY) + fieldSum(partial) * (prefix?.weight ?? 0);
+    }
+    for (let i = 1; i < order.length; i++) {
+      const [a, b] = [order[i - 1]!, order[i]!];
+      if (e.titlePhrase.includes(` ${a} ${b} `)) score += PHRASE * ((weights.get(a) ?? 0) + (weights.get(b) ?? 0));
+    }
+    let identified = false;
+    for (const { found, weight } of whole) {
+      const n = found.get(e);
+      if (!n) continue;
+      identified = true;
+      score += n * weight;
+    }
+    return { e, score, matched, identified };
+  });
+
+  const need = Math.min(
+    Math.ceil(weights.size * MIN_SHARE),
+    hits.reduce((n, h) => Math.max(n, h.matched), 0),
+  );
+  return hits
+    .filter((h) => h.score > 0 && (h.identified || h.matched >= need))
+    .sort((a, b) => b.score - a.score || a.e.doc.id.localeCompare(b.e.doc.id))
+    .map((h) => h.e.doc);
+}

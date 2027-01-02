@@ -1,11 +1,12 @@
 /**
  * Pure read side of the local kb-mirror (`<domainsRoot>/<domain>/{_digest.json,entries/<id>.md}`) behind the kb_map, kb_read
  * and kb_search tools. Only the domains passed in `visible` can be reached (the wolf's subscriptions; empty = every domain on disk).
- * Search is local term scoring over title, summary and body; it does not use the hub or embeddings.
+ * Search is local word scoring over title, summary and body (mirror-rank.ts); it does not use the hub or embeddings.
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
+import { buildRankIndex, rank, type RankDoc, type RankIndex } from "./mirror-rank.js";
 
 /**
  * KB_BASE is the mirror BASE (entries live under `<base>/domains/<domain>`). Returns the domains root KbMirror reads.
@@ -89,19 +90,15 @@ const mtime = async (p: string): Promise<number> => {
   }
 };
 
-interface Head extends EntryLine {
-  body: string;
-  lower: { title: string; summary: string; body: string };
-}
 interface DomainCache {
   key: string;
   sections: DigestSection[];
   digestOk: boolean;
   ids: string[];
-  heads: Map<string, Head>;
+  heads: Map<string, RankDoc>;
 }
 
-function parseHead(id: string, text: string): Head {
+function parseHead(id: string, text: string): RankDoc {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const fm = m?.[1] ?? "";
   const body = m ? m[2]! : text;
@@ -123,12 +120,13 @@ function parseHead(id: string, text: string): Head {
       "")
   ).slice(0, 200);
   const title = field("title") || heading || id;
-  return { id, title, summary, body, lower: { title: title.toLowerCase(), summary: summary.toLowerCase(), body: body.toLowerCase() } };
+  return { id, title, summary, body };
 }
 
 export class KbMirror {
   private cache = new Map<string, DomainCache>();
   private listed?: { key: number; at: number; names: string[] };
+  private indexes = new Map<string, { key: string; index: RankIndex }>();
 
   /** `subscribed` empty = every domain on disk. This equals renderKbAccess (packages/memory/src/prompt-context.ts), the single rule for what a wolf may see; keep them in step. */
   constructor(
@@ -202,7 +200,7 @@ export class KbMirror {
     } catch {
       /* none */
     }
-    const heads = new Map<string, Head>();
+    const heads = new Map<string, RankDoc>();
     for (let i = 0; i < ids.length; i += 32) {
       await Promise.all(
         ids.slice(i, i + 32).map(async (id) => {
@@ -219,6 +217,17 @@ export class KbMirror {
     const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads };
     this.cache.set(domain, c);
     return c;
+  }
+
+  private indexOf(domain: string, c: DomainCache): RankIndex {
+    const hit = this.indexes.get(domain);
+    if (hit?.key === c.key) return hit.index;
+    const index = buildRankIndex(
+      c.ids.map((id) => c.heads.get(id)!),
+      hit?.index,
+    );
+    this.indexes.set(domain, { key: c.key, index });
+    return index;
   }
 
   private tree(c: DomainCache, domain: string): DigestSection[] {
@@ -301,23 +310,10 @@ export class KbMirror {
   }
 
   async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
-    const terms = query
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((t) => t.length > 1);
-    if (!terms.length) return [];
     const ds = (await this.domains()).filter((d) => !domain || d === domain);
-    const hits: Array<EntryLine & { score: number }> = [];
-    for (const d of ds) {
-      const c = await this.load(d);
-      for (const h of c.heads.values()) {
-        let score = 0;
-        for (const t of terms) score += (h.lower.title.includes(t) ? 5 : 0) + (h.lower.summary.includes(t) ? 3 : 0) + (h.lower.body.includes(t) ? 1 : 0);
-        if (score > 0) hits.push({ id: h.id, title: h.title, summary: h.summary, score });
-      }
-    }
-    return hits
-      .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    const indexes: RankIndex[] = [];
+    for (const d of ds) indexes.push(this.indexOf(d, await this.load(d)));
+    return rank(query, indexes)
       .slice(0, Math.max(1, limit))
       .map(({ id, title, summary }) => ({ id, title, summary }));
   }

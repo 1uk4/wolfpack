@@ -181,6 +181,9 @@ A card closes one of three ways, reported as `closed: "answered" | "skipped" | "
 - **superseded** — a plain chat message replaced the pending card. The model reads a note at the head of that message:
   `(Your pending <tool> question (call <id>) was superseded by this message.)` per card, then a blank line. The thread history
   strips the note again, so the operator's message shows as typed.
+- **staying open** — an `ask` questionnaire marked `card.meta.stays` is not superseded by a chat message. Each owner message
+  starts with `(Your ask questionnaire (call <id>) is still open; ...)` (stripped from history) until it is answered,
+  skipped or withdrawn by the wolf (`ask_withdraw`: `closed: "superseded"` plus `withdrawn: true`).
 
 Where it appears: `ThreadToolCall.closed` (history; absent while pending), `card-settled.closed` (thread and wolf events).
 Older clients keep working: `ThreadToolCall.dismissed: true` is still set for BOTH skipped and superseded, and `card-settled.outcome`

@@ -47,7 +47,7 @@ export interface ToolResult {
   /**
    * End the round after this result without raising a card (e.g. a duplicate call pointing at the card already
    * pending). For tools that declare `raisesCard`: the card guard then ends the mixed round around it. A card result
-   * always ends the turn by itself.
+   * ends the turn by itself, unless this is `false` (a card that is only a durable record, e.g. ask_withdraw).
    */
   endTurn?: boolean;
 }

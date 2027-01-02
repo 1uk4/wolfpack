@@ -235,8 +235,8 @@ describe("the result text and the supersede note", () => {
     expect(text).not.toContain("HOLD YOUR TURN");
   });
 
-  it("a plain message supersedes the open set; the note shows partials across ALL pages, answered and unanswered", () => {
-    const t = open();
+  it("a plain message supersedes an open set from before the stay-open mark; the note shows partials across ALL pages, answered and unanswered", () => {
+    const t = open({ ...twoPages(), meta: undefined });
     t.savePage("c", 0, { q1: { value: "x" } }, 1);
     t.bindText("c", "q2", "typed");
     const p = t.pending()[0];

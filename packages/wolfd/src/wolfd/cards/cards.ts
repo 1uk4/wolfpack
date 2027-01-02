@@ -30,6 +30,7 @@ import {
   type PendingCard,
 } from "@wolfpack/protocol";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED } from "@wolfpack/engine/notices/injected-text.js";
+import { openNoteCalls } from "@wolfpack/engine/notices/superseded-note.js";
 import { fieldKind, type AnyAnswer } from "./kinds/index.js";
 import { attachmentIds } from "./kinds/types.js";
 import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, type CardAnswerData, type EngineEvent } from "@wolfpack/engine/turn";
@@ -89,13 +90,16 @@ export function sourceOf(card: Card, thread: { kind: string; agent?: string; tit
 }
 
 /**
- * A row that stays until the owner clicks it: a message, a steer or a turn ending does not close it. That is a hand-off confirmation
- * and any card that names a row kind in `meta.row` (a wolf message; decided on the hub, never here).
+ * A row that stays until the owner clicks it: a message, a steer or a turn ending does not close it. That is a hand-off confirmation,
+ * an `ask` questionnaire marked `meta.stays`, and any card that names a row kind in `meta.row` (a wolf message; decided on the hub, never here).
  */
-export const survivesMessage = (card: { tool: string; meta?: Card["meta"] }): boolean => card.tool === "thread_open" || card.meta?.row !== undefined;
+export const survivesMessage = (card: { tool: string; meta?: Card["meta"] }): boolean =>
+  card.tool === "thread_open" || card.meta?.row !== undefined || card.meta?.stays === true;
 
-/** The cards a non-owner message has to wait for: delivering it would close them. */
-export const holdingBack = (pending: readonly PendingCard[]): PendingCard[] => pending.filter((p) => !survivesMessage(p.card));
+const entryText = (entry: Entry): string => {
+  const c = (entry.model?.[0] as { content?: string | { type: string; text?: string }[] } | undefined)?.content;
+  return typeof c === "string" ? c : (c?.find((b) => b.type === "text")?.text ?? "");
+};
 
 export function olderCardEntries(): (entry: Entry) => boolean {
   let raised = false;
@@ -104,7 +108,7 @@ export function olderCardEntries(): (entry: Entry) => boolean {
     if (entry.kind === USER_ENTRY_KIND) {
       const closes = raised;
       raised = false;
-      return closes;
+      return closes || openNoteCalls(entryText(entry)).length > 0;
     }
     if (!entry.kind.startsWith("pi.tool") || !cardOfToolMessage(entry.model?.[0])) return false;
     return (raised = true);
@@ -128,6 +132,9 @@ export class CardTracker {
   private readonly lateRevise: string[] = [];
   /** Cards whose content changed through the transcript (a revise): the thread re-announces them. */
   private readonly changed = new Set<string>();
+  /** Questionnaires that stay open and that an owner message has passed: they hold nothing back. */
+  private readonly writtenPast = new Set<string>();
+  readonly withdrawn = new Set<string>();
 
   constructor(
     private readonly threadId: string,
@@ -142,6 +149,8 @@ export class CardTracker {
     this.reviseRejected.clear();
     this.lateRevise.length = 0;
     this.changed.clear();
+    this.writtenPast.clear();
+    this.withdrawn.clear();
     for (const e of entries) this.apply(e);
     this.changed.clear();
   }
@@ -170,12 +179,21 @@ export class CardTracker {
     }
     // NOTE: any future system writer of `pi.user` entries (reminders, injected context) would dismiss pending cards.
     if (entry.kind === USER_ENTRY_KIND) {
+      this.markPast(openNoteCalls(entryText(entry)));
       for (const id of this.dismissAll()) closed.set(id, "superseded");
       return closed;
     }
     if (!entry.kind.startsWith("pi.tool")) return closed;
     const msg = entry.model?.[0] as { toolCallId?: string; timestamp?: number } | undefined;
     const card = cardOfToolMessage(msg);
+    if (card?.revises && card.meta?.withdraw) {
+      if (!this.withdrawProblem(card.revises)) {
+        this.drop(card.revises);
+        this.withdrawn.add(card.revises);
+        closed.set(card.revises, "superseded");
+      }
+      return closed;
+    }
     if (card?.revises) {
       // ask_revise: replaces the pages the owner has not moved past; it is not a card of its own.
       // The same rules the tool was checked against (`reviseTarget`). A fold that no longer fits is dropped and the
@@ -207,9 +225,39 @@ export class CardTracker {
       }
       return closed;
     }
-    if (msg?.toolCallId && card)
-      this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString(), entry: Number(entry.id) });
+    if (!msg?.toolCallId || !card) return closed;
+    // Providers reuse call ids: a new card starts clean.
+    this.writtenPast.delete(msg.toolCallId);
+    this.withdrawn.delete(msg.toolCallId);
+    this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString(), entry: Number(entry.id) });
     return closed;
+  }
+
+  private markPast(callIds: readonly string[]): void {
+    for (const id of callIds) if (this.raised.get(id)?.card.meta?.stays === true) this.writtenPast.add(id);
+  }
+
+  /** Also returns, claimed, the answers or skips that were held for a sibling: the caller submits them. */
+  writePast(callIds: readonly string[]): ReadyAnswer[] {
+    this.markPast(callIds);
+    return callIds.flatMap((id) => {
+      const held = this.writtenPast.has(id) && !this.claimed.has(id) ? this.held.get(id) : undefined;
+      return held ? this.resolve(id, held)! : [];
+    });
+  }
+
+  isWrittenPast(callId: string): boolean {
+    return this.writtenPast.has(callId);
+  }
+
+  holdingBack(): PendingCard[] {
+    return this.pending().filter((p) => (p.card.meta?.stays === true ? !this.writtenPast.has(p.callId) : !survivesMessage(p.card)));
+  }
+
+  withdrawProblem(callId: string): string | undefined {
+    const r = this.raised.get(callId);
+    if (r?.card.tool !== "ask") return `ask_withdraw: there is no open questionnaire with call id "${callId}" in this conversation.`;
+    return this.claimed.has(callId) ? `ask_withdraw: "${callId}" is being submitted; its answers are on the way.` : undefined;
   }
 
   /** Forget one card without an answer (a closed thread: nothing goes to the model). With `entry`, only the card that entry raised. */
@@ -548,7 +596,9 @@ export class CardTracker {
 
   private resolve(callId: string, resolution: Held): ReadyAnswer[] | undefined {
     this.held.set(callId, resolution);
-    const open = [...this.raised].filter(([id]) => !this.claimed.has(id));
+    const past = this.writtenPast.has(callId);
+    const waits = (id: string, card: Card) => !this.writtenPast.has(id) && (card.meta?.stays !== true || this.held.has(id));
+    const open = [...this.raised].filter(([id, r]) => !this.claimed.has(id) && (past ? id === callId : waits(id, r.card)));
     if (open.some(([id]) => !this.held.has(id))) return undefined;
     const ready = open.map(([id, r]): ReadyAnswer => {
       const h = this.held.get(id)!;

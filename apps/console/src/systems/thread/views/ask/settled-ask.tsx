@@ -15,6 +15,7 @@ export function SettledAsk({ call, diagramUrl }: { call: CardCall; diagramUrl?(d
         card={call.card}
         {...(closed ? { closed } : {})}
         {...(call.dismissed ? { dismissed: true } : {})}
+        {...(call.withdrawn ? { withdrawn: true } : {})}
         {...(call.answer ? { answer: call.answer } : {})}
         {...(call.pageAnswers ? { pageAnswers: call.pageAnswers } : {})}
         {...(call.pagesDone !== undefined ? { pagesDone: call.pagesDone } : {})}

@@ -65,6 +65,18 @@ describe("replaceHint (TH-01.37)", () => {
   });
 });
 
+describe("replaceHint with a questionnaire that stays", () => {
+  const stays = { card: { tool: "ask", paged: true, meta: { stays: true } } };
+  it("says the questions stay open, unless a card that closes is open too", () => {
+    assert.equal(replaceHint([stays]), "Your questions stay open when you send a message.");
+    assert.equal(
+      replaceHint([stays, { card: { tool: "ask", paged: true } }]),
+      "Sending a message closes the questions. To keep your answers, tap Submit and add a note.",
+    );
+    assert.equal(replaceHint([stays, { card: { tool: "crawl_run" } }]), "Sending a message cancels this confirmation.");
+  });
+});
+
 describe("mergeEdit", () => {
   it("puts the queued text back alone when the field is empty", () => {
     assert.equal(mergeEdit("queued text", ""), "queued text");

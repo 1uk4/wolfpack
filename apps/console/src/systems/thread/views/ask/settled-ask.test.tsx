@@ -13,6 +13,7 @@ for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node"] as const)
   (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
+const { cardsOfThread } = await import("../../model/thread-cards.ts");
 const { SettledAsk } = await import("./settled-ask.tsx");
 
 let root: Root | null = null;
@@ -86,6 +87,29 @@ describe("SettledAsk (paged)", () => {
     const host = show({ card, dismissed: true, closed: "superseded" });
     assert.equal(host.querySelector("[data-testid=ask-record-header]")?.textContent, "Questions replaced by your message");
     assert.equal(lines(host).length, 3);
+  });
+
+  it("records a questionnaire the wolf withdrew as withdrawn, not replaced by a message", () => {
+    const { calls } = cardsOfThread({
+      messages: [
+        {
+          id: "m",
+          role: "assistant",
+          text: "",
+          at: 1,
+          tools: [{ callId: "c1", name: "ask", args: {}, card, dismissed: true, closed: "superseded", withdrawn: true }],
+        },
+      ] as never,
+      pendingCards: [],
+    });
+    const host = show(calls.c1! as never);
+    assert.equal(host.querySelector("[data-testid=ask-record-header]")?.textContent, "Questions withdrawn by the wolf");
+  });
+
+  it("records a withdrawn single-page ask as withdrawn, not skipped", () => {
+    const single = { tool: "ask", paged: true, fields: [{ id: "q", kind: "free-text", label: "Name?" }], steps: [{ fields: ["q"] }] };
+    const host = show({ card: single, dismissed: true, closed: "superseded", withdrawn: true });
+    assert.equal(host.querySelector("[data-testid=ask-record-header]")?.textContent, "Questions withdrawn by the wolf");
   });
 
   it("shows the answer of an answered page on a replaced questionnaire", () => {

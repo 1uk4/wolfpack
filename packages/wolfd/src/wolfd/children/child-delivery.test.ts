@@ -8,7 +8,7 @@ describe("a delivery the parent queued", () => {
       summary: { kind: "home" },
       isRunning: false,
       hasQueuedInput: true,
-      cards: { pending: () => [] },
+      cards: { holdingBack: () => [] },
       hasUserText: () => false,
       sent: [] as string[],
     };
@@ -38,7 +38,7 @@ describe("a delivery the parent queued", () => {
 describe("a delivery for a loop run", () => {
   const send = async (runOver: boolean) => {
     const sent: string[] = [];
-    const parent = { runOver, isRunning: false, hasQueuedInput: false, cards: { pending: () => [] }, hasUserText: () => false };
+    const parent = { runOver, isRunning: false, hasQueuedInput: false, cards: { holdingBack: () => [] }, hasUserText: () => false };
     const submit = async (text: string) => (sent.push(text), { messageId: "2", disposition: "started" });
     const rec = { id: "w/sub-1", parentThreadId: "w/loop-x", outbox: [{ id: "d-1", n: 1, text: "done" }] };
     const ctx = {

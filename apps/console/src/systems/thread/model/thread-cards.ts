@@ -13,6 +13,7 @@ export interface CardCall {
   dismissed?: boolean;
   /** How the card closed; absent while pending. A bare `dismissed` (an older server) reads as superseded. */
   closed?: CardClosed;
+  withdrawn?: boolean;
   /** Paged (`ask`) cards: the answers of the pages submitted, how many pages were, and text typed but not submitted. */
   pageAnswers?: CardAnswers;
   pagesDone?: number;
@@ -49,6 +50,7 @@ export function cardsOfThread(detail: Pick<ThreadDetail, "messages" | "pendingCa
           ...(t.answer ? { answer: t.answer } : {}),
           ...(t.dismissed ? { dismissed: true } : {}),
           ...(t.closed ? { closed: t.closed } : {}),
+          ...(t.withdrawn ? { withdrawn: true } : {}),
           ...(t.pageAnswers ? { pageAnswers: t.pageAnswers } : {}),
           ...(t.pagesDone !== undefined ? { pagesDone: t.pagesDone } : {}),
           ...(t.note ? { note: t.note } : {}),

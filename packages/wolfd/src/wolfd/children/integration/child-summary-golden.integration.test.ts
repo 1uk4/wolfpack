@@ -141,7 +141,7 @@ describe("a child's summary on the wire", () => {
     await settled(w, ["a:done", "b:running"]);
     expect(await views()).toEqual(
       JSON.parse(
-        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1418},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
+        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1434},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
       ),
     );
     g.b.open();

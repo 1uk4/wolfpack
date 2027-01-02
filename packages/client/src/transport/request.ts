@@ -14,7 +14,7 @@ export interface V1ClientOptions {
   requestTimeoutMs?: number;
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
-  /** Ms a stream may receive no bytes (pings count) before it is dropped and resumed. Must stay well above every server's ping interval. Default 70000. */
+  /** Longest wait (ms) for a stream's headers, then for its next bytes (pings count); keep above server pings and the hub relay's 30 s head timeout. Default 70000; <= 0 is off. */
   streamSilenceMs?: number;
   /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb-read/client). The SDK does not depend on the KB package. */
   mirror?: (req: KbSearchBody) => KbSearchHit[];
@@ -54,6 +54,7 @@ export interface CallArgs extends CallOptions {
   body?: unknown;
 }
 
+/** One HTTP request as sent. */
 interface Call {
   method: string;
   path: string;
@@ -94,8 +95,10 @@ export function onePage(data: unknown, schema?: unknown): unknown {
 }
 
 class StreamSilent extends Error {}
+const limited = (ms: number) => ms > 0 && Number.isFinite(ms);
 
 async function readWithin<T>(read: Promise<T>, ms: number): Promise<T> {
+  if (!limited(ms)) return read;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silent = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new StreamSilent(`stream received nothing for ${ms} ms`)), ms);
@@ -157,6 +160,10 @@ export class V1Core {
     this.fetchFn = opts.fetch ?? ((...a) => fetch(...a));
   }
 
+  private get silenceMs(): number {
+    return this.opts.streamSilenceMs ?? 70_000;
+  }
+
   /** Validate the v1 request against the route's schemas and build the request to send. */
   private plan(method: string, path: string, args: CallArgs): { route: V1Route; call: Call; args: CallArgs } {
     const route = findV1Route(method, path);
@@ -193,14 +200,15 @@ export class V1Core {
     if (args.signal?.aborted) ctl.abort();
     else args.signal?.addEventListener("abort", onAbort, { once: true });
     // A machine command waits 30 s: the hub's own 504 (past its 25 s wait for the machine) must be able to arrive before we give up.
-    const ms = this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000);
+    const ms = stream ? this.silenceMs : (this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000));
     let timedOut = false;
-    const handle = stream
-      ? undefined
-      : setTimeout(() => {
-          timedOut = true;
-          ctl.abort();
-        }, ms);
+    const handle =
+      stream && !limited(ms)
+        ? undefined
+        : setTimeout(() => {
+            timedOut = true;
+            ctl.abort();
+          }, ms);
     let res: Response;
     try {
       res = await this.fetchFn(url, {
@@ -329,8 +337,7 @@ export class V1Core {
   }
 
   /**
-   * One SSE route as parsed events that survive a dropped connection: reconnects from the last frame id (backoff, at most 8 failures in a row;
-   * a silent connection is dropped and retried without counting towards that),
+   * One SSE route as parsed events that survive a dropped connection: reconnects from the last frame id (backoff, at most 8 failures in a row),
    * stops at `[DONE]`, a clean close with nothing received, or abort. A 4xx or other non-transient error is thrown; `resync` is yielded.
    */
   async *stream(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<unknown> {
@@ -345,10 +352,9 @@ export class V1Core {
       try {
         const fresh = args0.freshQuery?.();
         const attempt = { ...args0, ...(fresh ? { query: { ...args0.query, ...fresh } } : {}), ...(lastId !== undefined ? { lastEventId: lastId } : {}) };
-        for await (const f of this.frames(method, path, attempt)) {
+        for await (const f of this.frames(method, path, attempt, () => (silences = 0))) {
           got++;
           failures = 0;
-          silences = 0;
           if (f.id !== undefined) {
             lastId = f.id;
             args0.onEventId?.(f.id);
@@ -384,7 +390,8 @@ export class V1Core {
     }
   }
 
-  async *frames(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<{ id?: string; data: string }> {
+  /** One SSE route: the raw frames (`data` is the frame payload); throws when the stream goes silent. */
+  async *frames(method: string, path: string, args0: CallArgs = {}, onBytes?: () => void): AsyncGenerator<{ id?: string; data: string }> {
     const { route, call, args } = this.plan(method, path, args0);
     const hook: { close?: () => void } = {};
     const res = await this.send(route, call, args, true, hook);
@@ -397,8 +404,9 @@ export class V1Core {
     let buf = "";
     try {
       for (;;) {
-        const { done, value } = await readWithin(reader.read(), this.opts.streamSilenceMs ?? 70_000);
+        const { done, value } = await readWithin(reader.read(), this.silenceMs);
         if (done) break;
+        onBytes?.();
         buf += dec.decode(value, { stream: true });
         let i: number;
         while ((i = buf.indexOf("\n\n")) >= 0) {
@@ -417,13 +425,9 @@ export class V1Core {
         }
       }
     } finally {
-      // A consumer that stops early (break, return, throw) must not leave the body open or the abort listener attached.
-      try {
-        await reader.cancel?.();
-      } catch {
-        /* already closed */
-      }
+      // Abort first and don't await the cancel: on a dead connection it may never settle.
       hook.close?.();
+      reader.cancel?.()?.catch(() => {});
       args0.onDisconnect?.();
     }
   }

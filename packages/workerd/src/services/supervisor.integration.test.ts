@@ -592,6 +592,55 @@ describe("Supervisor.restartWolf", { timeout: 20_000 }, () => {
     }
   });
 
+  it.each(["socket", "tcp"] as const)("two overlapping restarts start one wolfd, and a request after the start restarts again (%s)", async (transport) => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    const settled = async () => {
+      await until(() => sup!.status()[0].state === "online", 8000, "back online");
+      await new Promise((r) => setTimeout(r, 500));
+      return lines.filter((l) => l.includes("spawned pid")).length;
+    };
+    await Promise.all([sup.restartWolf("alpha"), sup.restartWolf("alpha")]);
+    expect(await settled()).toBe(2);
+    const alive = () => lines.filter((l) => l.includes("spawned pid")).length - lines.filter((l) => l.includes("exited")).length;
+    await sup.restartWolf("alpha");
+    await sup.restartWolf("alpha");
+    const before = await settled();
+    expect(alive()).toBe(1);
+    await sup.restartWolf("alpha");
+    expect(await settled()).toBe(before + 1);
+    expect(alive()).toBe(1);
+  });
+
+  it("restarts the unit again for a request made while systemd is restarting it", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const lines: string[] = [];
+    let restarts = 0;
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    const run = async (args: string[]) => {
+      if (args[0] === "restart" && ++restarts === 1) await gate;
+      return args[0] === "show" ? `inv-${restarts}\n` : "";
+    };
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, wolfdUnits: true, systemctl: run, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    const first = sup.restartWolf("alpha");
+    await until(() => restarts === 1, 5000, "systemctl restart");
+    const later = sup.restartWolf("alpha");
+    await new Promise((r) => setTimeout(r, 200));
+    open();
+    expect(await Promise.all([first, later])).toEqual([{ invocation: "inv-1" }, { invocation: "inv-2" }]);
+    await sup.whenSettled();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(lines.filter((l) => l.includes("spawned pid")).length - lines.filter((l) => l.includes("exited")).length).toBe(1);
+  });
+
   it("takes the place of a crash restart that is already waiting", async () => {
     const m = makeWolves("alpha");
     root = m.root;

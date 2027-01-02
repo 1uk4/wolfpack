@@ -76,6 +76,8 @@ export interface SupervisorOptions {
   log?: (line: string) => void;
 }
 
+type RestartResult = { invocation?: string; unconfirmed?: true };
+
 export interface ChildStatus {
   name: string;
   state: ChildState;
@@ -126,6 +128,9 @@ class Child {
   restarts = 0;
   failures = 0;
   nextRestartAt: number | null = null;
+  launches = 0;
+  lastRestart: Promise<RestartResult> | undefined;
+  joinable: Promise<RestartResult> | undefined;
   startedAt = 0;
   saving = false;
   savedAt = 0;
@@ -320,10 +325,11 @@ export class Supervisor implements WolfRegistry {
     c.adopted = false;
     c.nextRestartAt = null;
     c.startedAt = Date.now();
+    const launch = ++c.launches;
     if (this.transport === "socket") {
-      void this.adoptOrSpawn(c).catch((e: unknown) => {
+      void this.adoptOrSpawn(c, launch).catch((e: unknown) => {
         this.line(c, `supervisor: launch failed: ${e instanceof Error ? e.message : String(e)}`);
-        if (!this.stopping && c.state === "starting" && !c.proc) this.scheduleRestart(c);
+        if (!this.stopping && c.launches === launch && c.state === "starting" && !c.proc) this.scheduleRestart(c);
       });
       return;
     }
@@ -334,10 +340,11 @@ export class Supervisor implements WolfRegistry {
    * Socket mode: a live wolfd already answering on the wolf's socket is an orphan of a previous workerd — adopt it
    * (never a second wolfd on the same den). A socket file nobody answers on is stale: remove it, then spawn.
    */
-  private async adoptOrSpawn(c: Child): Promise<void> {
+  private async adoptOrSpawn(c: Child, launch: number): Promise<void> {
     const sock = c.config.serve.socket;
-    if (await probeSocket(sock)) {
-      if (this.stopping || c.state !== "starting") return;
+    const live = await probeSocket(sock);
+    if (this.stopping || c.launches !== launch || c.state !== "starting") return;
+    if (live) {
       c.adopted = true;
       c.url = UNIX_PREFIX + sock;
       c.state = "online";
@@ -345,7 +352,6 @@ export class Supervisor implements WolfRegistry {
       this.watchAdopted(c, sock);
       return;
     }
-    if (this.stopping) return;
     if (existsSync(sock)) {
       try {
         rmSync(sock, { force: true });
@@ -460,7 +466,18 @@ export class Supervisor implements WolfRegistry {
    * wolfd@<name>` and count as restarted only if the unit's InvocationID changed; the wrapper is re-run afterwards. Plain children are stopped
    * and spawned once: the crash restart their exit schedules is dropped. An adopted wolfd outside a unit cannot be restarted from here.
    */
-  async restartWolf(name: string): Promise<{ invocation?: string; unconfirmed?: true }> {
+  restartWolf(name: string): Promise<RestartResult> {
+    const c = this.children.get(name);
+    if (c?.joinable && !this.stopping) return c.joinable;
+    const again = () => this.restartNow(name, () => (c!.joinable = undefined));
+    const run: Promise<RestartResult> = (c?.lastRestart ? c.lastRestart.then(again, again) : again()).finally(() => {
+      if (c?.joinable === run) c.joinable = undefined;
+    });
+    if (c) c.joinable = c.lastRestart = run;
+    return run;
+  }
+
+  private async restartNow(name: string, starting: () => void): Promise<RestartResult> {
     const c = this.children.get(name);
     if (!c) throw new Error(`no such wolf ${name}`);
     if (this.stopping) throw new Error("workerd is shutting down");
@@ -473,6 +490,7 @@ export class Supervisor implements WolfRegistry {
     c.nextRestartAt = null;
     c.failures = 0;
     if (!this.wolfdUnits) {
+      starting();
       this.spawnChild(c);
       return {};
     }
@@ -483,6 +501,7 @@ export class Supervisor implements WolfRegistry {
     // The window is a couple of systemctl calls long, and the unit itself is restarted by systemd meanwhile.
     try {
       const before = await invocation(); // a failing first read throws here, before anything is restarted
+      starting();
       await sc(["restart", unit]);
       let after: string;
       try {

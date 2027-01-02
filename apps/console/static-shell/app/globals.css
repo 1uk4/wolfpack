@@ -325,6 +325,26 @@ main {
   }
 }
 
+/* Phone: list to thread slides in from the right, back from the left. No fill mode, so no transform stays on the content. */
+@keyframes wp-slide-forward {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes wp-slide-back {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-slide="forward"] [data-testid="thread-content"] {
+    animation: wp-slide-forward 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  [data-slide="back"] [data-testid="sidebar-page"] {
+    animation: wp-slide-back 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
 /* "Send anyway?" button: the label cross-fades and the button widens when armed, narrows when disarmed. */
 @keyframes wp-swap-in {
   from {

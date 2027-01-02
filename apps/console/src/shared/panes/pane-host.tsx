@@ -10,6 +10,7 @@ import { dragsRoute, draggedRoute } from "./route-drag";
 import { PaneScope, useLayout, usePane, type PaneController } from "./pane-context";
 import { PaneHeader, PaneHeaderProvider } from "./pane-header";
 import { resolvePaneRoute } from "./resolve";
+import { useSlide } from "./use-slide";
 
 /** Loaded only when the flag is on (a compile-time constant), so a product build carries no catalogue chunk. */
 // The flag test is inline and literal so the bundler drops the import() (and the catalogue chunk) from a product build.
@@ -36,6 +37,15 @@ export function ratioWithin(ratio: number, width: number, first: { min: number; 
   const hi = Math.min(first.max, width - second.min) / width;
   if (lo > hi) return base;
   return clampRatio(Math.min(hi, Math.max(lo, base)));
+}
+
+function PaneContent({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
+  const slide = useSlide(usePane().route, systems);
+  return (
+    <div className="contents" data-slide={slide}>
+      <PaneBody systems={systems} pair={pair} />
+    </div>
+  );
 }
 
 function PaneBody({ systems, pair }: { systems: readonly SystemManifest[]; pair?: ReactNode }): ReactNode {
@@ -232,7 +242,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
               <PaneScope index={i}>
                 <PaneHeaderProvider>
                   <PaneHeader systems={systems} />
-                  <PaneBody systems={systems} pair={pair} />
+                  <PaneContent systems={systems} pair={pair} />
                 </PaneHeaderProvider>
               </PaneScope>
             </section>

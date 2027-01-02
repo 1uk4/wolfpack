@@ -567,6 +567,7 @@ function ThreadPageBody({
             >
               {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
               <div
+                data-testid="thread-content"
                 className="relative flex min-h-0 flex-1 flex-col overflow-clip"
                 style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
               >

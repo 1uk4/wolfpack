@@ -521,6 +521,16 @@ html[data-motion="off"] *::after {
     overscroll-behavior: none;
     max-width: 100vw;
   }
+  /* The iOS home-screen app lays the page out short by the status bar inset when that bar is see-through. A root of the full height makes it use the
+     whole screen. svh keeps the short value, so this never grows past the screen, and adds nothing when the page starts below the bar. */
+  @media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+      html,
+      body {
+        height: min(100lvh, calc(100svh + var(--safe-top)));
+      }
+    }
+  }
   main {
     overflow-x: clip;
     overflow-y: auto;
@@ -549,6 +559,15 @@ html[data-motion="off"] *::after {
     right: 0;
     bottom: 0;
     height: var(--wp-vvh, auto);
+  }
+  /* Keyboard open: everything sized by these fits the visible area, and the tab bar leaves instead of riding on top of the keyboard. */
+  :root[data-keyboard] {
+    --viewport-h: var(--wp-vvh);
+    --tab-bar-h: 0px;
+    --safe-bottom: 0px;
+  }
+  :root[data-keyboard] nav[aria-label="Phone"] {
+    display: none;
   }
   [data-testid="thread-chat"] {
     height: 100%;

@@ -319,6 +319,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let activityFeedTimer: ReturnType<typeof setInterval> | undefined;
   let outboxFlusher: OutboxFlusher | undefined;
   let usagePoster: UsagePoster | undefined;
+  let limitsPoster: ReturnType<typeof createLimitsPoster> | undefined;
   let kbDirect: KbDirectOptions | undefined;
   let signingTimer: ReturnType<typeof setInterval> | undefined;
   if (hubCfg) {
@@ -327,14 +328,14 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
       const stateDir = opts.configDir ?? workerdConfigDir();
       const readPack = async () => (await usageClient.pack.get()).pack;
-      const limitsPoster = createLimitsPoster({
+      const limits = (limitsPoster = createLimitsPoster({
         machine: hubCfg.hostId,
         wolves: wolfLimitsSource(supervisor),
         postLimits: (body) => usageClient.usage.recordLimits({ body }),
         enabled: async () => hubSummariesEnabled(await readPack().catch(() => null), hubCfg.hostId),
         stateFile: join(stateDir, "limits-posted"),
         log,
-      });
+      }));
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
         ...(priceOverride ? { priceOverride } : {}),
@@ -342,7 +343,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         client: usageClient,
         wolves: wolfUsageSource(supervisor, hubCfg.hostId),
         stateFile: join(stateDir, "usage-posted.json"),
-        onTick: () => limitsPoster.tick(),
+        onTick: () => limits.tick(),
         log,
         readPack,
         intervalMs: usageOpts.intervalMs,
@@ -795,6 +796,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     const children = supervisor.stop();
     await outboxFlusher?.stop();
     clearTimeout(usageStart);
+    limitsPoster?.stop();
     await usagePoster?.stop();
     await link?.stop();
     await server.close();

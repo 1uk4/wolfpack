@@ -33,6 +33,8 @@ cat /opt/wolfpack/update/status.json
 ```
 
 ## Roll back
+Before going back to a release without the locked helper, follow [Before you take Wolfpack back to 0.2.1](../../packages/helper/install.md#before-you-take-wolfpack-back-to-021): decline the waiting helper calls and remove every wolf's helper connections.
+
 An unhealthy new version is rolled back automatically (`state: rolled-back`). To go back to the previous version yourself: Roll back in the console, `wolfpack update rollback <machine>`, or on the host:
 ```
 systemctl start wolfpack-update@rollback.service

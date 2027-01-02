@@ -348,14 +348,55 @@ describe("updater interrupted job", () => {
     try {
       u.run();
       await u.done();
-      expect(u.status()).toMatchObject({ state: "failed", errorCode: expect.any(String) });
+      expect(u.status()).toMatchObject({ state: "failed", errorCode: "install" });
     } finally {
       chmodSync(updateDir(root), 0o755);
     }
     await u.resume();
-    expect(readStatus(root)).toMatchObject({ state: "failed" });
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "install" });
     expect(u.run()).toMatchObject({ ok: true, started: true });
     await u.done();
+  });
+
+  async function failUnwritten() {
+    publish("1.1.0");
+    const root = path.join(dir, "root");
+    const blocker = path.join(updateDir(root), `status.json.${process.pid}.tmp`);
+    const o: Partial<UpdaterDeps> = {
+      wolves: { names: () => ["wolfa"], busy: async () => true },
+      sleep: async () => {
+        mkdirSync(blocker);
+        throw new Error("boom");
+      },
+    };
+    const { u } = mk(o);
+    u.run();
+    await u.done();
+    expect(readStatus(root)?.state).toBe("waiting-idle");
+    return { u, root, o, unblock: () => rmSync(blocker, { recursive: true }) };
+  }
+
+  it("writes a held failure over waiting-idle on resume, so a restarted process does not retry it", async () => {
+    const { u, root, o, unblock } = await failUnwritten();
+    unblock();
+    await u.resume();
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "install" });
+    expect(mk(o).u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: false });
+  });
+
+  it("refuses an automatic run while a failure is only held in memory", async () => {
+    const { u } = await failUnwritten();
+    expect(u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: false });
+    await u.done();
+  });
+
+  it("lets a newer status from another process win over a held failure", async () => {
+    const { u, root, unblock } = await failUnwritten();
+    unblock();
+    writeStatus(root, { state: "healthy" }, Date.now() + 1000);
+    expect(u.status()?.state).toBe("healthy");
+    await u.resume();
+    expect(readStatus(root)?.state).toBe("healthy");
   });
 
   it("marks a download left behind by a stopped process as failed, but not while its lock is held", async () => {

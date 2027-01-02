@@ -24,7 +24,17 @@ import {
   versionDir,
   versionsDir,
 } from "./layout.js";
-import { WATCHDOG_STALE_MS, acquireLock, idleStatus, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger, type WaitingOn } from "./status.js";
+import {
+  WATCHDOG_STALE_MS,
+  acquireLock,
+  idleStatus,
+  readStatus,
+  updateDir,
+  writeStatus,
+  type UpdateStatus,
+  type UpdateTrigger,
+  type WaitingOn,
+} from "./status.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 import { createFleetDrain, type Look, type Wolves } from "./fleet-drain.js";
 
@@ -80,7 +90,7 @@ type RunResult = { ok: true; started: boolean; message?: string } | { ok: false;
 
 const SWITCH_LEASE_SECONDS = 900;
 const SOURCE_MESSAGE = "This machine runs from source. Update it with `wolfpack runtime update`.";
-/** Failure codes that say nothing about the bundle (the network or the manifest): auto-update retries after them. */
+/** Failure codes that say nothing about the bundle (network, manifest, a stopped process): auto-update retries after them. */
 const TRANSIENT = new Set(["manifest", "network", "downgrade-refused", "interrupted"]);
 const IN_JOB = new Set<UpdateStatus["state"]>(["checking", "downloading", "verifying", "installing"]);
 
@@ -94,7 +104,7 @@ export interface Updater {
   done(): Promise<void>;
   /** Start-up: repairs a broken `wolfpack` link and converts a plain install dir (once). Returns the current version. */
   init(): string | null;
-  /** Start-up: reconciles an update whose watchdog died. Never acts while the watchdog is alive. */
+  /** Start-up: settles a job that stopped or could not save its failure, or a dead watchdog's update. Never judges beside a live watchdog. */
   resume(): Promise<void>;
   status(): UpdateStatus | undefined;
   /** The version running in this process's install dir, or null (source mode / plain dir). */
@@ -160,6 +170,11 @@ export function createUpdater(d: UpdaterDeps): Updater {
     unsaved = undefined;
     return written;
   };
+  function current(): UpdateStatus | undefined {
+    const disk = readStatus(d.root);
+    if (unsaved && disk && disk.updatedAt > unsaved.updatedAt) unsaved = undefined;
+    return unsaved ?? disk;
+  }
   function fail(errorCode: string, error: string): void {
     const patch: Partial<UpdateStatus> = {
       state: "failed",
@@ -186,7 +201,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
 
   /** A channel switch that came up healthy stores its channel (once: the trigger is cleared after). A rollback or failure never reaches here, so the old channel stays. */
   function applyChannelSwitch(): void {
-    const st = readStatus(d.root);
+    const st = current();
     if (!d.saveChannel || !st || st.state !== "healthy" || st.trigger !== "channel" || !st.channel) return;
     try {
       if (d.subscription().channel !== st.channel) d.saveChannel(st.channel);
@@ -499,7 +514,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
     } catch (e) {
       return { ok: false, code: "unsupported", message: (e as Error).message };
     }
-    const st = readStatus(d.root);
+    const st = current();
     if (a.trigger === "auto" && st && !a.clearFailed && (st.state === "rolled-back" || (st.state === "failed" && !TRANSIENT.has(st.errorCode ?? ""))))
       return { ok: true, started: false, message: "the last update failed and has not been acknowledged" };
     const release = lock();
@@ -539,7 +554,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
       return { ok: true, started: true };
     },
     subscribed(channel) {
-      const st = readStatus(d.root);
+      const st = current();
       if (busy || st?.state !== "waiting-idle" || st.trigger !== "channel" || st.channel === channel) return;
       set({
         state: "idle",
@@ -560,7 +575,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
     init,
     status: () => {
       applyChannelSwitch();
-      const st = unsaved ?? readStatus(d.root);
+      const st = current();
       const off = d.subscription().mode === "off";
       if (st?.state !== "waiting-idle" || !(st.blocked || (off && !busy))) return st;
       return { ...st, blocked: off ? "stays" : "retries" };
@@ -573,14 +588,13 @@ export function createUpdater(d: UpdaterDeps): Updater {
     isSource,
     async resume() {
       applyChannelSwitch();
-      const st = readStatus(d.root);
-      if (!busy && st && IN_JOB.has(st.state)) {
+      const st = current();
+      if (!busy && st && (unsaved || IN_JOB.has(st.state))) {
         const release = lock();
         if (!release) return;
         try {
-          const left = readStatus(d.root);
-          if (left && IN_JOB.has(left.state))
-            fail(unsaved?.errorCode ?? "interrupted", unsaved?.error ?? "the update stopped before it finished");
+          const left = current();
+          if (left && (unsaved || IN_JOB.has(left.state))) fail(unsaved?.errorCode ?? "interrupted", unsaved?.error ?? "the update stopped before it finished");
         } finally {
           release();
         }

@@ -33,14 +33,14 @@ function nextBuild({ root, recording, out }) {
   });
 }
 
-export async function ensureExport({ root, recording, save, build = nextBuild }) {
+export async function ensureExport({ root, recording, build = nextBuild }) {
   const home = path.join(root, "node_modules/.cache/wolfpack-debug-console", recording ? "recording" : "plain");
   const dir = path.join(home, "site");
   const stampFile = path.join(home, "stamp.json");
   const code = fingerprint(root);
   const answer = ({ commit, dirty }, reused) => ({
     dir,
-    ...codeAt(root, save),
+    ...codeAt(root),
     consoleExportCommit: commit,
     consoleExportDirty: dirty,
     build: "static-export",

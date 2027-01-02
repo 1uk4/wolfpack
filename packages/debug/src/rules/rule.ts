@@ -38,6 +38,7 @@ const SILENCE = STARTING_LIMITS["recording: longest gap between samples beyond r
 export function recorded(run: Run, src: DebugRecord["src"], sample: string, from: number, until: number): boolean {
   const samples = named(run, src, sample).filter((r) => r.t >= from && r.t <= until);
   const blocks = run.records.filter((r) => r.src === src && (r.name === "long-task" || r.name === "loop.delay.max"));
+  if (!samples.length) return false;
   const edges = [from, ...samples.map((r) => r.t).sort((a, b) => a - b), until];
   return edges.slice(1).every((end, i) => end - edges[i]! - sum(blocks.filter((b) => b.t > edges[i]! && b.t <= end).map((b) => b.ms!)) <= SILENCE);
 }

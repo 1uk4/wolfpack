@@ -9,12 +9,14 @@ const KEEP_MS = 7 * 86_400_000;
 const MAX_POST = 256 * 1024;
 const MAX_RUN = 20 * 1024 * 1024;
 
-export function codeAt(cwd, leaveOut) {
+// Saved run files are output, not code, wherever in the tree they were saved.
+const RUN_FILES = ":(exclude,glob)**/????-??-??T??-??-??-???Z-*.jsonl";
+
+export function codeAt(cwd) {
   const git = (at, ...args) => execFileSync("git", args, { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
   try {
     const root = git(cwd, "rev-parse", "--show-toplevel").trim();
-    const inside = leaveOut && path.relative(root, fs.existsSync(leaveOut) ? fs.realpathSync(leaveOut) : path.resolve(leaveOut));
-    const paths = ["--", ".", ...(inside && !inside.startsWith("..") ? [`:(exclude)${inside}`] : [])];
+    const paths = ["--", ".", RUN_FILES];
     const commit = git(root, "rev-parse", "--short=12", "HEAD").trim();
     if (!git(root, "status", "--porcelain", ...paths)) return { commit, dirty: false };
     const hash = createHash("sha256").update(git(root, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv", ...paths));

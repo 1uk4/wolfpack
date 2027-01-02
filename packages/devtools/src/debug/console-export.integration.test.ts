@@ -45,6 +45,12 @@ describe("console export for debug runs", () => {
     expect(changed).toMatchObject({ reused: false, dirty: true });
     expect(fs.readFileSync(path.join(changed.dir, "index.html"), "utf8")).toBe("build 2");
 
+    write("apps/console/page.ts", "one");
+    write("1x/2030-01-02T03-58-03-449Z-185418.jsonl", "{}");
+    write("10x/2030-01-02T04-06-43-902Z-187528.jsonl", "{}");
+    expect(await ensureExport({ root, recording: true, build })).toMatchObject({ dirty: false });
+    write("apps/console/page.ts", "two");
+
     write("packages/hubd/new.ts", "one");
     const hub = await ensureExport({ root, recording: true, build });
     write("packages/hubd/new.ts", "two");

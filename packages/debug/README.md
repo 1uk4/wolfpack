@@ -74,8 +74,8 @@ node packages/devtools/src/debug/run.mjs rules <before> --after <after>   # both
 The limits are starting limits, all in `src/rules/limits.ts`: change a number there. Runs are grouped by data size; runs of one call must share build type, conditions and commit. Seven rules are judged per size; the
 growth rule needs two sizes, which may differ in nothing else. A verdict is `pass`, `fail` or `not proven`: fewer than 3 runs, a
 1-minute load at start or end of at least the CPU count, dropped records or missing data are always `not proven`, and so is
-a pass of "no long block" or "idle" where a source's regular samples stop for longer than recorded blocks explain. There is no
-overall score. `--save` adds three quiet windows (before work, idle, page told it is hidden) and waits for a quiet host.
+any rule's pass where the console, wolf or hub's regular samples are absent or stop for longer than recorded blocks explain
+(idle also needs them across each quiet window). There is no overall score. `--save` adds three quiet windows (before work, idle, page told it is hidden) and waits for a quiet host.
 
 A rule is a file in `packages/debug/src/rules/` plus one line in its `index.ts`. Today "send only what changed" and "waits are
 named, needed, and overlap" cannot pass, and "after any fault the view equals the record" can pass or fail only for runs with

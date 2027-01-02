@@ -29,7 +29,7 @@ export const requests: Probe = (emit) =>
       ms: e.duration,
       bytes,
       ...(trace && /^[0-9a-f]{16}$/.test(trace) ? { trace } : {}),
-      ...(thread && /^[A-Za-z0-9_.:~/-]{1,80}$/.test(thread) ? { ids: { thread } } : {}),
+      ...(thread && /^[A-Za-z0-9][A-Za-z0-9_.:~/-]{0,79}$/.test(thread) ? { ids: { thread } } : {}),
       ...(route ? { tags: { route } } : {}),
     });
   });

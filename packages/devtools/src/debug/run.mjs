@@ -51,7 +51,7 @@ if (values.save && values.recording === "off") throw new Error("--save needs rec
 const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "usage", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
 execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
 const recording = values.recording !== "off";
-const build = await ensureExport({ root: ROOT, recording, save: values.save && path.resolve(values.save) });
+const build = await ensureExport({ root: ROOT, recording });
 const named = (commit, dirty) => `${commit}${dirty ? " (dirty)" : ""}`;
 console.log(
   `code: commit ${named(build.commit, build.dirty)}; console export from ${named(build.consoleExportCommit, build.consoleExportDirty)}, ${build.reused ? "reused" : "built now"}`,
@@ -77,15 +77,32 @@ const stop = () =>
     .finally(() => fs.rmSync(home, { recursive: true, force: true })));
 let started = false;
 let interrupted;
+let stackDir;
+function force() {
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).trim().split("\n");
+  const table = rows.map((row) => row.trim().split(/\s+/).map(Number));
+  const tree = [process.pid];
+  for (const parent of tree) tree.push(...table.filter(([, ppid]) => ppid === parent).map(([pid]) => pid));
+  for (const pid of tree.slice(1))
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  for (const dir of [home, stackDir]) if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  process.exit(130);
+}
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.on(signal, () => (interrupted ??= stop().then(() => process.exit(started && action === "serve" ? 0 : 130))));
+  process.on(signal, () => {
+    if (interrupted && signal === "SIGINT") force();
+    interrupted ??= stop().then(() => process.exit(started && action === "serve" ? 0 : 130));
+  });
 const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, faults, settle: Boolean(values.save) };
 const stack = await startDebugStack({ ...options, onStart: (early) => (stopStack = early) }).catch(async (e) => {
   await interrupted;
-  await stop();
+  fs.rmSync(home, { recursive: true, force: true });
   throw e;
 });
 stopStack = stack.stop;
+stackDir = stack.dir;
 started = true;
 if (stack.data) console.log(`made-up data ${values.size} (sizes taken from one pack): ${JSON.stringify(stack.data)}`);
 
@@ -93,6 +110,7 @@ if (action === "serve") console.log(`console: ${stack.console}\nsign in: ${stack
 else
   try {
     const { check } = await import("./check.mjs");
+    process.env.TMPDIR = home;
     console.log(
       JSON.stringify(
         await check(stack, {
@@ -104,7 +122,6 @@ else
           queued: Number(values.queued),
           recording,
           save: values.save && path.resolve(values.save),
-          tmpDir: home,
           onBrowser: (close) => (closeBrowser = close),
         }),
       ),

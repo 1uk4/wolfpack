@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DebugRecord, RunHeader } from "../record.js";
+import { rules } from "./index.js";
 import { compareRuns, judgeRuns, parseRun } from "./judge.js";
 import type { Run } from "./rule.js";
 
@@ -26,6 +27,13 @@ const verdictOf = (set: Run[], rule: string) =>
 
 const everySecond = (src: DebugRecord["src"], name: string, from: number, to: number) =>
   Array.from({ length: (to - from) / 1000 + 1 }, (_, i) => rec(from + i * 1000, src, name, { kind: "sample", ms: 2 }));
+
+const whole = (records: DebugRecord[]) => {
+  const to = Math.max(1, ...records.map((r) => r.t + (r.name.startsWith("window.") ? r.ms! : 0)));
+  const alive = (src: DebugRecord["src"], name: string) =>
+    Array.from({ length: Math.floor(to / 1000) + 1 }, (_, i) => rec(1 + i * 1000, src, name, { kind: "sample", ms: 0 }));
+  return [...records, ...alive("console", "recorder.cost"), ...alive("wolf", "loop.delay.max"), ...alive("hub", "loop.delay.max")].sort((a, b) => a.t - b.t);
+};
 
 const blocks = [rec(10, "console", "long-task", { ms: 450 }), rec(11, "wolf", "loop.delay.max", { ms: 5 }), rec(12, "hub", "loop.delay.max", { ms: 5 })];
 
@@ -107,16 +115,16 @@ describe("the eight rules", () => {
 
   it("fails growth when the same event costs more with more history", () => {
     expect(verdictOf([...runs(apply(3)), ...runs(apply(30), larger)], "work per event")).toMatchObject({ result: "fail", runs: 6 });
-    expect(verdictOf([...runs(apply(3)), ...runs(apply(3.5), larger)], "work per event").result).toBe("pass");
-    expect(verdictOf([...runs(apply(10)), ...runs(apply(13), larger)], "work per event").result).toBe("pass");
-    expect(verdictOf([...runs(apply(1)), ...runs(apply(2.5), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(whole(apply(3))), ...runs(whole(apply(3.5)), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(whole(apply(10))), ...runs(whole(apply(13)), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(whole(apply(1))), ...runs(whole(apply(2.5)), larger)], "work per event").result).toBe("pass");
     expect(() => judgeRuns([...runs(apply(3)), ...runs(apply(3), { ...larger, build: "next-dev" })])).toThrow("build type");
     const stream = (ms: number) => [
       ...apply(3),
       rec(20, "console", "request", { trace: "s" }),
       rec(20, "hub", "request", { ms, trace: "s", tags: { route: "/v1/threads/:id/stream", stage: "GET" } }),
     ];
-    expect(verdictOf([...runs(stream(100)), ...runs(stream(9000), larger)], "work per event").result).toBe("pass");
+    expect(verdictOf([...runs(whole(stream(100))), ...runs(whole(stream(9000)), larger)], "work per event").result).toBe("pass");
   });
 
   const calls = (route: string, n: number) =>
@@ -135,6 +143,16 @@ describe("the eight rules", () => {
     expect(grownTo([...apply(3), ...calls("/v1/threads", 2)], [...apply(3), ...calls("/v1/threads", 20)])).toBe("fail");
   });
 
+  const cutAt = (to: number, records: DebugRecord[]) => whole(records).filter((r) => r.src !== "console" || r.name !== "recorder.cost" || r.t <= to);
+
+  it("does not pass growth when the console stopped before the larger size's events", () => {
+    const events = (n: number) => Array.from({ length: n }, (_, i) => rec(100 + i * 100, "console", "event.text-delta", { ms: 1 }));
+    const later = rec(20_000, "wolf", "submit", { ms: 1 });
+    const small = runs(whole([...events(100), later]));
+    const big = runs(cutAt(300, [...events(2), later]), larger);
+    expect(verdictOf([...small, ...big], "work per event").result).toBe("not proven");
+  });
+
   const request = (t: number, trace: string, route: string, method: string) => [
     rec(t, "console", "request", { trace, tags: { route }, ids: { thread: "w1/home" } }),
     rec(t, "hub", "request", { trace, tags: { route, stage: method } }),
@@ -144,7 +162,7 @@ describe("the eight rules", () => {
 
   it("fails one read when a send is followed by the same read twice", () => {
     expect(verdictOf(runs([...send, ...request(300, "c", "/v1/threads/:id", "GET"), turnEnd]), "one action").result).toBe("fail");
-    expect(verdictOf(runs([...send, ...request(300, "c", "/v1/threads/:id", "PUT"), turnEnd]), "one action").result).toBe("pass");
+    expect(verdictOf(runs(whole([...send, ...request(300, "c", "/v1/threads/:id", "PUT"), turnEnd])), "one action").result).toBe("pass");
   });
 
   it("does not pass one read when a send or a read has no hub record", () => {
@@ -155,9 +173,27 @@ describe("the eight rules", () => {
     );
   });
 
+  it("does not pass one read when the console recorded nothing after the send", () => {
+    const later = rec(20_000, "wolf", "submit", { ms: 1 });
+    expect(verdictOf(runs(cutAt(1001, [...send, turnEnd, later])), "one action").result).toBe("not proven");
+  });
+
+  it("applies the same to a rule it has never heard of, and leaves its fail alone", () => {
+    let result: "pass" | "fail" = "pass";
+    rules.push({ name: "made up", judge: () => ({ result, measured: [] }) });
+    try {
+      expect(verdictOf(runs(whole(send)), "made up").result).toBe("pass");
+      expect(verdictOf(runs(send), "made up").result).toBe("not proven");
+      result = "fail";
+      expect(verdictOf(runs(send), "made up").result).toBe("fail");
+    } finally {
+      rules.pop();
+    }
+  });
+
   it("does not count reads of routes whose target is not recorded", () => {
     const item = (t: number, trace: string) => request(t, trace, "/v1/work/:id/record", "GET");
-    expect(verdictOf(runs([...send, ...item(300, "c"), ...item(400, "d"), turnEnd]), "one action").result).toBe("pass");
+    expect(verdictOf(runs(whole([...send, ...item(300, "c"), ...item(400, "d"), turnEnd])), "one action").result).toBe("pass");
   });
 
   it("fails changed-only on an identical answer and never passes without one", () => {
@@ -176,7 +212,7 @@ describe("the eight rules", () => {
 
   it("judges the idle and unseen windows, and not without them", () => {
     const alive = inWindows("console", "recorder.cost");
-    expect(verdictOf(runs([...marks, ...quiet, ...alive]), "idle and unseen").result).toBe("pass");
+    expect(verdictOf(runs(whole([...marks, ...quiet, ...alive])), "idle and unseen").result).toBe("pass");
     expect(verdictOf(runs([...marks, ...quiet, ...inWindows("console", "recorder.cost", 3)]), "idle and unseen").result).toBe("not proven");
     expect(verdictOf(runs([...marks, ...inWindows("wolf", "cpu", 3), ...alive]), "idle and unseen").result).toBe("not proven");
     const polling = [2000, 3000, 4000].map((t) => rec(20_000 + t, "console", "request"));
@@ -195,7 +231,8 @@ describe("the eight rules", () => {
       ...samples("memory.heap", "wolf", [50 * MB, after * MB], "bytes"),
       ...samples("memory.heap", "console", [20 * MB, 20 * MB], "bytes"),
     ];
-    expect(verdictOf(runs(heaps(52)), "memory").result).toBe("pass");
+    expect(verdictOf(runs(whole(heaps(52))), "memory").result).toBe("pass");
+    expect(verdictOf(runs(heaps(52)), "memory").result).toBe("not proven");
     expect(verdictOf(runs(heaps(90)), "memory").result).toBe("not proven");
     expect(verdictOf(runs(heaps(52).filter((r) => r.src !== "console")), "memory").result).toBe("not proven");
   });
@@ -223,7 +260,7 @@ describe("the eight rules", () => {
     const faulted = (...records: DebugRecord[]) => verdictOf(runs(records, { conditions: ["fault-events-drop-every-5"] }), "after any fault");
     const found = faulted(part("reply-words", "same"), part("sent-messages", "nothing-recorded"));
     expect(found.result).toBe("not proven");
-    expect(faulted(part("reply-words", "same")).result).toBe("pass");
+    expect(faulted(...whole([part("reply-words", "same")])).result).toBe("pass");
     expect(found.measured).toEqual([
       "reply-words: differed in 0 of 3 runs",
       "sent-messages: not proven, the record held nothing to compare",

@@ -42,6 +42,12 @@ describe("requests probe", () => {
     assert.equal(traced("some text of a reply"), undefined);
   });
 
+  it("drops a thread id the record shape refuses, and keeps the request", () => {
+    const [fact] = record(["http://h/v1/threads/~x"]);
+    assert.equal(fact!.ids, undefined);
+    assert.ok(parseRecord({ v: 1, src: "console", ...fact }));
+  });
+
   it("names every hub route with a pattern the record shape accepts, and an unknown path without one", () => {
     const urls = V1_ROUTES.filter((r) => r.path !== "/pair").map((r) => `http://h${r.path.replace(/:[A-Za-z]+/g, "x1")}`);
     const facts = record([...urls, "http://h/v1/nope/secret-name"]);

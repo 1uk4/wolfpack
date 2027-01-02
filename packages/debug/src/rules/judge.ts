@@ -2,7 +2,7 @@ import { parseRecord, type RunHeader } from "../record.js";
 import { growth, growthName } from "./growth.js";
 import { rules } from "./index.js";
 import { STARTING_LIMITS } from "./limits.js";
-import { type Finding, named, notProven, type Run, spread, sum, type Verdict } from "./rule.js";
+import { type Finding, named, notProven, recorded, type Run, spread, sum, type Verdict } from "./rule.js";
 
 const NEEDED = STARTING_LIMITS["runs needed for a verdict"];
 
@@ -48,8 +48,25 @@ function doubt(runs: Run[]): string | undefined {
   if (runs.some((r) => r.records.some((x) => x.name === "recorder.dropped"))) return "the recorder dropped records";
 }
 
-function verdict(rule: string, runs: Run[], finding: () => Finding): Verdict {
-  const found = finding();
+function stopped(run: Run): string[] {
+  const from = Math.min(...run.records.map((r) => r.t));
+  const until = Math.max(...run.records.map((r) => r.t + (r.name.startsWith("window.") ? r.ms! : 0)));
+  const work = run.records.filter((r) => r.name.startsWith("window.") || (r.src === "wolf" && r.name === "submit"));
+  const loaded = Math.min(...(work.length ? work : named(run, "console", "recorder.cost")).map((r) => r.t));
+  return [
+    ...(recorded(run, "console", "recorder.cost", loaded, until) ? [] : ["console"]),
+    ...(["wolf", "hub"] as const).filter((src) => !recorded(run, src, "loop.delay.max", from, until)),
+  ];
+}
+
+function complete(found: Finding, runs: Run[]): Finding {
+  if (found.result !== "pass") return found;
+  const silent = [...new Set(runs.flatMap(stopped))];
+  return silent.length ? notProven(`stopped recording partway in a run: ${silent.join(", ")}`, found.measured) : found;
+}
+
+function verdict(rule: string, runs: Run[], finding: () => Finding, judged = runs): Verdict {
+  const found = complete(finding(), judged);
   const why = doubt(runs);
   const recorderMs = Object.fromEntries(
     (["console", "hub", "wolf"] as const).map((src) => [src, spread(runs.map((run) => sum(named(run, src, "recorder.cost").map((r) => r.ms!))))]),
@@ -81,8 +98,11 @@ export function judgeRuns(runs: Run[]): { dataSize: RunHeader["dataSize"]; verdi
   const sets = sizes.map((set) => ({ dataSize: set[0]!.header.dataSize, verdicts: rules.map((rule) => verdict(rule.name, set, () => rule.judge(set))) }));
   const pair = sizes.length === 2 ? ordered(sizes[0]!, sizes[1]!) : undefined;
   const fewest = [...sizes].sort((a, b) => a.length - b.length)[0]!;
-  const grown = verdict(growthName, pair ? (pair[0].length < pair[1].length ? pair[0] : pair[1]) : fewest, () =>
-    pair ? growth(...pair) : notProven("needs runs at two recorded data sizes, one larger in every count"),
+  const grown = verdict(
+    growthName,
+    pair ? (pair[0].length < pair[1].length ? pair[0] : pair[1]) : fewest,
+    () => (pair ? growth(...pair) : notProven("needs runs at two recorded data sizes, one larger in every count")),
+    pair?.flat(),
   );
   const load = (pair ? pair.flat() : runs).map((r) => loadOf(r.header));
   const high = pair && (doubt(pair[0]) ?? doubt(pair[1]));

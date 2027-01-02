@@ -1,4 +1,4 @@
-/** Answered pages of paged cards an owner message superseded, kept on disk so a restart still shows them: `<den>/superseded/<threadId>.json`. */
+/** Cards closed without a transcript entry, with their progress, so a restart keeps them closed: `<den>/superseded/<threadId>.json`. */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { SettledProgress } from "./thread-cards.js";

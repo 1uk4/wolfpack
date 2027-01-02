@@ -249,6 +249,17 @@ describe("hubd export / import", () => {
     expect(existsSync(join(target, "workspaces", "wolfpack", "shape.json.1.ab.tmp"))).toBe(false);
   });
 
+  it("imports an archive with no workspaces tree, as an older version made it", async () => {
+    const s = await seed();
+    const out = join(mk(), "hub.tar");
+    const { manifest } = exportHub({ dataDir: s.dir, out });
+    expect([...manifest.dirs, ...manifest.files.map((f) => f.path)].filter((p) => p.startsWith("workspaces"))).toEqual([]);
+    const target = join(mk(), "t");
+    importHub({ dataDir: target, in: out });
+    expect(existsSync(join(target, "ledger", "work-events.jsonl"))).toBe(true);
+    expect(existsSync(join(target, "workspaces"))).toBe(false);
+  });
+
   it("imports into an existing empty directory", async () => {
     const s = await seed();
     const out = join(mk(), "hub.tar");

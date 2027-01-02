@@ -12,7 +12,7 @@
  *                                    The file is append-only and fsynced per add; export reads it under the work-writer lock (no hub running), and a torn last line is skipped on load, so a raw copy is safe.
  *                                    Imported 0600 (it holds stored answers), unlike the other files.
  *   pack-skills/*.json               the pack-wide skills (current text, revisions, deleted records). workspaces/**.json likewise (shapes, instructions, standards). Other files in either (*.tmp) are skipped.
- *                                    A hubd from before either tree refuses such an archive ("disallowed") and writes nothing; formatVersion stays 1, since older archives still import unchanged.
+ *                                    A hubd that lacks a tree the archive holds refuses it ("disallowed") and writes nothing; formatVersion stays 1, since older archives still import unchanged.
  *   kb-rev/**                        KB revision counters, change logs and manifests (import gives each domain a NEW epoch, so workers resync)
  * EXCLUDED: run/ (locks, run file, KB commit journal: process state), tmp/ (write scratch), and anything else (e.g. a
  * DEV-SNAPSHOT marker, other kb/ops lanes, other ledger/ files); they are reported in `skipped`.

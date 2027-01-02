@@ -135,7 +135,7 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
   const record = await (await fetch(`${hub.url}/v1/work/${id}/record`, { headers: cast.operator })).text();
   expect(record).toContain("ok · ");
   expect(record).toContain("needs a look");
-  expect(record).toContain("src:t-loop-2");
+  expect(await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).text()).toContain("src:t-loop-2");
   expect(((await (await act(cast.operator, "attention/clear")).json()) as { cleared: boolean }).cleared).toBe(true);
   expect(await needs()).toEqual([]);
 

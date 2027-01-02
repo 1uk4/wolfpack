@@ -37,6 +37,16 @@ describe("compactRecord", () => {
     expect(r.ok && r.after).toBe(out.length);
   });
 
+  it("shows the model no source comment, batch ones included", async () => {
+    const body = ["## Record", "", "- 10:01 [alpha\u00b7change] one <!-- src[batch]: a@2026-10-27T10:00:00.000Z -->", L(2, "change", "b")].join("\n");
+    const store = new InMemoryWorkRecordStore({ i: { id: "i", title: "Item", kind: "task", stage: "in_build", body } });
+    let prompt = "";
+    const engine = { call: async (_step: string, _schema: unknown, o: { prompt: string }) => ((prompt = o.prompt), { lines: [] }) } as never;
+    await compactRecord({ store, engine, id: "i", cap: 100, src: "alpha" });
+    expect(prompt).toContain("one");
+    expect(prompt).not.toContain("src[batch]");
+  });
+
   it("keeps a distilled marker whose line the model did not cite", async () => {
     const body = [
       "## Record",

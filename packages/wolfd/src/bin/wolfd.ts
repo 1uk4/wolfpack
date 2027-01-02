@@ -16,6 +16,10 @@ import { isSupervised, startWolf } from "../wolfd/run.js";
 
 const USAGE = "usage: wolfd --config <wolf.yaml> [--socket <path> | --port N]";
 const guard = installCrashGuard(process, "wolfd");
+for (const stream of [process.stdout, process.stderr])
+  stream.on("error", (e: NodeJS.ErrnoException) => {
+    if (e.code !== "EPIPE") throw e;
+  });
 
 const supervisorPipe = process.env[SIGN_IN_PIPE_ENV] === "3";
 delete process.env[SIGN_IN_PIPE_ENV];

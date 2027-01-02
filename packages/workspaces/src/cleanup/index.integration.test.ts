@@ -89,18 +89,53 @@ describe("cleanup", () => {
     idx.close();
   });
 
-  it("reports a squash-merged branch that git refuses to delete instead of force-deleting it", async () => {
+  it("only reports a squash-merged branch, with the reason", async () => {
     const p = wt("feat/squash");
     repo.commitFile("s.txt", "s\n", "s", p);
     repo.git(["merge", "--squash", "feat/squash"]);
     repo.git(["commit", "-q", "-m", "squash s"]);
     const idx = mk();
     const plan = await planCleanup(idx, repo.dir);
-    expect(action(plan, p)).toBe("remove-worktree+branch");
+    expect(action(plan, p)).toBe("report-only");
+    const reasons = plan.items.find((i) => i.path === p)!.reasons.join("; ");
+    expect(reasons).toContain("its commits are not in main");
+    expect(reasons).not.toContain("safe to delete");
     const res = await applyCleanup(idx, repo.dir, plan.token, [p]);
     expect(res[0].ok).toBe(false);
     expect(existsSync(p)).toBe(true);
     expect(branches()).toContain("feat/squash");
+    idx.close();
+  });
+
+  it("never offers a branch with unmerged commits, even one already merged into home but not into its feature branch", async () => {
+    const thread = wt("feat/t"),
+      kid = wt("feat/t--kid");
+    repo.commitFile("k.txt", "k\n", "k", kid);
+    repo.git(["merge", "--no-ff", "-q", "-m", "merge kid", "feat/t--kid"]);
+    const idx = mk();
+    const plan = await planCleanup(idx, repo.dir);
+    expect(action(plan, kid)).toBe("report-only");
+    const res = await applyCleanup(idx, repo.dir, plan.token, [kid]);
+    expect(res[0].ok).toBe(false);
+    expect(branches()).toContain("feat/t--kid");
+    idx.close();
+  });
+
+  it("refuses at apply when the base no longer holds the planned commits, only their content", async () => {
+    const p = wt("feat/moved");
+    repo.commitFile("m.txt", "m\n", "m", p);
+    const before = repo.git(["rev-parse", "main"]);
+    repo.git(["merge", "--no-ff", "-q", "-m", "merge moved", "feat/moved"]);
+    const idx = mk();
+    const plan = await planCleanup(idx, repo.dir);
+    expect(action(plan, p)).toBe("remove-worktree+branch");
+    repo.git(["reset", "-q", "--hard", before]);
+    repo.git(["merge", "--squash", "feat/moved"]);
+    repo.git(["commit", "-q", "-m", "squash m"]);
+    const res = await applyCleanup(idx, repo.dir, plan.token, [p]);
+    expect(res[0]).toMatchObject({ ok: false, reason: expect.stringContaining("not force-deleting") });
+    expect(existsSync(p)).toBe(true);
+    expect(branches()).toContain("feat/moved");
     idx.close();
   });
 

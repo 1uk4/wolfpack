@@ -69,6 +69,7 @@ const strip = (t: string) =>
   t
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/\b\d{4}-\d{2}-\d{2}(?:[ T]\d\d:\d\d(?::[\d.]+Z?)?)?/g, " ")
+    .replace(/\b(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/g, " ")
     .replace(/\[[orl]\d+\]/g, " ");
 const matches = (t: string, re: RegExp) => uniq([...t.matchAll(re)].map((m) => (m[1] ?? m[0]).replace(/[.,:;]+$/, "")));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -118,6 +119,8 @@ const wordsOf = (s: string) =>
       .match(/[a-z0-9]{3,}/g) ?? [],
   );
 
+const MIN_SHARED = 3;
+
 /** Each doubtful input sentence whose closest output sentence states the claim without any hedge, or not at all. */
 function lostDoubt(input: string, output: string): LostDoubt[] {
   const outs = sentences(output).map((s) => ({ s, words: wordsOf(s) }));
@@ -125,7 +128,10 @@ function lostDoubt(input: string, output: string): LostDoubt[] {
     const phrases = hedgesIn(sentence).map((p) => p.toLowerCase());
     if (!phrases.length) return [];
     const words = wordsOf(sentence);
-    const scored = outs.map((o) => ({ ...o, share: [...words].filter((w) => o.words.has(w)).length / Math.max(1, Math.min(words.size, o.words.size)) }));
+    const scored = outs.flatMap((o) => {
+      const shared = [...words].filter((w) => o.words.has(w)).length;
+      return shared < Math.min(MIN_SHARED, words.size) ? [] : [{ ...o, share: shared / Math.max(1, Math.min(words.size, o.words.size)) }];
+    });
     const close = scored.filter((o) => o.share >= 0.5).sort((a, b) => b.share - a.share);
     if (close[0] && hedgesIn(close[0].s).length) return [];
     return [{ sentence: sentence.slice(0, 240), phrases, now: close[0]?.s.slice(0, 240) ?? "" }];

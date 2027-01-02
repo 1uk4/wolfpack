@@ -34,7 +34,7 @@ import { baseSystem, type EvalCase } from "./runner.js";
 const { values: v } = parseArgs({ options: { "wolf-home": { type: "string" }, out: { type: "string" } } });
 if (!v["wolf-home"] || !v.out) throw new Error("usage: build --wolf-home <dir> --out <file>");
 const home = v["wolf-home"];
-const out = outsideRepo(v.out);
+const out = outsideRepo(v.out, home);
 const den = join(home, "den");
 
 const DOUBT = /\b(likely|probably|untested|not tested|reported|unverified|not checked|suspect\w*|might|appears|unclear|not confirmed)\b/gi;
@@ -107,17 +107,23 @@ for (const { id, r } of records.slice(0, 5)) {
   add(`distill-${id}`, "distill", await capture((engine) => distillTopic(engine, input, lintNothing)), `${t.title}\n${t.summary}\n${r.rawBody}`);
 }
 
-const words = (t: string) => new Set(t.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+const FILLER = new Set(["from", "with", "into", "that", "this", "wolfpack"]);
+const words = (t: string) => new Set((t.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !FILLER.has(w)));
 const related = (a: string, b: string) => [...words(a)].filter((w) => words(b).has(w)).length;
-for (const [i, { id, r }] of records.slice(5, 10).entries()) {
+const SAME_SUBJECT = 3;
+const pool = records.slice(5);
+const title = (x: (typeof records)[number]): string => x.r.outputs[0].title;
+const merges = pool
+  .flatMap((x) => {
+    const [best] = records.filter((y) => y.id !== x.id).sort((a, b) => related(title(x), title(b)) - related(title(x), title(a)) || a.id.localeCompare(b.id));
+    return best && related(title(x), title(best)) >= SAME_SUBJECT ? [{ ...x, partner: best }] : [];
+  })
+  .slice(0, 2);
+const plain = pool.filter((x) => !merges.some((m) => m.id === x.id)).slice(0, 5 - merges.length);
+for (const { id, r, partner } of [...merges, ...plain.map((x) => ({ ...x, partner: undefined }))]) {
   const o = r.outputs[0];
-  const other =
-    i < 2
-      ? records
-          .filter((x) => x.id !== id)
-          .sort((a, b) => related(o.title, b.r.outputs[0].title) - related(o.title, a.r.outputs[0].title) || a.id.localeCompare(b.id))[0]
-      : undefined;
-  const e = other?.r.outputs[0];
+  const e = partner?.r.outputs[0];
+  if (e) console.log(`merge: "${o.title}" into "${e.title}"`);
   const existing = e ? `---\nid: kb-wolfpack-eval001\ntitle: ${e.title}\n---\n${e.body}` : undefined;
   const got = await capture((engine) =>
     produceEntry(engine, {
@@ -200,6 +206,7 @@ if (batch) {
     for (const t of [...topics.values()].slice(0, 3)) copyFileSync(t.file, join(memoryRoot, "s1", t.file.slice(t.file.lastIndexOf("/") + 1)));
     const built = buildConsolidationPrompt({
       wolfDen: tmp,
+      wolfHome: home,
       sessionTopics: { memoryRoot, sessionId: "s1" } as never,
       observations: batch,
       domainCtx: domainContext,

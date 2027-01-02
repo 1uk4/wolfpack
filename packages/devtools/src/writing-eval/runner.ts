@@ -235,7 +235,11 @@ export async function runPlanned(
         maxRetries: ATTEMPTS - 1,
       });
       const u = r.usage;
-      const costUsd = u.costUsd || priceUsd(p.model, u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0), u.outputTokens);
+      const sent = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
+      const silent = !sent && !u.outputTokens && !u.costUsd;
+      const costUsd = silent ? worstUsd([p]) : u.costUsd || priceUsd(p.model, sent, u.outputTokens);
+      if (silent)
+        console.warn(`WARNING: ${key(p.c.id, p.run)} reported no tokens and no cost; counting its worst case $${costUsd.toFixed(2)} toward the limit`);
       results.push({ ...base, output: r.data, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd });
       spentUsd += costUsd;
     } catch (e) {

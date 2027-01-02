@@ -6,6 +6,7 @@
  *   run.js compare baseline.json new.json
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { createAdapter } from "@wolfpack/engine";
@@ -64,7 +65,7 @@ async function run(): Promise<void> {
   );
   if (v["dry-run"]) return;
 
-  const out = outsideRepo(v.out!);
+  const out = outsideRepo(v.out!, dirname(v.wolf!));
   if (existsSync(out) && !v.resume) throw new Error(`${v.out} exists: pass --resume to finish it, or choose another file`);
   const previous = existsSync(out) ? json<RunFile>(out) : undefined;
 

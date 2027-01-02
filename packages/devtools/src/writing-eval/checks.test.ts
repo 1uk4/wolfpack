@@ -28,6 +28,17 @@ describe("checkText", () => {
   });
 });
 
+describe("checkText (fragments and stamps)", () => {
+  it("does not let a heading stand in for the sentence that kept the doubt", () => {
+    const c = checkText("The valve likely sticks in cold weather.", "Valve\nThe valve likely sticks in cold weather.");
+    expect(c.lostDoubt).toEqual([]);
+  });
+
+  it("does not report a clock stamp as a lost number", () => {
+    expect(checkText("14:05 The drain waits 45 seconds.", "The drain waits.").lostNumbers).toEqual(["45"]);
+  });
+});
+
 describe("proseOf", () => {
   it("joins the text of a structured output and leaves out ids and source refs", () => {
     expect(proseOf({ lines: [{ kind: "finding", text: "Valve sticks.", from: ["o1"] }] })).toBe("Valve sticks.");

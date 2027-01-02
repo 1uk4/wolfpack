@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import type { KnowledgeAdapter } from "@wolfpack/engine";
 import { compareRuns } from "./report.js";
-import { plan, runPlanned, type EvalCase, type Models, type RunOptions } from "./runner.js";
+import { outsideRepo } from "./paths.js";
+import { plan, runPlanned, worstUsd, type EvalCase, type Models, type RunOptions } from "./runner.js";
 
 const models: Models = { main: { model: "claude-opus-5-6" }, smart: { model: "claude-sonnet-5-6" }, fast: { model: "claude-haiku-5-5" } };
 const cases: EvalCase[] = [
@@ -41,6 +45,26 @@ describe("writing eval run", () => {
     expect(resumed.spentUsd).toBeCloseTo(0.7);
   });
 
+  it("counts a call that reports no usage at its worst case and warns", async () => {
+    const silent: KnowledgeAdapter = {
+      extract: async () => ({ data: {} as never, usage: { step: "", model: "", inputTokens: 0, outputTokens: 0, costUsd: 0, timestamp: "" } }),
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const planned = plan(cases, { ...options, only: "distill" }).slice(0, 1);
+    const run = await runPlanned(silent, planned, 8);
+    expect(run.spentUsd).toBe(worstUsd(planned));
+    expect(run.spentUsd).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("refuses to write inside the wolf's den", () => {
+    const home = mkdtempSync(join(tmpdir(), "writing-eval-test-"));
+    expect(() => outsideRepo(join(home, "den", "run.json"), home)).toThrow("den");
+    expect(outsideRepo(join(home, "scratch", "run.json"), home)).toMatch(/run\.json$/);
+    rmSync(home, { recursive: true, force: true });
+  });
+
   it("compares two runs: length change and the doubt the new output newly lost", async () => {
     const one = plan(cases, { ...options, only: "distill" });
     const base = await runPlanned(fake({ text: "The valve likely sticks." }, 0.01), one, 8);
@@ -48,6 +72,14 @@ describe("writing eval run", () => {
     const report = compareRuns(base, next);
     expect(report).toContain("length -29.2%");
     expect(report).toContain('newly doubt lost (likely): "The valve likely sticks." -> "The valve sticks."');
+  });
+
+  it("refuses to compare a case recorded with different models", async () => {
+    const only = { ...options, only: "distill" };
+    const base = await runPlanned(fake({ text: "x" }, 0.01), plan(cases, only), 8);
+    const other = { ...models, smart: { model: "claude-haiku-5-5" } };
+    const next = await runPlanned(fake({ text: "x" }, 0.01), plan(cases, { ...only, models: other }), 8);
+    expect(compareRuns(base, next)).toContain("d1: NOT COMPARED, the model differs");
   });
 
   it("refuses to compare a case whose input changed, and lists a case one run lacks", async () => {

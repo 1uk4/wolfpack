@@ -4,7 +4,7 @@ Runs saved inputs through the shipped prompts, and later through rewritten ones,
 number, path or doubt, or grows the text. It makes paid model calls: run it by hand, never from a test or CI.
 
 `build.js` writes the private cases from a wolf home through the production code paths; `run.js` runs, checks and
-compares them. Both refuse to write inside the repo. Every reported loss is a candidate for a person to look at.
+compares them. Both refuse to write inside the repo or the wolf's den. Every reported loss is a candidate for a person to look at.
 
 ## How the inputs differ from production
 

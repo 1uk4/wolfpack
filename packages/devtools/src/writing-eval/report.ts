@@ -119,6 +119,7 @@ export function compareRuns(base: RunFile, next: RunFile): string {
       return [];
     }
     if (new Set([...o, ...n].map((r) => r.inputHash)).size > 1) return [`- ${id}: NOT COMPARED, the input changed between the runs`];
+    if (new Set([...o, ...n].map((r) => r.model)).size > 1) return [`- ${id}: NOT COMPARED, the model differs between the runs`];
     const okO = o.filter((r) => !r.error);
     const okN = n.filter((r) => !r.error);
     if (!okO.length || !okN.length) return [`- ${id}: NOT COMPARED, every run failed on one side`];

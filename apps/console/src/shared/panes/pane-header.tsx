@@ -20,6 +20,7 @@ import type { PaneHeaderDecl, SystemManifest } from "../manifest";
 import { useIsWide } from "../ui/use-media";
 import { useMacWindowButtons } from "../shell/electron-chrome";
 import { useSidebarShare } from "../shell/sidebar-state";
+import { threadRouteOf } from "./bar-thread";
 import { useLayout, usePane } from "./pane-context";
 import { resolvePaneRoute } from "./resolve";
 
@@ -260,6 +261,12 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
   const menuActions = hasActions && !inlineActions;
   const menuControls = count > 1;
   const hasStats = has(set.stats);
+  const listRoute = systems.find((s) => s.id === "thread")?.routes[0]?.path;
+  const toList = !wide && listRoute && threadRouteOf(pane.route, systems) !== null ? listRoute : null;
+  const back = () => {
+    if (toList && layout.panes[pane.index]?.history.at(-1) !== toList) ctl.navigate(pane.index, toList);
+    else pane.back();
+  };
   const onSwitch = () => {
     setOpen(false);
     ctl.focus((pane.index + 1) % count);
@@ -274,7 +281,7 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
         data-lights-inset={inset ? "true" : undefined}
         className={`flex min-h-14 items-center gap-2 px-2${hasStats ? " @max-[800px]/pane:flex-wrap @max-[800px]/pane:pb-1.5" : ""}${inset ? " wp-drag wp-lights-gutter" : ""}`}
       >
-        <button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
+        <button type="button" aria-label={toList ? "Back to list" : "Back"} disabled={!toList && !pane.canBack} onClick={back} className={iconBtn}>
           <ArrowLeft className="size-4" />
         </button>
         {inset ? (

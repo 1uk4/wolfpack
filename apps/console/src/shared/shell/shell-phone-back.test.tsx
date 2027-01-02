@@ -1,4 +1,4 @@
-/** Seam: the shell on a phone (src/shared/shell Shell). A thread page shows a floating "Back to list" that opens the full-screen sessions list, as the old console did; other pages and the desktop do not. */
+/** Seam: the shell on a phone (src/shared/shell Shell). A thread page has one Back, in the pane header, which opens the thread list; other pages and the desktop keep the history Back. */
 import { mountView, unmountView, tick, location } from "../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -70,7 +70,7 @@ const view = (
   </SystemsProvider>
 );
 const settle = () => act(async () => void (await tick(40)));
-const back = () => document.querySelector("[data-testid=mobile-back]") as HTMLElement | null;
+const backs = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Back"]')];
 
 beforeEach(() => {
   mem.clear();
@@ -80,29 +80,37 @@ beforeEach(() => {
 afterEach(() => unmountView());
 
 describe("the phone's Back to list", () => {
-  it("shows on a thread page and opens the sessions list; not on other pages or on the desktop", async () => {
+  it("is the only back button on a thread, opens the thread list with no history, and stays plain Back elsewhere", async () => {
     await mountView(view, { hash: "#/threads?id=a", api, prefs });
     await settle();
-    assert.equal(back()?.getAttribute("aria-label"), "Back to list");
+    assert.deepEqual(
+      backs().map((b) => [b.getAttribute("aria-label"), b.disabled]),
+      [["Back to list", false]],
+    );
     await act(async () => {
-      back()!.click();
+      backs()[0]!.click();
       await tick();
     });
-    assert.ok(document.querySelector("[data-testid=sidebar-phone]"));
+    assert.equal(location.hash, "#/threads");
     unmountView();
+    mem.clear();
     await mountView(view, { hash: "#/work", api, prefs });
     await settle();
-    assert.equal(back(), null);
+    assert.deepEqual(
+      backs().map((b) => [b.getAttribute("aria-label"), b.disabled]),
+      [["Back", true]],
+    );
     unmountView();
+    mem.clear();
     desktop = true;
     await mountView(view, { hash: "#/threads?id=a", api, prefs });
     await settle();
-    assert.equal(back(), null);
+    assert.ok(document.querySelector('button[aria-label="Back to list"]') === null);
   });
 });
 
-describe("the phone's Back to list under the connection banner", () => {
-  it("sits below the banner while it shows and returns to the top when it goes", async () => {
+describe("the connection banner", () => {
+  it("publishes its height while it shows and clears it when it goes", async () => {
     const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
     const real = proto.getBoundingClientRect;
     proto.getBoundingClientRect = () => ({ height: 48 });
@@ -117,7 +125,6 @@ describe("the phone's Back to list under the connection banner", () => {
       await settle();
       assert.ok(document.body.textContent?.includes("Reconnecting to the hub"));
       assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "48px");
-      assert.match(back()!.style.top, /var\(--banner-h/);
       unmountView();
       assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
     } finally {

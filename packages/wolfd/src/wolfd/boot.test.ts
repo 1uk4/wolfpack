@@ -164,6 +164,7 @@ describe("startWolf", () => {
     expect(agent.tools).toEqual([
       "ask",
       "ask_revise",
+      "ask_withdraw",
       "bash",
       "edit",
       "kb_map",

@@ -23,3 +23,8 @@ Task update: feature tasks changed
 (Your pending ask question (call call-1) was superseded by this message.)
 (Your pending ask question (call call-2; state when replaced: Q1 => a; Q2 => skipped) was superseded by this message.)
 
+
+
+## open note
+(Your ask questionnaire (call call-3) is still open; do not ask it again. Questions: "Which mode?; Why \"now\"?")
+

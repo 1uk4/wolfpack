@@ -23,7 +23,17 @@ import {
 import { EngineBusyError, type EngineConversation, type SubmitOptions, type ThreadEventDraft } from "@wolfpack/engine/turn";
 import { attachmentExists, imageParts } from "../threads/attachments.js";
 import { isImageOnly } from "./kinds/types.js";
-import { answerText, attachmentIds, dropHiddenAnswers, questionNumbers, validateAnswers, type CardTracker, type ReadyAnswer } from "./cards.js";
+import { openNotes, supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
+import {
+  answerText,
+  attachmentIds,
+  dropHiddenAnswers,
+  questionNumbers,
+  survivesMessage,
+  validateAnswers,
+  type CardTracker,
+  type ReadyAnswer,
+} from "./cards.js";
 import { loadSuperseded, saveSuperseded } from "./superseded-store.js";
 import { HttpError } from "../http-error.js";
 import type { ThreadHost } from "../threads/thread.js";
@@ -104,8 +114,9 @@ export class ThreadCardOps {
       const closed = closedBy.get(callId) ?? "answered";
       const outcome = closed === "answered" ? "answered" : "dismissed";
       this.host.emitWolf({ type: "card-settled", threadId: this.id, callId, outcome, closed });
-      this.port.emit({ type: "card-settled", callId, outcome, closed, ...(progress.get(callId) ?? {}) });
-      this.port.relayToAncestors({ type: "card-settled", callId, outcome, closed });
+      const withdrawn = this.cards.withdrawn.has(callId) ? { withdrawn: true as const } : {};
+      this.port.emit({ type: "card-settled", callId, outcome, closed, ...withdrawn, ...(progress.get(callId) ?? {}) });
+      this.port.relayToAncestors({ type: "card-settled", callId, outcome, closed, ...withdrawn });
     }
     for (const [callId, card] of live) {
       if (this.announced.has(callId)) continue;
@@ -124,6 +135,22 @@ export class ThreadCardOps {
     this.port.emit({ type: "card-pending", card });
     this.host.emitWolf({ type: "card-pending", card });
     this.port.relayToAncestors({ type: "card-pending", card });
+  }
+
+  /** The cards an outgoing message closes (mid-turn: paged only), its head notes, and the questionnaires it leaves open. */
+  messageNotes(owner: boolean, running: boolean): { closing: PendingCard[]; head: string; stays: string[] } {
+    const pending = this.cards.pending();
+    const closing = pending.filter((p) => !survivesMessage(p.card) && (!running || p.card.paged));
+    const stays = owner ? pending.filter((p) => p.card.meta?.stays === true) : [];
+    const head =
+      supersededNotes(closing.map((p) => this.supersededOf(p))) +
+      openNotes(stays.map((p) => ({ callId: p.callId, labels: p.card.fields.map((f) => f.label) })));
+    return { closing, head: escapeSkillHeaders(head), stays: stays.map((p) => p.callId) };
+  }
+
+  writePast(callIds: readonly string[]): void {
+    const ready = this.cards.writePast(callIds);
+    if (ready.length) this.resolveCard(ready[0]!.callId, ready).catch((e) => this.host.onError(e));
   }
 
   supersededOf(p: PendingCard): { tool: string; callId: string; detail?: string; paged?: true } {
@@ -497,7 +524,8 @@ export class ThreadCardOps {
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
     if (!pending) {
-      if (!this.supersededIds.has(callId) && !this.supersededProgress.has(callId)) throw new HttpError("not_found", `card ${callId}`);
+      if (!this.supersededIds.has(callId) && !this.supersededProgress.has(callId) && !this.cards.withdrawn.has(callId))
+        throw new HttpError("not_found", `card ${callId}`);
       // A stale card a message already superseded: dismissing it from the composer is a no-op, never an error.
       return { messageId: `card-${callId}`, disposition: "queued" };
     }

@@ -18,13 +18,14 @@ import { pinToComposer as pinToComposerBack, clearPins, getPins, subscribePins, 
  */
 import { createPortal } from "react-dom";
 import { ArrowUpIcon, Loader2Icon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react";
-import type { Attachment } from "@wolfpack/protocol";
+import type { Attachment, PendingCard } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { bindingForAction, formatBinding } from "../ui/keyboard";
 import type { AttachedRef } from "../thread/chat-bar";
 import { appendTranscript } from "../../systems/thread/model/dictation";
 import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/attachments";
-import { keyAction, mergeEdit, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
+import { isSupersedable } from "./chat-bar-cards";
+import { keyAction, mergeEdit, mergeRestore, replaceHint, staysOpen } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
 import { AttachmentChips } from "../../systems/thread/views/attachment-chips";
@@ -46,12 +47,12 @@ export interface ChatBarComposerProps {
   target: AttachedRef;
   title: string;
   /** The attached thread's open cards (paged asks included): the hint says what a typed message does to them. */
-  openCards?: readonly { card: { tool: string; paged?: boolean } }[];
+  openCards?: readonly (Pick<PendingCard, "source"> & { card: { tool: string; paged?: boolean } })[];
   /** A card is open: the send button reads "Reply instead". */
   cardOpen?: boolean;
   /** True while a send is in flight (the swap pill waits, so a failed send still has this composer to restore into). */
   onSending?: (v: boolean) => void;
-  /** A free-text send went out: any open card is superseded. */
+  /** A free-text send went out: open cards are superseded, except a questionnaire that stays. */
   onReplied?: () => void;
   /** The bar's own dictation run. */
   dictation: BarDictation;
@@ -105,8 +106,9 @@ export default function ChatBarComposer({
   const api = useAttachedThread()!;
   const busy = api.working || running;
   const key = target.threadId;
-  // An open ask: the bar stays a chat line to the thread (a message closes the questions). With nothing answered yet, typing makes Send a plain message; once answered, the button is Submit and the bar's text is left alone.
-  const plain = !!noteMode?.action && !noteMode.action.answered;
+  // An open ask: the bar stays a chat line to the thread (a message closes the questions, unless they stay open). With nothing answered yet, or questions that stay open, typing makes Send a plain message; otherwise the button is Submit and the bar's text is left alone.
+  const closesAsk = openCards?.some((c) => c.card.paged === true && isSupersedable(c));
+  const plain = !!noteMode?.action && (!noteMode.action.answered || !closesAsk);
   // Docked into an answer, the composer is that answer's, never the note: its Done must not be swallowed by note mode.
   const [draftValue, setValue] = useState("");
   const pins = useSyncExternalStore(subscribePins, getPins, getPins);
@@ -128,7 +130,8 @@ export default function ChatBarComposer({
   const items = dock ? shownItems : ownItems;
   const waiting = !dock && api.pageAttachments?.threadId === target.threadId && items.length === 0 ? api.pageAttachments.count : 0;
   const text = value.trim();
-  const hint = dock ? null : plain ? (text !== "" ? "Message the thread (closes the questions)" : null) : replaceHint(openCards);
+  const plainHint = `Message the thread (${closesAsk ? "closes the questions" : "questions stay open"})`;
+  const hint = dock ? null : plain ? (text !== "" ? plainHint : null) : replaceHint(openCards.filter((c) => staysOpen(c) || isSupersedable(c)));
   // The count of images held (error chips excluded) is the thread's pending attachments, as the page composer published it (TH-01.35).
   const pending = ownItems.filter((c) => c.status !== "error").length;
   const { setPageAttachments } = api;

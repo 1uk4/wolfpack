@@ -27,7 +27,7 @@ import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
 
-/** The human operator typing into a child: answers (and supersedes) the child's open question. The parent agent's messages and wolfd's own prompts never do. */
+/** The human operator typing into a child: answers the child's open question. The parent agent's messages and wolfd's own prompts never do. */
 const OPERATOR = { origin: "owner", viaManager: true } as const;
 // The manager's reply to a relayed card counts as the owner's, but the owner did not type it: it invokes no /<skill>.
 const MANAGER_REPLY = { ...OPERATOR, typed: [] } as const;
@@ -233,7 +233,7 @@ async function sendOne(
     ctx.persist();
   }
   try {
-    const as = from === "owner" ? OPERATOR : thread.cards.pending().length > 0 ? MANAGER_REPLY : PARENT_AGENT;
+    const as = from === "owner" ? OPERATOR : thread.cards.holdingBack().length > 0 ? MANAGER_REPLY : PARENT_AGENT;
     const typed = [...ownerTyped(kept), ...(from === "owner" ? [text] : [])];
     const input = [...kept.map((m) => m.text), text].join("\n\n");
     const ack = await thread.submit(input, whenBusy, refs, kept.length ? { ...as, typed } : as);

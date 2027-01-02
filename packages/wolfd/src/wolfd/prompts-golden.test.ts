@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import { discoverAgents, PROMPTS, resolvePrompt } from "@wolfpack/agents";
 import { expectGolden } from "@wolfpack/engine/dist/golden.js";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE, NO_TERMINAL_MESSAGE } from "@wolfpack/engine/providers/dropped-call.js";
+import { openNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { answerText, supersededNotes } from "./cards/cards.js";
 import { composeProjectContext } from "./context/context.js";
 import { childInstructions, describeChange, piDurableCompactionPrompts } from "@wolfpack/prompts";
@@ -92,6 +93,7 @@ describe("A main wolf prompt", () => {
         { tool: "ask", callId: "call-1" },
         { tool: "ask", callId: "call-2", detail: "Q1 => a;  Q2 => skipped", paged: true },
       ])}`,
+      `## open note\n${openNotes([{ callId: "call-3", labels: ["Which mode?", 'Why\n"now"?'] }])}`,
     ].join("\n\n");
     expectGolden(dir, "A-main-wolf/injected-strings.txt", out);
   });

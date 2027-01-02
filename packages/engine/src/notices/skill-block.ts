@@ -16,7 +16,7 @@ export const skillBlock = (body: string): string => (body ? `[skill-invocation c
 
 /** Superseded notes and notices may still be in front (a note whose card was already closed is not stripped). */
 const HEAD =
-  /^((?:(?:\(Your pending [^\n]*? question \(call [^\n]*?\) was superseded by this message\.\)\n)+\n|(?:Task|Context) update: [^\n]*\n\n)*)\[skill-invocation chars=(\d+) sha256=([0-9a-f]{16})\]\n/;
+  /^((?:(?:\(Your (?:pending [^\n]*? question \(call [^\n]*?\) was superseded by this message\.|ask questionnaire \(call [^\n]*?\) is still open;[^\n]*)\)\n)+\n|(?:Task|Context) update: [^\n]*\n\n)*)\[skill-invocation chars=(\d+) sha256=([0-9a-f]{16})\]\n/;
 
 const JOINER = "\u2060";
 

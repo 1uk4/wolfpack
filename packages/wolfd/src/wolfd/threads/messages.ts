@@ -30,7 +30,7 @@ import {
 import { answerValue, survivesMessage } from "../cards/cards.js";
 import { stripSkillBlock } from "@wolfpack/engine/notices/skill-block.js";
 import { blocksOf, markCut, settleCut } from "./transcript/cut-reply.js";
-import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
+import { stripOpenNotes, stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
 
@@ -267,6 +267,11 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
           (list[i].objects ??= []).push({ ...shown, rev: 1, seq, ...pinFields(), ...(call.textOffset !== undefined ? { textOffset: call.textOffset } : {}) });
       }
       const card = cardOfToolMessage(entry.model?.[0]);
+      if (card?.revises && card.meta?.withdraw) {
+        const calls = list.flatMap((m) => m.tools ?? []).reverse();
+        const asked = calls.find((c) => c.callId === card.revises && c.card && !c.closed);
+        if (asked) Object.assign(asked, { dismissed: true, closed: "superseded", withdrawn: true });
+      }
       // An ask_revise result carries a card only as its payload: the call is not itself a pending card.
       if (card && !card.revises) call.card = card;
       return;
@@ -279,6 +284,8 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       for (let i = list.length - 1; i >= 0; i--) {
         const call = [...(list[i].tools ?? [])].reverse().find((c) => c.callId === callId);
         if (!call) continue;
+        delete call.withdrawn;
+        delete call.dismissed;
         if (skipped) {
           // `dismissed` stays true for clients that predate `closed`.
           call.dismissed = true;
@@ -319,7 +326,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       // wolfd put a note for exactly these cards at the head of the message (server.ts submit): the operator sees what they typed.
       if (replaced.length) m.text = stripSupersededNotes(m.text, replaced);
       // After the superseded notes: wolfd puts notes, then the notice, then a /<skill> block, then the text.
-      m.text = stripSkillBlock(stripTaskNotice(m.text));
+      m.text = stripSkillBlock(stripTaskNotice(stripOpenNotes(m.text)));
     }
     list.push(m);
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CardSchema } from "@wolfpack/protocol";
-import { askProblem, askResult, reviseResult, type AskArgs, type AskQuestion } from "./ask.js";
+import { toDurableResult } from "@wolfpack/engine/providers/durable.js";
+import { askProblem, askResult, reviseResult, withdrawResult, type AskArgs, type AskQuestion } from "./ask.js";
 
 const choice = { label: "A", value: "a", tradeoff: "fast but rigid" };
 const single: AskQuestion = { id: "q1", ask: "Which?", kind: "single", choices: [choice, { label: "B", value: "b", tradeoff: "slow but flexible" }] };
@@ -81,5 +82,18 @@ describe("ask tool schema", () => {
   it("ask_revise marks the card as replacing the remaining pages of that call", () => {
     const r = reviseResult({ callId: "call-1", pages: [{ title: "New", questions: [{ id: "n1", ask: "x", kind: "free" }] }] }, ["q1"]);
     expect(CardSchema.parse((r as { card: unknown }).card)).toMatchObject({ revises: "call-1", paged: true });
+  });
+});
+
+describe("ask_withdraw", () => {
+  it("records the withdrawal without ending the turn, and only a new questionnaire is marked to stay open", () => {
+    expect(toDurableResult(withdrawResult("k")).control).toBeUndefined();
+    expect(CardSchema.parse(withdrawResult("k").card)).toMatchObject({ revises: "k", meta: { withdraw: true } });
+    const asked = askResult(one(single));
+    expect("card" in asked && asked.card.meta).toEqual({ stays: true });
+    const fromChild = askResult(one(single), undefined, true);
+    expect("card" in fromChild && fromChild.card.meta).toBeUndefined();
+    const revised = reviseResult({ callId: "k", pages: one(single).pages });
+    expect("card" in revised && revised.card.meta).toBeUndefined();
   });
 });

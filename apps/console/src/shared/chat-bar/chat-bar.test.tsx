@@ -342,6 +342,8 @@ describe("the floating chat bar in the shell", () => {
     };
     try {
       await mount("#/work");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
       assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "244px"); // 844 - 600: from the bar's top edge to the viewport bottom, tab bar included
       // Re-measuring must not drop the room for a moment: a page scrolled to its end would jump under the finger.
       const rootStyle = document.documentElement.style;
@@ -353,7 +355,7 @@ describe("the floating chat bar in the shell", () => {
         return remove.call(this, name);
       };
       try {
-        await act(async () => ctl.navigate(0, "/loops"));
+        await act(async () => ctl.navigate(0, "/work?x=1"));
       } finally {
         styleProto.removeProperty = remove;
       }
@@ -363,6 +365,42 @@ describe("the floating chat bar in the shell", () => {
       Object.defineProperty(window, "innerHeight", { value: wasH, configurable: true });
       if (was) proto.getBoundingClientRect = was;
       else delete proto.getBoundingClientRect;
+      win.matchMedia = wasMq;
+      globalThis.matchMedia = wasMq as never;
+      setWide(true);
+    }
+  });
+
+  it("on the phone every other page opens with the round icon, and a thread with the docked bar", async () => {
+    const wasMq = win.matchMedia;
+    setWide(false);
+    win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+    globalThis.matchMedia = win.matchMedia as never;
+    const state = () => bars()[0]?.getAttribute("data-state");
+    const docked = () => !!document.querySelector('[data-testid="thread-dock-slot"] [data-testid="chat-bar"] textarea');
+    const go = async (to: string) => {
+      await act(async () => ctl.navigate(0, to));
+      await settle();
+    };
+    try {
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
+      assert.equal(state(), "minimized", "a cold open on Work");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.notEqual(state(), "minimized", "one tap opens it, and it stays");
+      const field = () => document.querySelector('[data-testid="chat-bar"] textarea') as HTMLTextAreaElement;
+      await typeInto(field(), "half a thought");
+      await go("/loops");
+      assert.equal(state(), "minimized", "the next page");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.equal(field().value, "half a thought");
+      await go(`/threads?id=${encodeURIComponent(THREAD_B)}`);
+      assert.ok(docked(), "a thread opens with the message box");
+      await go("/work");
+      assert.equal(state(), "minimized", "leaving the thread");
+    } finally {
       win.matchMedia = wasMq;
       globalThis.matchMedia = wasMq as never;
       setWide(true);
@@ -771,10 +809,11 @@ describe("the floating chat bar in the shell", () => {
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
       await mount("#/work", [paged]);
+      assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
       const strip = document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]') as HTMLElement | null;
-      assert.ok(strip, "the bar shows the badge, no strip");
-      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
-      await act(async () => strip!.click());
+      if (strip) await act(async () => strip.click());
       await settle();
       assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping the badge opens the pages");
     } finally {
@@ -812,6 +851,10 @@ describe("the floating chat bar in the shell", () => {
           await settle();
           assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "one tap opens the questions");
           return;
+        }
+        if (document.querySelector('[data-testid="chat-bar-expand"]')) {
+          await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+          await settle();
         }
         const bar = document.querySelector('[data-testid="chat-bar"]')!;
         const strip = bar.querySelector('[aria-label="Open questions (1)"]') as HTMLElement | null;

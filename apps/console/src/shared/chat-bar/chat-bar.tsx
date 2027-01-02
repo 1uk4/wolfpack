@@ -60,6 +60,8 @@ import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
+import { useBarCollapse } from "../panes/use-bar-collapse";
+import { threadRouteOf } from "../panes/bar-thread";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
 import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
@@ -225,25 +227,9 @@ export function ChatBar() {
   const shown = !!attached && !onOwn && !hidden;
   const docked = onOwn && !!dockSlot && !hidden;
 
-  // Leaving the attached thread's own page collapses the bar to its icon (same thread; a tap expands it, and that stays until the next navigation).
-  // Coming back restores the docked bar, but only if it was this collapse that minimized it.
-  const prevOnPage = useRef(onOwnPage);
-  const autoCollapsed = useRef(false);
-  const setMin = api?.setMinimized;
-  useEffect(() => {
-    const was = prevOnPage.current;
-    prevOnPage.current = onOwnPage;
-    if (!attached || !setMin) return;
-    if (was && !onOwnPage && !swap) {
-      if (!live.current.minimized) {
-        autoCollapsed.current = true;
-        setMin(true);
-      }
-    } else if (!was && onOwnPage && autoCollapsed.current) {
-      autoCollapsed.current = false;
-      setMin(false);
-    }
-  }, [onOwnPage]); // oxlint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
+  const focusedRoute = layout?.panes[layout.focus]?.route ?? "";
+  const page = `${focusedRoute.split("?")[0]} ${threadRouteOf(focusedRoute, systems) ?? ""}`;
+  useBarCollapse({ api, phone: !wide, page, onOwnPage, swapping: !!swap });
 
   // Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
   // mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.

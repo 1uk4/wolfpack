@@ -18,8 +18,6 @@ export * from "./models/tiers.js";
 // (pidAlive is exported as hostPidAlive: sandbox/work-writer already exports another pidAlive)
 export { LOCK_STALE_MS, errCode, startOf, sweepAway, breakStale, locked, pidAlive as hostPidAlive } from "./config/host-lock.js";
 
-export { type SocketHost, refusedSocket } from "./config/socket-owner.js";
-
 // wolf.yaml v2 — schema, loader, discovery, tier resolution
 export * from "./config/wolfconfig/index.js";
 

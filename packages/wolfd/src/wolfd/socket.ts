@@ -2,7 +2,7 @@
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { request } from "node:http";
 import { dirname } from "node:path";
-import { type SocketHost, refusedSocket } from "@wolfpack/engine";
+import { type SocketHost, refusedSocket } from "@wolfpack/engine/socket-owner";
 
 /** GET /v1/wolves on the unix socket at `path`. Only "gone" (nobody listening) makes the socket safe to remove; "silent" may be a busy wolfd. */
 export function probeSocket(path: string, timeoutMs = 1000, host?: SocketHost): Promise<"live" | "gone" | "silent"> {

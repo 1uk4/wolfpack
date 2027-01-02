@@ -1,5 +1,6 @@
 import { keyUsesFileFor } from "@wolfpack/client/node";
-import { resolveEntry, type EntryResolveDeps, type SocketHost } from "@wolfpack/engine";
+import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
+import type { SocketHost } from "@wolfpack/engine/socket-owner";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import type { Socket } from "node:net";

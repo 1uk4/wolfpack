@@ -1,5 +1,5 @@
 import { request } from "node:http";
-import { type SocketHost, refusedSocket } from "@wolfpack/engine";
+import { type SocketHost, refusedSocket } from "@wolfpack/engine/socket-owner";
 
 /** Upstream strings are `http://host:port` (TCP) or `unix:<path>` (socket). */
 export const UNIX_PREFIX = "unix:";

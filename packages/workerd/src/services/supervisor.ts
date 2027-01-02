@@ -120,7 +120,6 @@ function execSystemctl(args: string[]): Promise<string> {
   });
 }
 
-/** Only a timeout holds updates back: runningAt reads every other failure as idle. */
 function silentSocket(name: string, sock: string, reason: string, online: boolean): string {
   const state = online ? "still shown online but cannot be reached" : "offline";
   const held = reason === "timeout" ? ", and updates on this machine are held back until it answers or is stopped" : "";

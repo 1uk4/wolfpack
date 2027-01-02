@@ -156,8 +156,8 @@ describe("G subagent prompts", () => {
     const def = { name: "worker", description: "d", body: "PROFILE BODY" } as never;
     const ws = { path: "/w/feat-x--worker", branch: "feat/x-worker", repo: { mainDir: "/r/main", toplevel: "/r/main" } } as never;
     const out = [
-      "## no worktree\n" + childInstructions(def, "worker-1"),
-      "## worktree of a feature\n" + childInstructions(def, "worker-1", { ws, offLimits: ["/r/main", "/w/feat-x"] }),
+      "## no worktree\n" + childInstructions(def, "worker-1", "/r/main"),
+      "## worktree of a feature\n" + childInstructions(def, "worker-1", "/w/feat-x--worker", { ws, offLimits: ["/r/main", "/w/feat-x"] }),
     ].join("\n\n");
     expectGolden(dir, "G-subagents/child-wrapper.txt", out);
   });

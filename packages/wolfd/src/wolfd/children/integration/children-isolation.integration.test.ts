@@ -34,10 +34,11 @@ const textOf = (c: unknown): string =>
 function scripted(gate?: Promise<void>) {
   const toolResults: string[] = [];
   const parentSystems: string[] = [];
+  const childSystems: string[] = [];
   const step: FauxResponseStep = async (ctx, options) => {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
-    if (!child) parentSystems.push(system);
+    (child ? childSystems : parentSystems).push(system);
     // (a cwd move leaves a system message after the tool result)
     const last = [...ctx.messages].reverse().find((m) => m.role !== "system")!;
     const lastText = textOf(last.content);
@@ -78,7 +79,7 @@ function scripted(gate?: Promise<void>) {
     }
     return fauxAssistantMessage(`CHILD_RESULT(${lastText.slice(0, 30)})`);
   };
-  return { step, toolResults, parentSystems };
+  return { step, toolResults, parentSystems, childSystems };
 }
 
 const agentFile = (name: string, tools: string) =>
@@ -135,6 +136,26 @@ const FEATURE = "work-wolfpack-feat0001";
 /** Slug: the last 7 of the work id, then the thread title (the id itself, with no Work API) cut to 30. */
 const FEATURE_BRANCH = "feat/eat0001-work-wolfpack-feat0001";
 const openFeature = async (w: TestWolf) => (await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE })).id;
+
+it("a sub-agent's instructions name the folder its tools start in: in a worktree, in an existing folder and when resumed", async () => {
+  const { w, s } = await boot();
+  const told = async (words: string, runs: number) => {
+    const before = s.childSystems.length;
+    await say(w, words);
+    await vi.waitFor(() => expect(s.toolResults.filter((t) => t.startsWith("CHILD") || t.startsWith("/"))).toHaveLength(runs), { timeout: 8000 });
+    await settled(w, Math.min(runs, 2));
+    const folder = s.toolResults
+      .filter((t) => t.startsWith("/"))
+      .at(-1)!
+      .trim();
+    expect(s.childSystems.slice(before).at(-1)).toContain(`Your working directory is ${folder}.`);
+    return folder;
+  };
+  const own = await told("spawn writer: PWD", 1);
+  expect(own).not.toBe(repo!.dir);
+  expect(await told("spawn declared: PWD", 2)).toBe(repo!.dir);
+  expect(await told("message writer: PWD", 3)).toBe(own);
+}, 30000);
 
 describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
   it("a drain waits for a merge in progress", async () => {
@@ -636,6 +657,74 @@ describe("feature workspace safety", () => {
     expect(threadsOf(second.w).threads[0].workspace).toBeUndefined();
     await say(second.w, "pwd", feature);
     expect(second.s.toolResults.at(-1)!.trim()).toBe(r.dir);
+  });
+});
+
+describe("an abandon nobody confirmed", () => {
+  type Outcome = { text: string; isError?: boolean };
+  type Manager = {
+    stopByName(c: string, n: string, abandon: boolean): Promise<Outcome>;
+    mergeByName(c: string, n: string, action: string): Promise<Outcome>;
+    abandonInfo(c: string, n: string): Promise<{ unmerged?: number; dirty?: number }>;
+    ctx: { installs: { abort(id: string): void }; resumeIntent: Map<string, number> };
+  };
+
+  async function running() {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { w } = await boot({ gate });
+    await say(w, "spawn writer name=a: SLOW hold");
+    await vi.waitFor(async () => expect((await kids(w))[0]?.state).toBe("running"));
+    const rec = regOf(w).children[0];
+    const sub = (w.wolf.server as unknown as { subagents: Manager }).subagents;
+    const { path, branch } = wsOf(rec);
+    return { w, sub, open, id: String(rec.id), caller: String(w.wolf.conversation.id), path, branch };
+  }
+
+  const late = {
+    "a commit": (path: string) => void repo!.commitFile("late.txt", "late", "late", path),
+    "an unsaved file": (path: string) => writeFileSync(join(path, "late.txt"), "late"),
+  };
+  const refused = (branch: string) =>
+    `Not abandoned: ${branch} has, or may have, unmerged commits or uncommitted files. This call deleted nothing. Call the tool again to have the user asked.`;
+  const kept = (path: string, branch: string) => {
+    expect(readFileSync(join(path, "late.txt"), "utf8")).toBe("late");
+    expect(branches(repo!)).toContain(branch);
+  };
+
+  for (const [what, land] of Object.entries(late)) {
+    it(`stopByName keeps ${what} that lands while the child stops, and says it was stopped`, async () => {
+      const { sub, caller, path, branch } = await running();
+      const abort = sub.ctx.installs.abort.bind(sub.ctx.installs);
+      let landed = false;
+      sub.ctx.installs.abort = (id) => {
+        if (!landed) land(path);
+        landed = true;
+        abort(id);
+      };
+      const res = await sub.stopByName(caller, "a", true);
+      expect(res).toEqual({ isError: true, text: `Sub-agent "a" stopped. Message it with subagent_message to resume it.\n${refused(branch)}` });
+      kept(path, branch);
+    });
+
+    it(`mergeByName abandon keeps ${what} that lands after the gate looked`, async () => {
+      const { w, sub, open, id, caller, path, branch } = await running();
+      sub.ctx.resumeIntent.set(id, 1);
+      open();
+      await vi.waitFor(async () => expect((await kids(w))[0].state).toBe("done"));
+      expect(await sub.abandonInfo(caller, "a")).toMatchObject({ unmerged: 0, dirty: 0 });
+      land(path);
+      expect(await sub.mergeByName(caller, "a", "abandon")).toEqual({ isError: true, text: refused(branch) });
+      kept(path, branch);
+    });
+  }
+
+  it("stopByName refusing before the stop does not claim to have stopped the child", async () => {
+    const { w, sub, open, caller, path, branch } = await running();
+    writeFileSync(join(path, "late.txt"), "late");
+    expect(await sub.stopByName(caller, "a", true)).toEqual({ isError: true, text: refused(branch) });
+    expect((await kids(w))[0].state).toBe("running");
+    open();
   });
 });
 

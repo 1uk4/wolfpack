@@ -169,6 +169,9 @@ describe("worker command guard", () => {
   it("says what was blocked and what to do instead", () => {
     expect(checkWorkerCommand("git push")).toMatch(/git push.*not allowed here\. Instead: pushing and merging are done by the orchestrator; report the branch/);
   });
+  it("names the working folder when refusing git pointed outside it", () => {
+    expect(checkWorkerCommand("git -C /w/other status", "/w/feat-x")).toContain("your shell already starts in /w/feat-x");
+  });
   it("allows an absolute path inside the given cwd", () => {
     expect(checkWorkerCommand("rm -f /w/feat-x/dist/a", "/w/feat-x")).toBeNull();
     expect(checkWorkerCommand("rm /w/other/a", "/w/feat-x")).toMatch(/^Blocked by bash/);

@@ -7,7 +7,7 @@ import { Button, Chip, ConfirmButton } from "../../../shared/ui/page";
 import { Loader2 } from "lucide-react";
 import { useRollbackMachine, useRunMachineUpdate, useUpdatesView } from "../hooks";
 import { rollbackLabel, updateArea, type MachineUpdateInput, type WaitText } from "../model/machine-update";
-import { answered, claimMachine, useSentLocks } from "../update-sent";
+import { answered, claimMachine, clearSentError, useSentLocks } from "../update-sent";
 import { Notice } from "./notice";
 
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
@@ -61,6 +61,7 @@ export function MachineUpdateArea({
   const rollLabel = rollbackLabel(input, area);
   const send = (args: { force?: boolean; clearFailed?: boolean }, msg: string) => {
     setForceSent(args.force === true);
+    if (args.force) clearSentError(machine);
     const claim = args.force ? undefined : claimMachine(machine, rows);
     if (claim !== null) void run.run({ machine, ...args, claim }, msg);
   };

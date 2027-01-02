@@ -109,6 +109,8 @@ function blockedText(s: UpdateState): WaitText {
   };
 }
 
+export const updateFailed = (s: UpdateState | undefined): boolean => s?.state === "failed" || (s?.state === "idle" && s.error !== undefined);
+
 export function updateArea(i: MachineUpdateInput): UpdateArea {
   const can = i.commands.includes("update.run");
   const s = i.state;
@@ -116,7 +118,7 @@ export function updateArea(i: MachineUpdateInput): UpdateArea {
   if (!can) return { kind: "unsupported", why: i.online ? SOURCE_WHY : "Offline." };
   if (i.pending && (s?.state === "failed" || !s || s.state === "idle" || s.state === "updated" || s.blocked))
     return { kind: "progress", label: "Starting the update", phase: "switching" };
-  if (s?.state === "failed" || (s?.state === "idle" && s.error)) {
+  if (s && updateFailed(s)) {
     const code = s.error?.code ?? "failed";
     // "unhealthy" is the watchdog's went-back-to-the-previous-version code; "rollback-unhealthy" means the previous one failed too.
     return { kind: "failed", code, message: s.error?.message ?? "The update failed.", rolledBack: code === "unhealthy", retryable: s.error?.retryable ?? true };

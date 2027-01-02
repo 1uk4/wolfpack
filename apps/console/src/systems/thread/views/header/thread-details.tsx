@@ -8,7 +8,18 @@ import { useThreadGit } from "../../hooks";
 import { childTimes } from "../../model/children";
 import type { FeatureModel } from "../../model/feature-progress";
 import { contextView } from "../../model/thread-context";
-import { addSums, agentLabel, barKind, dayRows, moneyLines, shortDate, taskRows, tokensIn, type BillingKind } from "../../model/header/thread-details";
+import {
+  addSums,
+  agentLabel,
+  barKind,
+  costliest,
+  dayRows,
+  moneyLines,
+  shortDate,
+  taskRows,
+  tokensIn,
+  type BillingKind,
+} from "../../model/header/thread-details";
 import { costFigure } from "../../model/header/thread-stats";
 import { CompactionSize } from "../compaction-size";
 
@@ -34,7 +45,7 @@ const Note = ({ children }: { children: ReactNode }): ReactNode => <p className=
 const Money = ({ sums }: { sums: CostSums }): ReactNode => (
   <>
     {moneyLines(sums).map((line) => (
-      <span key={line} className="block">
+      <span key={line} className="th-money">
         {line}
       </span>
     ))}
@@ -45,8 +56,19 @@ const Pairs = ({ rows }: { rows: readonly [string, ReactNode, string?][] }): Rea
   <ul className="th-list">
     {rows.map(([name, value, key]) => (
       <li key={key ?? name}>
-        <span className="min-w-0 truncate">{name}</span>
-        <span className="shrink-0 text-right">{value}</span>
+        {typeof value === "string" ? (
+          <>
+            <span className="shrink-0">{name}</span>
+            <span className="min-w-0 text-right wrap-anywhere">{value}</span>
+          </>
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 truncate" title={name}>
+              {name}
+            </span>
+            <span className="th-amounts">{value}</span>
+          </>
+        )}
       </li>
     ))}
   </ul>
@@ -87,12 +109,14 @@ function ContextSection({ wolf, context, compaction }: { wolf: string; context: 
           <u aria-hidden="true" data-testid="compaction-mark" style={{ left: `${Math.min((context.startAt / context.window) * 100, 100)}%` }} />
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-xs">
-          {view.label}
-          {context.window ? ` of ${formatTokens(context.window)}` : ""}
-        </span>
-        <CompactionSize wolf={wolf} context={context} />
+      <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs">
+            {view.label}
+            {context.window ? ` of ${formatTokens(context.window)}` : ""}
+          </span>
+          <CompactionSize wolf={wolf} context={context} />
+        </div>
         {compaction.available && (
           <button
             type="button"
@@ -137,7 +161,7 @@ function Total({ split, own }: { split: ThreadCostSplit; own: string }): ReactNo
             )}
           </div>
         </div>
-        <div className="flex gap-5 text-sm">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           <div>
             <span className="hud-lab block">
               <i className="th-key" /> {own}
@@ -165,7 +189,9 @@ function Total({ split, own }: { split: ThreadCostSplit; own: string }): ReactNo
 function AgentRow({ name, count, sums, className }: { name: ReactNode; count?: number; sums: CostSums; className?: string }): ReactNode {
   return (
     <tr className={className}>
-      <th scope="row">{name}</th>
+      <th scope="row" title={typeof name === "string" ? name : undefined}>
+        {name}
+      </th>
       <td>{count}</td>
       <td>{formatTokens(tokensIn(sums))}</td>
       <td>{formatTokens(sums.output)}</td>
@@ -233,26 +259,32 @@ function Days({ split }: { split: ThreadCostSplit }): ReactNode {
   );
 }
 
+const TASKS_SHOWN = 8;
+
+const More = ({ names }: { names: readonly string[] }): ReactNode => <li title={names.join(", ")}>+{names.length} more</li>;
+
 function Tasks({ split, tasks }: { split: ThreadCostSplit; tasks: FeatureModel | null }): ReactNode {
   const rows = taskRows(split, tasks);
   const kind: BillingKind | null = barKind(split.total);
   const max = kind ? Math.max(...rows.map((r) => r.sums[kind]), 0) : 0;
+  const { shown, hidden } = costliest(rows, kind, TASKS_SHOWN);
   return (
     <Section label="Cost per task">
       <ul className="th-tasks">
-        {rows.map((r) => (
+        {shown.map((r) => (
           <li key={r.id}>
             <p>
-              <span className="min-w-0 truncate" title={r.label}>
+              <span className="min-w-0 flex-1 truncate" title={r.label}>
                 {r.label}
               </span>{" "}
-              <span className="shrink-0 text-right">
+              <span className="th-amounts">
                 <Money sums={r.sums} />
               </span>
             </p>
             {kind && max > 0 && <i aria-hidden="true" style={{ width: `${(r.sums[kind] / max) * 100}%` }} />}
           </li>
         ))}
+        {hidden.length > 0 && <More names={hidden.map((r) => r.label)} />}
       </ul>
     </Section>
   );
@@ -279,19 +311,47 @@ function Branch({ threadId, mergeTarget }: { threadId: string; mergeTarget: stri
   return <Section label="Branch">{body}</Section>;
 }
 
+const RUNNING_SHOWN = 3;
+
 function Helpers({ running, split }: { running: readonly SubagentSummary[]; split: ThreadCostSplit | null }): ReactNode {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(t);
   }, []);
+  const [opened, setOpened] = useState<string | null>(null);
   const top = split?.topHelpers ?? [];
+  const nameOf = (h: SubagentSummary): string => h.title || (h.agent ?? h.id);
   if (running.length === 0 && top.length === 0) return null;
   return (
     <>
       {running.length > 0 && (
         <Section label="Active now">
-          <Pairs rows={running.map((h) => [h.title || (h.agent ?? h.id), [childTimes(h, now)?.total, h.step].filter(Boolean).join(" · "), h.id])} />
+          <ul className="th-list">
+            {running.slice(0, RUNNING_SHOWN).map((h) => {
+              const open = opened === h.id;
+              const cut = open ? "wrap-anywhere" : "truncate";
+              return (
+                <li key={h.id}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpened(open ? null : h.id)}
+                    className="flex w-full items-center gap-2.5 rounded-md text-left hover:bg-muted pointer-coarse:min-h-11"
+                  >
+                    <span className={`max-w-3/5 min-w-0 shrink-0 ${cut}`} title={nameOf(h)}>
+                      {nameOf(h)}
+                    </span>
+                    <span className={`min-w-0 flex-1 text-muted-foreground ${cut}`} title={h.step}>
+                      {h.step}
+                    </span>
+                    <span className="shrink-0">{childTimes(h, now)?.total}</span>
+                  </button>
+                </li>
+              );
+            })}
+            {running.length > RUNNING_SHOWN && <More names={running.slice(RUNNING_SHOWN).map(nameOf)} />}
+          </ul>
         </Section>
       )}
       {top.length > 0 && (
@@ -363,38 +423,39 @@ export function ThreadDetails({
       </div>
     );
   }
+  const counted = split && split.total.calls > 0 ? split : null;
   return (
     <div className="th-body">
-      <ContextSection wolf={wolf} context={context} compaction={compaction} />
-      {split ? (
-        split.total.calls === 0 ? (
-          <Note>No model calls counted yet.</Note>
-        ) : (
-          <>
-            <Total split={split} own={own} />
-            <Agents split={split} own={own} />
-          </>
-        )
-      ) : splitQ.error ? (
-        <Failed what="Could not load the cost split: helpers are missing from the cost." retry={splitQ.refresh} />
-      ) : splitQ.isLoading ? (
-        <Note>Loading the split…</Note>
-      ) : (
-        <Plain wolf={wolf} costQ={costQ} />
-      )}
       <div className="th-two">
-        <div className="th-col">{split && split.total.calls > 0 && (kind === "home" ? <Days split={split} /> : <Tasks split={split} tasks={tasks} />)}</div>
         <div className="th-col">
+          <ContextSection wolf={wolf} context={context} compaction={compaction} />
+          {split ? (
+            counted ? (
+              <Total split={counted} own={own} />
+            ) : (
+              <Note>No model calls counted yet.</Note>
+            )
+          ) : splitQ.error ? (
+            <Failed what="Could not load the cost split: helpers are missing from the cost." retry={splitQ.refresh} />
+          ) : splitQ.isLoading ? (
+            <Note>Loading the split…</Note>
+          ) : (
+            <Plain wolf={wolf} costQ={costQ} />
+          )}
+          {counted && (kind === "home" ? <Days split={counted} /> : <Tasks split={counted} tasks={tasks} />)}
+        </div>
+        <div className="th-col">
+          {counted && <Agents split={counted} own={own} />}
           {kind === "feature" && <Branch threadId={threadId} mergeTarget={mergeTarget} />}
           <Helpers running={helpers} split={split} />
         </div>
       </div>
-      {unpriced > 0 && (
+      {(unpriced > 0 || (split?.partial && split.since)) && (
         <Note>
-          {unpriced} {unpriced === 1 ? "call has" : "calls have"} no known price and {unpriced === 1 ? "isn't" : "aren't"} counted.
+          {unpriced > 0 && `${unpriced} ${unpriced === 1 ? "call has" : "calls have"} no known price and ${unpriced === 1 ? "isn't" : "aren't"} counted. `}
+          {split?.partial && split.since && `Counted since ${shortDate(split.since)}; older calls are left out.`}
         </Note>
       )}
-      {split?.partial && split.since && <Note>Counted since {shortDate(split.since)}; older calls are left out.</Note>}
     </div>
   );
 }

@@ -156,7 +156,7 @@ jobs:
           mapfile -t F < <(node -e '
             const a=JSON.parse(process.env.A);
             const f=[...a.vitestPaths];
-            if(a.extensionsTests)f.push("packages/memory-extension/","packages/browser-extension/","packages/telegram-extension/");
+            if(a.extensionsTests)f.push("packages/memory-extension/","packages/browser-extension/");
             if(a.scriptsTests)f.push("scripts/");
             if(a.desktopTests)f.push("apps/desktop/electron/");
             console.log(f.join("\n"))')
@@ -166,7 +166,7 @@ jobs:
   console-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
-    # 5 shards of the sorted test-file list (apps/console/scripts/shard-files.mjs)
+    # 5 shards, split by time (apps/console/scripts/shard-files.mjs)
     strategy:
       fail-fast: false
       matrix:

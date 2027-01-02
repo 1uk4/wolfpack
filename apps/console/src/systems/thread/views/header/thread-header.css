@@ -173,11 +173,20 @@
   outline-offset: -1px;
 }
 .th-details {
-  --hud-r: 6px;
+  --hud-r: 5px;
   position: relative;
   container-type: inline-size;
+  width: min(56rem, 100vw - 1rem, var(--radix-popover-content-available-width, 100vw));
   border-color: color-mix(in srgb, var(--primary) 30%, transparent);
   font-variant-numeric: tabular-nums;
+}
+.th-details.hud-corners::before {
+  top: 0;
+  left: 0;
+}
+.th-details.hud-corners::after {
+  right: 0;
+  bottom: 0;
 }
 .th-body,
 .th-col,
@@ -187,11 +196,15 @@
   min-width: 0;
 }
 .th-body {
-  gap: 18px;
+  gap: 14px;
   padding: 14px;
+  overflow-wrap: break-word;
 }
 .th-col {
-  gap: 18px;
+  gap: 14px;
+}
+.th-money {
+  display: block;
 }
 .th-sec {
   gap: 6px;
@@ -199,12 +212,22 @@
 .th-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 14px;
 }
-@container (width >= 36rem) {
+@container (width >= 44rem) {
   .th-two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    align-items: start;
   }
+}
+.th-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 10px;
+  min-width: 0;
+  max-width: 60%;
+  text-align: right;
 }
 .th-big {
   font-size: 40px;
@@ -239,7 +262,7 @@
   background: var(--foreground);
 }
 .th-go {
-  margin-left: auto;
+  flex: none;
   border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
 }
 .th-key {
@@ -270,15 +293,20 @@
 }
 .th-table th,
 .th-table td {
-  padding: 4px 0 4px 6px;
+  padding: 2px 0 2px 6px;
+  white-space: nowrap;
   border-bottom: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
   font-weight: 400;
   text-align: right;
   vertical-align: top;
 }
 .th-table th:first-child {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
   padding-left: 0;
   text-align: left;
+  text-overflow: ellipsis;
 }
 .th-table thead th {
   color: var(--muted-foreground);
@@ -299,7 +327,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: 3px 0;
+  padding: 2px 0;
 }
 .th-tasks i {
   display: block;

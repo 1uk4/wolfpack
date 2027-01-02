@@ -68,7 +68,7 @@ import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
-import { barCardClass, barReserve, floatingBottom, fullHeightRoute, reservedPanes } from "./bar-reserve";
+import { barCardClass, barReserve, clearReserve, floatingBottom, fullHeightRoute, paneSections, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
 import { setVizMode, useVizActive } from "./viz-mode";
@@ -386,19 +386,14 @@ export function ChatBar() {
   const keyboardInset = useKeyboardInset(!wide); // the bar rides up with the keyboard: re-measure the reserve
   useLayoutEffect(() => {
     const root = document.documentElement;
-    const sections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-pane]"));
-    const clear = () => {
-      root.style.removeProperty("--chat-bar-reserve");
-      for (const s of sections()) s.removeAttribute("data-bar-reserve");
-    };
-    if (!full || !layout || !wrapRef.current) return clear();
+    if (!full || !layout || !wrapRef.current) return clearReserve();
     const el = wrapRef.current;
     // The dock sits flush at the bottom (no gap); the pill floats 12px up. The full-screen sheet covers the page, so its height is not reserved.
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
       root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, window.innerHeight));
-      const secs = sections();
+      const secs = paneSections();
       const panes = secs.map((s) => {
         const index = Number(s.dataset.pane);
         const b = s.getBoundingClientRect();
@@ -418,9 +413,10 @@ export function ChatBar() {
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", set);
-      clear();
     };
   }, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick, keyboardInset]);
+  // Cleared on unmount only: clearing on every re-run would shrink a page scrolled to its end, and a tap would land on another row.
+  useLayoutEffect(() => clearReserve, []);
 
   // Over another thread's pane: its dock (sub-agent strip, status panel) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
   // peeks out under or behind the bar.

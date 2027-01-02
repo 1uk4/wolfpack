@@ -4,7 +4,8 @@ import type { SubagentSummary } from "@wolfpack/protocol";
 import { useSubagentModal } from "../../app/subagent-opener";
 import { cn } from "../../ui/cn";
 import { WorkingShimmer } from "../../ui/working-shimmer";
-import { Bot } from "lucide-react";
+import { Bot, X } from "lucide-react";
+import { Hint } from "../../ui/hint";
 import { useRouteDrag, wolfHex } from "../sidebar-parts";
 import { markFailureSeen } from "../seen-failures";
 import { FailedLabel } from "./state-line";
@@ -25,6 +26,7 @@ export function SubagentRow({
   afterOpen,
   testid = "session-row",
   indent = "3.25rem",
+  dismissable = false,
 }: {
   t: SubagentRowThread;
   route: string;
@@ -36,6 +38,7 @@ export function SubagentRow({
   afterOpen?: () => void;
   testid?: string;
   indent?: string | null;
+  dismissable?: boolean;
 }): ReactNode {
   const opener = useSubagentModal();
   const running = isRunning(t);
@@ -47,6 +50,12 @@ export function SubagentRow({
     afterOpen?.();
   };
   const drag = useRouteDrag(route);
+  const dismiss = (e: MouseEvent<HTMLElement>) => {
+    const links = [...(e.currentTarget.closest("aside")?.querySelectorAll<HTMLElement>('[data-testid="session-row"]') ?? [])];
+    const at = links.findIndex((a) => a.dataset["thread"] === t.id);
+    (links[at + 1] ?? links[at - 1])?.focus();
+    markFailureSeen(t);
+  };
   const accent = { "--thread-accent": dot ?? "transparent", "--helper-indent": indent ?? undefined } as CSSProperties;
   return (
     <div
@@ -89,6 +98,18 @@ export function SubagentRow({
         </span>
         {t.state === "failed" ? <FailedLabel /> : null}
       </a>
+      {dismissable && t.state === "failed" ? (
+        <Hint label={`Dismiss failed ${t.title}`}>
+          <button
+            type="button"
+            aria-label={`Dismiss failed ${t.title}`}
+            onClick={dismiss}
+            className={"hit-area mr-1 flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-muted max-md:mx-2.5"}
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </Hint>
+      ) : null}
     </div>
   );
 }

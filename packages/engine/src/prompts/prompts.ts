@@ -118,9 +118,9 @@
 
 import { ENTRY_KINDS } from "../config/vocab.js";
 import { KB_TITLE_MAX } from "@wolfpack/kb-core";
-import { CLARITY_BLOCK, CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
+import { CLARITY_BLOCK, CLARITY_CERTAINTY, CLARITY_SHORT } from "@wolfpack/work/dist/clarity.js";
 export { KB_TITLE_MAX };
-export { CLARITY_BLOCK, CLARITY_SHORT };
+export { CLARITY_BLOCK, CLARITY_CERTAINTY, CLARITY_SHORT };
 export { OBSERVER_SYSTEM, OBSERVER_GENERAL_FLAG, CONSOLIDATE_SYSTEM, CRAWL_OBSERVER_SYSTEM, CRAWL_CONSOLIDATE_SYSTEM, CRAWL_JOURNEY_SYSTEM } from "./memory.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -424,7 +424,7 @@ DROP tool-step narration ("ran a browser check", "read the file", "started the b
 NEVER repeat what the recent log lines already say, even in other words.
 At most 6 lines, each 240 characters or fewer. Do not invent facts. An empty array is fine when nothing is worth logging.
 
-${CLARITY_SHORT}
+${CLARITY_CERTAINTY}
 
 In "from" list the observation refs the line rests on, e.g. ["o2"]. Use only refs you were given; never put a ref in the text.
 
@@ -437,9 +437,6 @@ export const WORK_COMPACT_SYSTEM = `You compact a work item's LOG that has hit i
 
 Merge lines that say the same thing or one chain of events into one line. Drop routine detail. Keep decisions with their reasons, lasting changes, facts that stay true, and problems with their fixes. Keep each line's kind (decision|change|finding|problem); a merged line takes the kind that fits it best.
 The total text must stay within TARGET, each line 240 characters or fewer. Do not invent facts.
-
-${CLARITY_BLOCK}
-
 In "from" list EVERY input ref the line merges or replaces, e.g. ["l3","l7"]. Use only refs you were given; never put a ref in the text.
 
 Respond with strict JSON only: {"lines":[{"kind":"decision|change|finding|problem","text":string,"from":[string]}]}`;
@@ -452,7 +449,7 @@ export const WORK_DISTILL_SYSTEM = `You distill a SHIPPED task's log into lines 
 Return at most 5 lines. Each line must be useful to someone reading the feature later: a decision with its reason, a lasting change, a finding that stays true, or a problem with its fix. Skip what the Outcomes or the Record bullets already say, and anything routine.
 No ${KB_NO_NOISE}. Do not invent facts.
 
-${CLARITY_BLOCK}
+${CLARITY_CERTAINTY}
 
 Respond with strict JSON only: {"lines":[{"group":"Decisions|Changes|Findings|Problems & fixes","text":string}]}`;
 

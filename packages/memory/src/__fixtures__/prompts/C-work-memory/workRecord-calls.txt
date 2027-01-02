@@ -23,6 +23,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 SOURCES: the CURRENT RECORD lines are numbered [r1], [r2]… and the NEW OBSERVATIONS [o1], [o2]…. For every item, list in "from" the observations it rests on and, when you keep or fold an existing line, that line: e.g. ["o2", "r3"]. An unchanged line keeps its own ref. Use only refs you were given; never put a ref in the text itself.
 
@@ -71,6 +72,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 SOURCES: the CURRENT RECORD lines are numbered [r1], [r2]… and the NEW OBSERVATIONS [o1], [o2]…. For every item, list in "from" the observations it rests on and, when you keep or fold an existing line, that line: e.g. ["o2", "r3"]. An unchanged line keeps its own ref. Use only refs you were given; never put a ref in the text itself.
 

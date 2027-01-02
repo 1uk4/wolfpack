@@ -116,7 +116,7 @@ export function partsByHeading(text: string): CatalogPart[] | undefined {
 }
 
 const PIPELINE_FRAGMENTS: Record<string, string> = {
-  "pipeline.clarity-block": "the memory and KB prompts",
+  "pipeline.clarity-block": "the distill, KB produce and Record prompts",
   "pipeline.distill-graduation": "pipeline.distill",
   "pipeline.distill-graduation-standing": "pipeline.distill",
   "pipeline.observer-user": "pipeline.observer",
@@ -267,11 +267,11 @@ function pipelineEntries(): CatalogEntry[] {
     pipeline(
       "clarity-block",
       "Shared writing rules",
-      "Clarity block (in the memory and KB prompts; observer and work log get only who acts and certainty)",
-      "Memory and KB prompts that write prose",
+      "Clarity block (full in distill, KB produce and Record; observer gets who acts and certainty; work log, tidy and ship distill get certainty)",
+      "Distill, KB produce and Record prompts",
       "packages/work/src/clarity.ts",
       CLARITY_BLOCK,
-      { constants: ["CLARITY_BLOCK", "CLARITY_SHORT"] },
+      { constants: ["CLARITY_BLOCK", "CLARITY_SHORT", "CLARITY_CERTAINTY"] },
     ),
     pipeline("observer", "Memory observation", "Observer system prompt (live conversations)", OBS, MEMORY_PROMPTS, OBSERVER_SYSTEM, {
       schema: ObserverResultSchema,

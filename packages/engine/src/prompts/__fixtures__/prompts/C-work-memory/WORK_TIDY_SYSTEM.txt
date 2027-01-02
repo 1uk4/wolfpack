@@ -8,14 +8,7 @@ Rewrite the Record so it is shorter and reads as the final account:
 - Aim for at most 60% of the input length and never more than 4000 characters in total.
 - Each output line is one sentence of at most 240 characters.
 
-WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
-- Name who or what acts. If the input does not say, do not guess.
-- Use one name per thing.
-- Make "it" and "this" point to one clear thing.
-- Explain a label the first time, using only what the input says.
-- Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
-- No filler. No empty "-ing" ending.
 
 Answer with JSON only, no prose:
 {"lines":[{"group":"Decisions|Changes|Findings|Problems & fixes","text":"…","from":["l2","l9"]}]}

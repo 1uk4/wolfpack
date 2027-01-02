@@ -26,6 +26,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 ONE SUBJECT EACH. If the topic covers clearly different subjects (for example a design AND a separate incident, or two unrelated systems), return one contribution per subject, at most 4, the main subject first. Otherwise return exactly one. Do not split a single subject into parts.
 
@@ -91,6 +92,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 ONE SUBJECT EACH. If the topic covers clearly different subjects (for example a design AND a separate incident, or two unrelated systems), return one contribution per subject, at most 4, the main subject first. Otherwise return exactly one. Do not split a single subject into parts.
 

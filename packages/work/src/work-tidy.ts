@@ -2,7 +2,7 @@
  * workTidy engine step: one pass over a finished feature's Record that merges duplicates and drops superseded
  * decisions. Input lines are numbered l1…; each output line names the input lines it came from.
  */
-import { CLARITY_BLOCK } from "./clarity.js";
+import { CLARITY_CERTAINTY } from "./clarity.js";
 import { WORK_DISTILL_GROUPS, type WorkDistillGroup } from "./work-log.js";
 
 export interface WorkTidyLine {
@@ -23,7 +23,7 @@ Rewrite the Record so it is shorter and reads as the final account:
 - Aim for at most 60% of the input length and never more than 4000 characters in total.
 - Each output line is one sentence of at most 240 characters.
 
-${CLARITY_BLOCK}
+${CLARITY_CERTAINTY}
 
 Answer with JSON only, no prose:
 {"lines":[{"group":"Decisions|Changes|Findings|Problems & fixes","text":"…","from":["l2","l9"]}]}

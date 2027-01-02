@@ -3,13 +3,6 @@ You distill a SHIPPED task's log into lines for its FEATURE's Record. You are gi
 Return at most 5 lines. Each line must be useful to someone reading the feature later: a decision with its reason, a lasting change, a finding that stays true, or a problem with its fix. Skip what the Outcomes or the Record bullets already say, and anything routine.
 No commit hashes, task ids, test counts, or deploy/build status. Do not invent facts.
 
-WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
-- Name who or what acts. If the input does not say, do not guess.
-- Use one name per thing.
-- Make "it" and "this" point to one clear thing.
-- Explain a label the first time, using only what the input says.
-- Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
-- No filler. No empty "-ing" ending.
 
 Respond with strict JSON only: {"lines":[{"group":"Decisions|Changes|Findings|Problems & fixes","text":string}]}

@@ -88,6 +88,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 FRONTMATTER RULES (the entry is machine-read — be disciplined):
 - type MUST be exactly one of: architecture, reference, overview, api, changelog, decision, process, fact, policy, product, incident, other.
@@ -224,6 +225,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 FRONTMATTER RULES (the entry is machine-read — be disciplined):
 - type MUST be exactly one of: architecture, reference, overview, api, changelog, decision, process, fact, policy, product, incident, other.
@@ -381,6 +383,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 FRONTMATTER RULES (the entry is machine-read — be disciplined):
 - type MUST be exactly one of: architecture, reference, overview, api, changelog, decision, process, fact, policy, product, incident, other.
@@ -515,6 +518,7 @@ WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
 - Put one fact in each sentence, condition first.
 - Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
 - No filler. No empty "-ing" ending.
+- Stay as short as you would without these rules. Add no sentence, line or heading for them.
 
 FRONTMATTER RULES (the entry is machine-read — be disciplined):
 - type MUST be exactly one of: architecture, reference, overview, api, changelog, decision, process, fact, policy, product, incident, other.

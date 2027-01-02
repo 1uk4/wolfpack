@@ -14,6 +14,7 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/workspaces/:id/branches": { name: "getWorkspaceBranches", hub: false },
   "GET /v1/threads/:id/git": { name: "getThreadGit", hub: false },
   "GET /v1/threads/:id/cost": { name: "getThreadCost", hub: false },
+  "GET /v1/threads/:id/cost-split": { name: "getThreadCostSplit", hub: false },
   "GET /v1/threads/:id": { name: "getThread", hub: false },
   "POST /v1/threads/:id/submit": { name: "submit", hub: false },
   "POST /v1/threads/:id/attachments": { name: "uploadAttachment", hub: false },

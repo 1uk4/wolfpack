@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "../../src/shared/theme/tokens.css";
+@import "../../src/shared/theme/hud.css";
 @import "../../src/systems/usage/views/usage.css";
+@import "../../src/systems/thread/views/header/thread-header.css";
 @source "../../src";
 /* Tailwind does not scan node_modules; streamdown's code-block and table chrome is styled by utilities inside its bundle. */
 @source "../../node_modules/streamdown/dist/*.js";

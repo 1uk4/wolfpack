@@ -43,6 +43,7 @@ import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
 import { pushRoutes } from "./push/push-routes.js";
+import { threadFigureRoutes } from "./thread/thread-figure-routes.js";
 import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
@@ -90,9 +91,6 @@ import {
   ThreadPatchSchema,
   ThreadSummarySchema,
   ThreadDetailSchema,
-  ThreadContextSchema,
-  ThreadGitSchema,
-  ThreadCostSchema,
   LedgerResponseSchema,
   SubagentSummarySchema,
   AnyThreadSummarySchema,
@@ -835,21 +833,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: machineErrs,
     note: "A subagent thread's ledger: every message between its parent, the child and the operator, oldest first. 404 for a thread that is not a subagent.",
   }),
-  r("GET", "/v1/threads/:id/context", {
-    response: ThreadContextSchema,
-    extra: machineErrs,
-    note: "Context size against the model window, compaction thresholds and history.",
-  }),
-  r("GET", "/v1/threads/:id/cost", {
-    response: ThreadCostSchema,
-    extra: machineErrs,
-    note: "The thread's token and cost totals from the usage ledger; `partial` is true when older ledger rows were left out. Refetch at turn end.",
-  }),
-  r("GET", "/v1/threads/:id/git", {
-    response: ThreadGitSchema,
-    extra: machineErrs,
-    note: "The thread page git row: branch, base, ahead/behind, dirty and changed count, last commit; {worktree: null} for a thread with no git workspace. Refetch on thread-updated or turn end (there is no git event).",
-  }),
+  ...threadFigureRoutes(r, machineErrs),
 
   // Presence
   r("GET", "/v1/presence", {

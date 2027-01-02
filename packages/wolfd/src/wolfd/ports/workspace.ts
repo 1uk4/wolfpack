@@ -17,6 +17,7 @@ export interface WorkspacePort extends Pick<
   | "discoverWorkspaces"
   | "listRepos"
   | "workspaceOfPath"
+  | "parseWorkspaceFile"
   | "WriterGuard"
   | "abandonChild"
   | "dependenciesLine"

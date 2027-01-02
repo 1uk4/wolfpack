@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,6 +20,19 @@ function stub(manifest: () => unknown) {
 }
 
 describe("WorkspaceInstructions", () => {
+  it("applies rules an older wolfd cached among the standards while the hub is down", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "wi-"));
+    await new WorkspaceInstructions({ client: stub(() => ({ instructions: null, standards: [] })), cacheDir }).refresh("ranger");
+    const file = join(cacheDir, readdirSync(cacheDir)[0]!);
+    writeFileSync(file, JSON.stringify({ standards: { rules: "Ask first." } }));
+    const down = stub(() => {
+      throw new Error("down");
+    });
+    const state = await new WorkspaceInstructions({ client: down, cacheDir }).refresh("ranger");
+    expect(state.rules).toBe("Ask first.");
+    expect(state.standards).toEqual({});
+  });
+
   const setup = (client: InstructionsClient, cacheDir = mkdtempSync(join(tmpdir(), "wi-"))) => {
     const logs: string[] = [];
     return { cacheDir, logs, wi: new WorkspaceInstructions({ client, cacheDir, log: (l) => logs.push(l) }) };
@@ -91,6 +104,25 @@ describe("WorkspaceInstructions", () => {
     expect(wi.snapshot("ranger")).toEqual(r);
   });
 
+  it("keeps the rules apart from the standards, also from the cache, and counts blank rules as none", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const up = setup(
+      stub(() => ({ instructions: null, standards: [doc("rules", 1, "Small changes."), doc("testing", 1, "T")] })),
+      dir,
+    );
+    expect(await up.wi.refresh("ranger")).toMatchObject({ rules: "Small changes.", standards: { testing: "T" } });
+    expect((await up.wi.refresh("ranger")).standards).toEqual({ testing: "T" });
+    const down = setup(
+      stub(() => {
+        throw new Error("down");
+      }),
+      dir,
+    );
+    expect(await down.wi.refresh("ranger")).toMatchObject({ rules: "Small changes.", standards: { testing: "T" }, source: "cache" });
+    const blank = await setup(stub(() => ({ instructions: null, standards: [doc("rules", 2, "  \n")] }))).wi.refresh("ranger");
+    expect(blank).toEqual({ standards: {}, stale: false, source: "hub" });
+  });
+
   it("serves the disk cache as stale when the hub is unreachable, and survives a restart", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wi-"));
     await setup(
@@ -148,6 +180,26 @@ describe("WorkspaceInstructions", () => {
         ).wi.refresh("ranger")
       ).source,
     ).toBe("none");
+  });
+
+  it("never serves cached rules again once the hub has refused access", async () => {
+    let fail = "";
+    const client: InstructionsClient = {
+      workspaces: {
+        instructionsList: async () => {
+          if (fail) throw Object.assign(new Error("no"), { code: fail });
+          return { instructions: null, standards: [doc("rules", 1, "R")] } as never;
+        },
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), "wi-"));
+    const { wi } = setup(client, dir);
+    await wi.refresh("ranger");
+    fail = "forbidden";
+    await wi.refresh("ranger");
+    fail = "down";
+    expect((await wi.refresh("ranger")).rules).toBeUndefined();
+    expect((await setup(client, dir).wi.refresh("ranger")).rules).toBeUndefined();
   });
 
   it("keeps the previous instructionsSource when only the workspace view fails", async () => {
@@ -212,7 +264,7 @@ describe("WorkspaceInstructions", () => {
     expect(wi.isDirty("ranger")).toBe(false);
   });
 
-  it("logs a clear error on every refresh when the hub has no workspace with that id", async () => {
+  it("logs a clear error once when the hub has no workspace with that id", async () => {
     const { wi, logs } = setup(
       stub(() => {
         throw Object.assign(new Error("nope"), { code: "not_found" });
@@ -220,6 +272,6 @@ describe("WorkspaceInstructions", () => {
     );
     await wi.refresh("ghost");
     await wi.refresh("ghost");
-    expect(logs.filter((l) => l.startsWith("error:") && l.includes("ghost"))).toHaveLength(2);
+    expect(logs.filter((l) => l.startsWith("error:") && l.includes("ghost"))).toHaveLength(1);
   });
 });

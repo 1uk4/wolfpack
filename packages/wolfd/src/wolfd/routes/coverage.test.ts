@@ -63,6 +63,7 @@ const SERVED = [
   "GET /v1/wolves/:name/workspace/rebuild/:jobId",
   "DELETE /v1/wolves/:name/workspace/rebuild/:jobId",
   "GET /v1/threads/:id/cost",
+  "GET /v1/threads/:id/cost-split",
   "GET /v1/threads/:id/git",
   "POST /v1/threads/:id/submit",
   "POST /v1/threads/:id/attachments",

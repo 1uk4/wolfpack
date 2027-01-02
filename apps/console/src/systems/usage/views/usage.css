@@ -3,7 +3,7 @@
   --us-lit: var(--primary);
   --us-line: color-mix(in srgb, var(--primary) 16%, transparent);
   --us-faint: color-mix(in srgb, var(--primary) 8%, transparent);
-  --us-sub: light-dark(#5a5fd0, #a5a8f0);
+  --us-sub: var(--hud-sub);
   --us-mem: light-dark(#b03a76, #e58fb8);
   container-type: inline-size;
   min-height: 100%;
@@ -38,36 +38,6 @@
   background: color-mix(in srgb, var(--card) 90%, transparent);
   border: 1px solid var(--us-line);
   border-radius: 14px;
-}
-.us-panel::before,
-.us-panel::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border: 1px solid color-mix(in srgb, var(--us-lit) 50%, transparent);
-  pointer-events: none;
-}
-.us-panel::before {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-  border-radius: 14px 0 0;
-}
-.us-panel::after {
-  right: -1px;
-  bottom: -1px;
-  border-left: 0;
-  border-top: 0;
-  border-radius: 0 0 14px;
-}
-.us-lab {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
 }
 .us-h {
   margin-bottom: 14px;

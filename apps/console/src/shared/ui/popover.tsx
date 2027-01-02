@@ -19,8 +19,11 @@ export function PopoverContent({
   collisionPadding = 8,
   align = "start",
   onEscapeKeyDown,
+  keepEscape,
   ...props
-}: ComponentProps<typeof PopoverPrimitive.Content>): ReactNode {
+}: ComponentProps<typeof PopoverPrimitive.Content> & {
+  keepEscape?: (target: EventTarget | null) => boolean;
+}): ReactNode {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -29,6 +32,7 @@ export function PopoverContent({
         collisionPadding={collisionPadding}
         align={align}
         onEscapeKeyDown={(e) => {
+          if (keepEscape?.(e.target)) return e.preventDefault();
           e.stopImmediatePropagation();
           onEscapeKeyDown?.(e);
         }}

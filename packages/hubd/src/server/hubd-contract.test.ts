@@ -97,6 +97,7 @@ for (const r of [
   "GET /v1/threads/:id/context",
   "GET /v1/threads/:id/git",
   "GET /v1/threads/:id/cost",
+  "GET /v1/threads/:id/cost-split",
   "GET /v1/threads/:id/cards/:callId",
   "PUT /v1/threads/:id/cards/:callId/pages/:page/draft",
   "PUT /v1/threads/:id/cards/:callId/note",

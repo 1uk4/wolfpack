@@ -18,7 +18,7 @@
  *   reconfigures for the next turn); other file edits still take effect on the next wolfd start.
  * - No .pi/ project config or NOTES.md.
  */
-import type { PromptBlock } from "@wolfpack/prompts";
+import { workspaceRulesSection, type PromptBlock } from "@wolfpack/prompts";
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -49,6 +49,8 @@ export interface ProjectContextInput {
     /** Workspace root: the AGENTS.md here is the one the hub doc replaces. Default: `cwd`. */
     root?: string;
     instructions?: { text: string; revision: number };
+    rules?: string | null;
+    rulesFrom?: { id: string; stale?: boolean };
     /** "hub": instructions live on the hub, never the repo's root AGENTS.md. "repo": a git workspace may fall back to repo files. */
     source: "hub" | "repo";
     stale?: boolean;
@@ -293,6 +295,15 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
     );
   for (const f of kept.reverse()) add("agents-md", "Project AGENTS.md", f.path, `# AGENTS.md (${f.path})\n\n${f.text.trim()}`);
   if (claude) add("claude-md", "Project CLAUDE.md", claude.path, `# CLAUDE.md (${claude.path})\n\n${claude.text.trim()}`);
+  if (ws && ws.rules !== undefined) {
+    const from = ws.rulesFrom ?? ws;
+    add(
+      "workspace-rules",
+      "Workspace rules",
+      `hub: workspace ${from.id} rules${ws.rules === null ? " (unreadable)" : from.stale ? " (cached, hub unreachable)" : ""}`,
+      workspaceRulesSection(ws.rules, from.id),
+    );
+  }
   if (skills.length) {
     const list = skills.map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ""} (${s.path})`).join("\n");
     add(

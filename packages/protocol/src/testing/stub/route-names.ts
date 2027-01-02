@@ -32,6 +32,7 @@ export const STUB_ROUTE_NAMES = {
   "GET /v1/threads/:id": "getThread",
   "GET /v1/threads/:id/workspace/status": "getWorkspaceStatus",
   "GET /v1/threads/:id/cost": "getThreadCost",
+  "GET /v1/threads/:id/cost-split": "getThreadCostSplit",
   "GET /v1/threads/:id/git": "getThreadGit",
   "POST /v1/threads/:id/submit": "submit",
   "POST /v1/threads/:id/attachments": "uploadAttachment",

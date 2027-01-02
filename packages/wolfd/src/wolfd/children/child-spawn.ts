@@ -12,7 +12,7 @@ import { WORK_ID, formatElapsed, formatTokens } from "./child-text.js";
 import { rewriteBrief } from "./child-brief.js";
 import type { SubagentOptions, ToolOutcome, SpawnParams } from "./child-types.js";
 import type { ChildRecord } from "./store/subagent-store.js";
-import { childInstructions } from "@wolfpack/prompts";
+import { childInstructions, workspaceRulesSection } from "@wolfpack/prompts";
 import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";
 import { attach, beginStarting, deliverBrief, endStarting, flushPending, start, startInstall, stop, submitWhenInstalled } from "./child-start.js";
@@ -122,12 +122,13 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
 
   // The main checkout is read in the background from here: a worktree child is blamed only for what changes after.
   const baselineP = plan.workspace ? mainState(plan.workspace.repo.mainDir) : Promise.resolve(undefined);
+  const rules = await ctx.opts.workspaceRules?.(cwd).catch(() => workspaceRulesSection(null, "(undetermined)"));
   const init: ConfigureOptions = {
     model: { provider: model.provider, modelId: model.modelId },
     ...(model.thinking ? { thinkingLevel: model.thinking as ThinkingLevel } : {}),
     tools,
     cwd,
-    instructions: childInstructions(def, name, plan.workspace ? { ws: plan.workspace, offLimits: plan.offLimits ?? [] } : undefined),
+    instructions: childInstructions(def, name, plan.workspace ? { ws: plan.workspace, offLimits: plan.offLimits ?? [] } : undefined, rules),
   };
   let owned: Awaited<ReturnType<SubagentOptions["createOwned"]>>;
   try {

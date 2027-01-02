@@ -33,7 +33,7 @@ function Readout({ items, sel, select, measure }: Picked) {
       </button>
       <p aria-live="polite">
         <b>{item.value === null ? "—" : measure.text(item.value)}</b>
-        <span className="us-lab">
+        <span className="hud-lab us-lab">
           {item.label}
           {item.ghost === undefined ? "" : ` · last ${measure.text(item.ghost)}`}
         </span>

@@ -290,10 +290,10 @@ export class ThreadRuntime {
     for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
   }
 
-  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed. */
+  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed, or left by a closed sub-agent. */
   private dropCardsIfOver(): void {
     for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
-    if (this.runOver && !this.ownerRepliedAt) this.cards.dismissUnclaimed(true);
+    if ((this.runOver && !this.ownerRepliedAt) || this.host.child?.closed()) this.cards.dismissUnclaimed(true);
   }
 
   /** Attach the single watcher and start pumping. */

@@ -369,7 +369,7 @@ export class ThreadCardOps {
     this.announceHeld(callId);
   }
 
-  /** Progress of paged cards a message superseded, kept (on disk, cached in memory) so a refetched transcript shows the pages already answered. */
+  /** Every card closed without a transcript entry, with its progress, kept on disk (cached here) until its thread is deleted. */
   readonly supersededProgress = new Map<string, SettledProgress>();
   private supersededLoaded = false;
 
@@ -429,17 +429,17 @@ export class ThreadCardOps {
         message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.`,
       });
     }
-    this.superseded();
-    for (const [id, pr] of progress) this.supersededProgress.set(id, pr);
-    while (this.supersededProgress.size > 50) this.supersededProgress.delete(this.supersededProgress.keys().next().value as string);
+    const stored = this.superseded();
+    for (const id of ids) stored.set(id, progress.get(id) ?? { pagesDone: 0 });
+    const withProgress = [...stored].filter(([, p]) => p.pagesDone > 0 || p.pageAnswers || p.draft);
+    for (const [id] of withProgress.slice(0, -50)) stored.set(id, { pagesDone: 0 });
     this.persistSuperseded();
     this.closeSuperseded(ids, progress);
   }
 
   /**
-   * Answer a pending card. The answer is a submission placed as a card-answer entry: the next turn starts with it as
-   * input, and the history folds it onto the call that raised the card. While sibling cards of the turn still wait
-   * the answer is held and the ack is `queued`.
+   * Answer a pending card. The answer is a submission placed as a card-answer entry: the next turn starts with it as input, and the history folds it
+   * onto the call that raised the card. While sibling cards of the turn still wait the answer is held and the ack is `queued`.
    */
   async answerCard(callId: string, rawAnswers: CardAnswers, tool?: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);

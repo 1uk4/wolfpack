@@ -152,4 +152,17 @@ describe("the eight rules", () => {
     expect(verdictOf(runs(compared("same")), "after any fault").result).toBe("not proven");
     expect(verdictOf(runs(compared("differs"), { conditions: ["fault-hub-restart"] }), "after any fault").result).toBe("fail");
   });
+
+  it("judges only the parts of the view the record holds, and says what stays not proven", () => {
+    const part = (item: string, stage: string) => rec(10, "console", "view.compare", { ids: { item }, tags: { stage } });
+    const faulted = (...records: DebugRecord[]) => verdictOf(runs(records, { conditions: ["fault-events-drop-every-5"] }), "after any fault");
+    const found = faulted(part("reply-words", "same"), part("sent-messages", "nothing-recorded"));
+    expect(found.result).toBe("pass");
+    expect(found.measured).toEqual([
+      "reply-words: differed in 0 of 3 runs",
+      "sent-messages: not proven, the record held nothing to compare",
+      "tool rows, cards, attachments and reasoning: not proven, not compared",
+    ]);
+    expect(faulted(part("reply-words", "nothing-recorded")).result).toBe("not proven");
+  });
 });

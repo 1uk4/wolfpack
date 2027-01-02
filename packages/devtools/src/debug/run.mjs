@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import * as conditionFiles from "./conditions/index.mjs";
 import { ensureExport } from "./console-export.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
+const known = Object.values(conditionFiles);
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -17,11 +19,15 @@ const { values, positionals } = parseArgs({
     size: { type: "string" },
     save: { type: "string" },
     after: { type: "string", multiple: true },
+    ...Object.fromEntries(known.map(({ option, type }) => [option, { type }])),
   },
 });
 const [action = "check", ...paths] = positionals;
 if (!["check", "serve", "rules"].includes(action)) throw new Error(`unknown action "${action}"`);
 if (values.size && !["1x", "10x"].includes(values.size)) throw new Error(`unknown size "${values.size}": use 1x or 10x`);
+
+const faults = known.filter(({ option }) => values[option] !== undefined).map((condition) => condition.make(values[condition.option]));
+if (faults.length && action !== "check") throw new Error("a condition needs check: only there is it confirmed to have been applied");
 
 if (action === "rules") {
   execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", "--filter=@wolfpack/debug"], { cwd: ROOT, stdio: ["ignore", 2, 2] });
@@ -43,9 +49,10 @@ for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CH
 process.env.HOME = home;
 
 const { startDebugStack } = await import("./stack.mjs");
-const workload = ["words", "tokens-per-second", "messages", "queued"].map((name) => `${name}-${values[name]}`);
+const words = faults.find((f) => f.words)?.words;
+const workload = ["words", "tokens-per-second", "messages", "queued"].filter((name) => name !== "words" || !words).map((name) => `${name}-${values[name]}`);
 const conditions = [...workload, ...(values.save ? ["idle-windows", "unseen-emulated"] : [])];
-const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, settle: Boolean(values.save) };
+const options = { build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size, conditions, faults, settle: Boolean(values.save) };
 const stack = await startDebugStack(options).catch((e) => {
   fs.rmSync(home, { recursive: true, force: true });
   throw e;
@@ -62,7 +69,9 @@ else
     console.log(
       JSON.stringify(
         await check(stack, {
-          words: Number(values.words),
+          words: words ?? Number(values.words),
+          tokensPerSecond: Number(values["tokens-per-second"]),
+          faults,
           messages: Number(values.messages),
           queued: Number(values.queued),
           recording,

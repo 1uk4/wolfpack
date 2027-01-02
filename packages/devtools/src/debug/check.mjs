@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hide } from "./conditions/background-window.mjs";
+import { compareView } from "./compare.mjs";
+import { assertThrowaway } from "./throwaway.mjs";
 
 const WAIT = 120_000;
 const SETTLE = 3000;
@@ -15,16 +18,43 @@ async function watch(stack, name) {
   stack.mark({ t, kind: "span", name: `window.${name}`, ms: WINDOWS[name] });
 }
 
-const hide = (page) =>
-  page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    Object.defineProperty(document, "hidden", { value: true, configurable: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
+const STOP_WAIT = 8000;
 
-function saveRun(dir, text) {
+async function waitForReply({ page, stack }, { tag, words, limit, tolerant }) {
+  let over = false;
+  const shown = page.evaluate(
+    ({ tag, words, limit }) =>
+      new Promise((done, fail) => {
+        const steps = [];
+        window.wpStop = false;
+        const timer = setInterval(() => {
+          const shown = Math.max(0, ...[...document.body.innerText.matchAll(new RegExp(`${tag}-(\\d+)`, "g"))].map((m) => Number(m[1])));
+          if (shown > (steps.at(-1)?.shown ?? 0)) steps.push({ shown, at: Date.now() });
+          if (shown !== words && !window.wpStop) return;
+          clearInterval(timer);
+          done({ steps, shown, at: Date.now() });
+        }, 50);
+        setTimeout(() => (clearInterval(timer), fail(new Error(`reply stopped at ${steps.at(-1)?.shown ?? 0} of ${words} words`))), limit);
+      }),
+    { tag, words, limit },
+  );
+  const recorded = async () => {
+    while (!over) {
+      const { busy, messages } = await stack.thread("w1/home");
+      if (!busy && messages.some((m) => m.role === "assistant" && m.text.includes(`${tag}-${words}`))) break;
+      await pause(500);
+    }
+    await pause(STOP_WAIT);
+    if (!over) await page.evaluate(() => (window.wpStop = true));
+  };
+  if (tolerant) recorded().catch(() => {});
+  return shown.finally(() => (over = true));
+}
+
+function saveRun(dir, text, applied) {
   const [first, ...rest] = text.split("\n");
-  const header = { ...JSON.parse(first), loadEnd: os.loadavg()[0] };
+  const parsed = JSON.parse(first);
+  const header = { ...parsed, conditions: [...parsed.conditions, ...applied], loadEnd: os.loadavg()[0] };
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${header.run}.jsonl`);
   fs.writeFileSync(file, [JSON.stringify(header), ...rest].join("\n"), { mode: 0o600 });
@@ -39,7 +69,8 @@ function joinedRead(records) {
   }
 }
 
-export async function check(stack, { words, messages, queued, recording, save }) {
+export async function check(stack, { words, messages, queued, recording, save, faults = [], tokensPerSecond }) {
+  if (faults.length) assertThrowaway(stack);
   const { chromium } = await import("playwright-core");
   const { timelines, turns } = await import("../../dist/debug/timeline.js");
   const system = "/usr/bin/chromium";
@@ -60,35 +91,42 @@ export async function check(stack, { words, messages, queued, recording, save })
     await page.goto(`${stack.console}/#/threads?id=${encodeURIComponent("w1/home")}`);
     const box = page.getByRole("textbox", { name: "Message" });
     const replies = [];
+    const tolerant = faults.some((f) => f.mayHideText);
+    const limit = Math.max(WAIT, (words * 200 * 40) / Math.max(40, tokensPerSecond));
+    const on = async (moment, more = {}) => {
+      for (const fault of faults) await fault[moment]?.({ page, stack, ...more });
+    };
     await stack.idle("w1/home");
     const item = await stack.api("POST", "/v1/work", { kind: "task", title: "debug run", domain: "wolfpack", assignee: "w1" });
     await stack.wolfd("PUT", `/v1/threads/${encodeURIComponent("w1/home")}/focus`, { itemId: item.id });
+    await box.waitFor({ timeout: WAIT });
+    await on("start");
+    const tags = [];
+    let streamed = false;
     if (save) {
-      await box.waitFor({ timeout: WAIT });
       await watch(stack, "before");
     }
     for (let i = 1; i <= messages; i++) {
       await stack.idle("w1/home");
       const tag = `reply${i}x`;
+      tags.push(tag);
       await box.fill(`!say ${words} ${tag}`);
       const from = Date.now();
       await box.press("Enter");
-      const seen = await page.evaluate(
-        ({ tag, words, limit }) =>
-          new Promise((done, fail) => {
-            const steps = [];
-            const timer = setInterval(() => {
-              const shown = Math.max(0, ...[...document.body.innerText.matchAll(new RegExp(`${tag}-(\\d+)`, "g"))].map((m) => Number(m[1])));
-              if (shown > (steps.at(-1)?.shown ?? 0)) steps.push({ shown, at: Date.now() });
-              if (shown < words) return;
-              clearInterval(timer);
-              done(steps);
-            }, 50);
-            setTimeout(() => (clearInterval(timer), fail(new Error(`reply stopped at ${steps.at(-1)?.shown ?? 0} of ${words} words`))), limit);
-          }),
-        { tag, words, limit: WAIT },
-      );
-      replies.push({ firstMs: seen[0].at - from, doneMs: seen.at(-1).at - from, steps: seen.length });
+      const reply = waitForReply({ page, stack }, { tag, words, limit, tolerant });
+      reply.catch(() => {});
+      if (!streamed && faults.some((f) => f.streaming)) {
+        streamed = true;
+        await page.getByText(`${tag}-1`).first().waitFor({ timeout: limit });
+        await on("streaming");
+      }
+      const end = await reply;
+      await on("replied", { tag });
+      replies.push({
+        firstMs: end.steps[0] && end.steps[0].at - from,
+        doneMs: end.shown === words ? end.at - from : null,
+        steps: end.steps.length,
+      });
     }
     if (queued) {
       await stack.idle("w1/home");
@@ -101,13 +139,20 @@ export async function check(stack, { words, messages, queued, recording, save })
       }
       await new Promise((r) => setTimeout(r, 500));
       await page.getByRole("button", { name: "Stop" }).first().click();
-      await page.getByText(`queued2x-${words}`).first().waitFor({ timeout: WAIT });
+      await waitForReply({ page, stack }, { tag: "queued2x", words, limit, tolerant });
+      tags.push(...Array.from({ length: queued }, (_, i) => `queued${i + 1}x`));
     }
     await stack.idle("w1/home");
+    stack.endEventFaults();
+    await on("end");
+    const view = await compareView({ page, stack }, { tags, patient: tolerant });
+    const notApplied = faults.flatMap((f) => (f.applied() ? [{ name: f.name, why: f.applied() }] : []));
+    const applied = faults.filter((f) => !f.applied()).map((f) => f.name);
+    for (const { name, why } of notApplied) console.error(`condition ${name} was not applied: ${why}`);
     const received = stack.submittedIds();
     const survived = sent.length === messages + queued && sent.every((id) => id && received.includes(id));
     if (!survived) throw new Error(`message id header lost: sent ${sent.join(",")}, the wolf received ${received.join(",") || "none"}`);
-    if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
+    if (errors.length && !tolerant) throw new Error(`page errors: ${errors.join("; ")}`);
     if (save) {
       await watch(stack, "idle");
       await hide(page);
@@ -119,13 +164,13 @@ export async function check(stack, { words, messages, queued, recording, save })
     const [header, ...records] = text ? text.split("\n").map(JSON.parse) : [];
     const read = joinedRead(records);
     if (recording && !read) throw new Error("no submit was recorded by both the console and the hub under one trace");
-    if (save) return { ok: true, ...saveRun(save, `${text}\n`), replies, records: records.length };
+    const result = { ok: true, conditions: { applied, notApplied }, view, ...(errors.length ? { pageErrors: errors.length } : {}), replies };
+    if (save) return { ...result, ...saveRun(save, `${text}\n`, applied), records: records.length };
     const costOf = (src) => Math.round(records.filter((r) => r.src === src && r.name === "recorder.cost").reduce((sum, r) => sum + r.ms, 0) * 10) / 10;
     const recorderMs = { console: costOf("console"), hub: costOf("hub"), wolf: costOf("wolf") };
     const loopMaxMs = Math.max(0, ...records.filter((r) => r.name === "loop.delay.max").map((r) => r.ms));
     return {
-      ok: true,
-      replies,
+      ...result,
       idSurvived: sent.length,
       records: records.length,
       recorderMs,
@@ -133,7 +178,7 @@ export async function check(stack, { words, messages, queued, recording, save })
       read,
       timelines: timelines(records),
       turns: turns(records),
-      header,
+      header: header && { ...header, conditions: [...header.conditions, ...applied] },
     };
   } finally {
     await browser.close();

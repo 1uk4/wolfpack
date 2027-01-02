@@ -73,6 +73,7 @@ export async function startStack({
   service,
   prepare,
   received,
+  front,
 }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
@@ -107,7 +108,7 @@ export async function startStack({
     const startHub = () => createHubServer({ dataDir: `${dir}/hub`, port: hubPort, authPollMs: 100, curator: { enabled: false } });
     let hub = await startHub();
     steps.push(async () => hub && (await hub.close()));
-    const inward = await bridge({ path: sockets.hubSocket }, { host: "127.0.0.1", port: hubPort });
+    const inward = await bridge({ path: sockets.hubSocket }, { host: "127.0.0.1", port: front ? await front(hubPort) : hubPort });
     steps.push(() => inward.close());
 
     const tokens = createTokenStore(`${dir}/hub`);

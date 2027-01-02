@@ -4,7 +4,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createDebugCollector } from "../preview/runtime-preview-debug.mjs";
 import { createSlotProxy } from "../preview/runtime-preview-slot-proxy.mjs";
+import { createDelay, createEventTap } from "./conditions/wire.mjs";
 import { buildData, seedData } from "./data/build.mjs";
+import { throwaway } from "./throwaway.mjs";
 import { freePort, startStack } from "../stack/service-e2e/stack.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -16,7 +18,7 @@ async function quiet() {
   while (os.loadavg()[0] >= os.availableParallelism() / 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 2000));
 }
 
-export async function startDebugStack({ build, tokensPerSecond, recording, size, conditions = [], settle = false }) {
+export async function startDebugStack({ build, tokensPerSecond, recording, size, conditions = [], faults = [], settle = false }) {
   const { parseRecord } = await import(pathToFileURL(path.join(ROOT, "packages/debug/dist/index.js")).href);
   const { startRecording } = await import(pathToFileURL(path.join(ROOT, "packages/devtools/dist/debug/recorder/start.js")).href);
   let idLog;
@@ -25,9 +27,21 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
   let record;
   let mark = () => {};
   let seconds;
+  let tap;
+  const wires = {};
+  const hubDelayMs = faults.find((f) => f.hubDelayMs)?.hubDelayMs;
+  const link = faults.find((f) => f.link)?.link;
+  const editing = faults.filter((f) => f.event);
+  const closeWires = () => Promise.all([tap?.close(), ...Object.values(wires).map((wire) => wire.close())]);
+  const delayed = async (name, to, how) => {
+    const port = await freePort();
+    wires[name] = await createDelay({ port, to, ...how });
+    return port;
+  };
   const stack = await startStack({
     keys: [],
     wolves: ["w1"],
+    front: hubDelayMs ? (port) => delayed("wolfHub", port, { delayMs: hubDelayMs }) : undefined,
     prepare: async (dir) => {
       idLog = `${dir}/wolves/w1/submit-ids.log`;
       wolfLog = `${dir}/wolves/w1/debug-records.jsonl`;
@@ -44,7 +58,8 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
         dataSize,
       });
       const debug = createDebugCollector({ parse: parseRecord, dir: `${dir}/debug`, header });
-      const server = createSlotProxy({ staticDir: build.dir, hub: { url: hubUrl }, debug });
+      const upstream = hubDelayMs ? `http://127.0.0.1:${await delayed("consoleHub", Number(new URL(hubUrl).port), { delayMs: hubDelayMs })}` : hubUrl;
+      const server = createSlotProxy({ staticDir: build.dir, hub: { url: upstream }, debug });
       const port = await freePort();
       await new Promise((ok, fail) => server.once("error", fail).listen(port, "127.0.0.1", ok));
       let stopRecording = () => {};
@@ -71,8 +86,17 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
         collecting = setInterval(collect, 250);
       };
       const close = () => (clearInterval(collecting), stopRecording(), new Promise((done) => (server.close(done), server.closeAllConnections())));
-      return { url: `http://127.0.0.1:${port}`, close };
+      let front = port;
+      if (editing.length) {
+        tap = await createEventTap({ port: await freePort(), upstream: `http://127.0.0.1:${port}`, faults: editing });
+        front = tap.port;
+      }
+      if (link) front = await delayed("browser", front, link);
+      return { url: `http://127.0.0.1:${front}`, close };
     },
+  }).catch(async (e) => {
+    await closeWires();
+    throw e;
   });
   let data;
   try {
@@ -84,8 +108,10 @@ export async function startDebugStack({ build, tokensPerSecond, recording, size,
     record();
   } catch (e) {
     await stack.stop();
+    await closeWires();
     throw e;
   }
   const submittedIds = () => (fs.existsSync(idLog) ? fs.readFileSync(idLog, "utf8").split("\n").filter(Boolean) : []);
-  return { ...stack, submittedIds, data, mark: (fact) => mark(fact) };
+  const stop = () => stack.stop().finally(closeWires);
+  return throwaway({ ...stack, stop, wires, endEventFaults: () => tap?.stop(), submittedIds, data, mark: (fact) => mark(fact) });
 }

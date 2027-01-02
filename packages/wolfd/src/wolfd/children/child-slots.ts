@@ -28,10 +28,10 @@ export function slotError(ctx: ChildCtx, e: unknown): void {
  * Whether `id` runs now (and then holds its slot) or waits, never ahead of one already queued (FIFO). A decision to
  * queue reserves its place in the order at once, inside the serialized section. Never rejects.
  */
-export function admit(ctx: ChildCtx, id: string): Promise<Admission> {
+export function admit(ctx: ChildCtx, id: string, parentThreadId: string): Promise<Admission> {
   return serialize(ctx, async () => {
     try {
-      if (ctx.reserved.size === 0 && !ctx.records.some((r) => r.state === "queued") && (await take(ctx, id))) return { run: true };
+      if (ctx.reserved.size === 0 && !ctx.port.holdsStart?.(parentThreadId) && !queuedToStart(ctx).length && (await take(ctx, id))) return { run: true };
     } catch (e) {
       slotError(ctx, e);
     }
@@ -41,10 +41,13 @@ export function admit(ctx: ChildCtx, id: string): Promise<Admission> {
   });
 }
 
+const queuedToStart = (ctx: ChildCtx): ChildRecord[] => ctx.records.filter((r) => r.state === "queued" && !ctx.port.holdsStart?.(r.parentThreadId));
+
 /** Take a wolf slot and a host slot, or neither. Never throws. */
 async function take(ctx: ChildCtx, id: string): Promise<boolean> {
-  if (ctx.closed || ctx.held.size >= ctx.maxRunning) return false;
-  if (!(await ctx.pool.tryAcquire(id))) return false;
+  const parked = [...ctx.held].filter((child) => ctx.port.parked?.(child)).length;
+  if (ctx.closed || ctx.held.size - parked >= ctx.maxRunning) return false;
+  if (!(await ctx.pool.tryAcquire(id, parked))) return false;
   if (ctx.closed) {
     ctx.pool.release(id); // wolfd closed while the slot was being taken
     return false;
@@ -128,7 +131,7 @@ export function pump(ctx: ChildCtx): Promise<void> {
 
 async function pumpOnce(ctx: ChildCtx): Promise<void> {
   while (!ctx.closed) {
-    const next = ctx.records.filter((r) => r.state === "queued").sort((a, b) => (a.queuedSeq ?? 0) - (b.queuedSeq ?? 0))[0];
+    const next = queuedToStart(ctx).sort((a, b) => (a.queuedSeq ?? 0) - (b.queuedSeq ?? 0))[0];
     if (!next) break;
     // A spawn that decided to queue ahead of it has not put its record in yet: it goes first.
     if ([...ctx.reserved.values()].some((q) => q < (next.queuedSeq ?? 0))) break;

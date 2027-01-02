@@ -142,7 +142,7 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
 
   let adm: Admission;
   try {
-    adm = await admit(ctx, id);
+    adm = await admit(ctx, id, parent.summary.id);
   } catch (e) {
     await ctx.opts.releaseOwner(owned.taskId).catch((err) => ctx.port.onError(err));
     ctx.guard.releaseAll(id);

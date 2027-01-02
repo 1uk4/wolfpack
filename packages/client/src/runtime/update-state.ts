@@ -36,8 +36,9 @@ export interface UpdateState {
   phase?: "waiting-idle" | "restarting" | "checking-health";
   /** The update is installed and waits for every wolf to be idle. */
   pendingIdle?: boolean;
-  waitingOn?: { wolf: string; what?: string; subagent?: boolean }[];
+  waitingOn?: { wolf: string; what?: string; subagent?: boolean; kind?: "command" | "tool" | "model" | "loop"; title?: string }[];
   waitingMore?: number;
+  waitingUntil?: string;
   blocked?: "retries" | "stays";
   /** Pack updater only: the version a rollback would restore; null when there is none (optional: older workerds omit it). */
   previous?: string | null;

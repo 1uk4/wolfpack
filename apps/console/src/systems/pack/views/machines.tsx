@@ -19,7 +19,7 @@ import { hubHostId } from "../model/machine-update";
 import { MachineUpdateArea } from "./machine-update";
 import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL } from "./update-all";
-import { sentRun, useSentState } from "../update-sent";
+import { noteWaiting, sentRun, useSentState } from "../update-sent";
 import { ChevronRight, Loader2, TriangleAlert, X } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
@@ -188,6 +188,10 @@ export function MachineCard({
             : "Already up to date"
           : null;
   const sentState = useSentState()[machine.id];
+  const waiting = machine.updateState?.state === "installing" && machine.updateState.pendingIdle === true;
+  useEffect(() => {
+    if (waiting) noteWaiting(machine.id);
+  }, [waiting, machine.id, sentState?.claim]);
   const run = sentState ? sentRun(sentState, updates) : null;
   const isHub = machine.roles.includes("hub");
   const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
@@ -365,7 +369,7 @@ export function MachineCard({
             </dl>
           </details>
           <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">
-            A wolfd restart waits until every wolf is idle; Restart now forces it.
+            An update lets wolves finish what they are doing before it restarts them; Restart now interrupts them.
           </p>
         </div>
       ) : null}

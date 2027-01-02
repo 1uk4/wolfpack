@@ -14,6 +14,7 @@ export * from "./schema/work/wolf-messages.js";
 export * from "./schema/work/send-keys.js";
 export * from "./schema/work/work-observations.js";
 export * from "./schema/work/loop-run.js";
+export * from "./schema/work/drain.js";
 export * from "./schema/work/loop-draft.js";
 export * from "./registry.js";
 export * from "./schema/kb/kb-commits.js";

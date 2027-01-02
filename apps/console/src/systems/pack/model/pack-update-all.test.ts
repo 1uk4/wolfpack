@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { sentRun } from "../update-sent";
 import { pendingCount, runState, updateAllLabel, UPDATE_RUN_TIMEOUT_MS, updateTargets } from "./update-all.ts";
 
 const row = (machine: string, name: string, available: string | null, commands: string[] = ["update.run"], state = "idle") => ({
@@ -48,4 +49,11 @@ describe("update everything label", () => {
     assert.deepEqual(updateAllLabel(0), { label: "Up to date", clickable: false });
     assert.deepEqual(updateAllLabel(3), { label: "Update everything (3)", clickable: true });
   });
+});
+
+it("does not call a sent update failed while the machine is still waiting for its wolves", () => {
+  const sent = { state: "sent" as const, at: Date.now() - 20 * 60_000, claim: 1, oldFailed: [] };
+  const rows = [{ machine: "a", name: "workerd", available: "1.1.0", state: "installing" }];
+  assert.equal(sentRun({ ...sent, waited: true }, rows), "running");
+  assert.equal(sentRun(sent, rows), "failed");
 });

@@ -8,7 +8,7 @@ const { PackPage } = await import("./index.tsx");
 const { HealthSection } = await import("./machines.tsx");
 const { MachinesSection } = await import("./sections.tsx");
 const { clearAllPendingUpdates } = await import("../pending-update.ts");
-const { clearAllSent } = await import("../update-sent.ts");
+const { answered, claimMachine, clearAllSent } = await import("../update-sent.ts");
 afterEach(() => {
   clearAllPendingUpdates();
   clearAllSent();
@@ -408,7 +408,7 @@ describe("Pack machine cards", () => {
     };
     const f = fakeApi({ commands: ["update.run", "update.rollback"], updateState: waiting });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
-    assert.match(text(m.host), /Waiting for wolves to go idle/);
+    assert.match(text(m.host), /Waiting for wolves to go idle\./);
     await act(async () => {
       button(m.host, /^restart now$/i)!.click();
       await tick();
@@ -435,6 +435,30 @@ describe("Pack machine cards", () => {
     assert.deepEqual(g.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.rollback", args: {} } }]);
   });
 
+  it("keeps a sent update running past its time limit once the card has seen it wait for wolves", async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 1, 14, 0).getTime() });
+    const rows = [{ machine: "acme", name: "workerd", available: "0.1.6", state: "installing" }];
+    answered("acme", claimMachine("acme", rows)!);
+    const f = fakeApi({
+      updateState: {
+        target: "pack",
+        host: "acme",
+        state: "installing",
+        phase: "waiting-idle",
+        pendingIdle: true,
+        current: "0.1.5",
+        latest: "0.1.6",
+        progress: null,
+        lastCheck: null,
+        channel: "stable",
+        auto: "off",
+      },
+    });
+    await mountView(<MachinesSection />, { hash: "#/pack", api: f.api });
+    mock.timers.setTime(new Date(2027, 0, 1, 14, 20).getTime());
+    assert.equal(claimMachine("acme", rows), null);
+  });
+
   it("an update that stopped waiting says what was busy and that it retries, with no spinner", async () => {
     const updateState = {
       target: "pack",
@@ -452,20 +476,31 @@ describe("Pack machine cards", () => {
     const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState }).api });
     await openAcme(m.host);
     const area = m.host.querySelector("[data-testid='machine-update-acme']")!;
-    assert.match(area.textContent ?? "", /Not updated yet\. Still busy: wolfa: build-check \(sub-agent\)\. It retries by itself within 30 minutes\./);
+    assert.match(
+      area.textContent ?? "",
+      /still available\..*because the wolves stayed busy\..*Still busy:.*wolfa: build-check \(sub-agent\).*It retries by itself within 30 minutes\./,
+    );
     assert.ok(area.querySelector("[data-spinner]") === null);
   });
 
   for (const [name, updateState, lines] of [
     [
-      "one item keeps one sentence",
+      "the waiting card",
       { state: "installing", phase: "waiting-idle", pendingIdle: true, waitingOn: [{ wolf: "wolfa", what: "build-ch…" }] },
-      ["Waiting for wolfa: build-ch… The update starts by itself when it finishes."],
+      ["A wolf is finishing what it is doing:", "wolfa: build-ch…", "The update then starts by itself.", "Restart now interrupts whatever is still running."],
     ],
     [
-      "several items get a line each",
+      "the blocked card",
       { state: "available", blocked: "stays", waitingOn: [{ wolf: "wolfa" }, { wolf: "wolfb", what: "build-ch…" }], waitingMore: 2 },
-      ["Not updated yet. Still busy:", "wolfa", "wolfb: build-ch…", "and 2 more", "Press Update when they finish."],
+      [
+        "The update is still available. It was not installed because the wolves stayed busy.",
+        "Still busy:",
+        "wolfa",
+        "wolfb: build-ch…",
+        "and 2 more things not listed",
+        "Press Update when they finish.",
+        "Restart now interrupts whatever is still running.",
+      ],
     ],
   ] as const) {
     it(`what an update waits for: ${name}`, async () => {
@@ -473,9 +508,10 @@ describe("Pack machine cards", () => {
       const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState: { ...full, ...updateState } }).api });
       await openAcme(m.host);
       const status = m.host.querySelector("[data-testid='machine-update-acme'] [role='status']")!;
-      const paragraphs = [...status.querySelectorAll("p")].map((p) => p.textContent);
-      const text = status.firstElementChild!.textContent;
-      assert.deepEqual(paragraphs.length ? paragraphs : [text], [...lines]);
+      assert.deepEqual(
+        [...status.querySelectorAll("p, li")].map((p) => p.textContent),
+        [...lines],
+      );
     });
   }
 

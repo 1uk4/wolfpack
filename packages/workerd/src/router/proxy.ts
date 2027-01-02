@@ -256,6 +256,7 @@ export class WorkerdServer {
     const m = matchAnyV1Route(method, url.pathname);
     if (m === undefined) return sendError(res, "not_found", `no such path: ${url.pathname}`);
     if (m === "method") return sendError(res, "invalid_request", `method ${method} not allowed on ${url.pathname}`, false, 405);
+    if (m.name.endsWith(" /v1/wolves/:name/drain")) return sendError(res, "forbidden", "a wolf is drained only from its own machine");
     // Scope first, before any route (including the aggregate list) answers: a token for another machine gets nothing.
     let only: string | undefined;
     if (signedClaims) {

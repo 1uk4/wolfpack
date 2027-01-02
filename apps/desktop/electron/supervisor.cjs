@@ -823,7 +823,7 @@ function createSupervisor(opts) {
   };
 
   /** SIGTERM every child (workerd first: it stops its wolfd), wait up to graceMs, SIGKILL what is left, including wolfd grandchildren. */
-  sup.stop = async (graceMs = 8000) => {
+  sup.stop = async (graceMs = 18_000) => {
     stopping = true;
     wolfUp = false;
     if (poll) clearInterval(poll);
@@ -851,7 +851,7 @@ function createSupervisor(opts) {
     return () => listeners.delete(cb);
   };
 
-  async function killAll(graceMs = 8000) {
+  async function killAll(graceMs = 18_000) {
     const kids = [...children.values()];
     const pids = new Set([...kids.map((c) => c.pid), ...wolfdPids(), ...cliCalls]); // CLI calls get no SIGTERM, so one holding the token lock can finish
     for (const c of kids) c.kill("SIGTERM");

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync, mkdirSync } f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, idleStatus, lockFile, toUpdateState, writeStatus } from "./status.js";
+import { acquireLock, idleStatus, lockFile, rootStatus, toUpdateState, writeStatus } from "./status.js";
 
 let root = "";
 beforeEach(() => void (root = mkdtempSync(path.join(tmpdir(), "status-"))));
@@ -72,5 +72,17 @@ describe("status.json permissions", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a root host's waiting status", () => {
+  it("stops showing a wait whose oneshot is gone", () => {
+    writeStatus(root, { state: "waiting-idle", pendingIdle: true, waitingOn: [{ wolf: "alpha" }], waitingUntil: "2030-01-01T00:00:00.000Z" });
+    const release = acquireLock(root)!;
+    expect(rootStatus(root)).toMatchObject({ waitingOn: [{ wolf: "alpha" }], waitingUntil: "2030-01-01T00:00:00.000Z" });
+    release();
+    expect(rootStatus(root)).toMatchObject({ state: "waiting-idle", blocked: "stays" });
+    expect(rootStatus(root)?.waitingOn).toBeUndefined();
+    expect(rootStatus(root)?.waitingUntil).toBeUndefined();
   });
 });

@@ -1,7 +1,10 @@
 // wolfpack-test: no-cache
 import path from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import esbuild from "esbuild";
 import { describe, expect, it } from "vitest";
+import { oneshotDrains } from "../services/updater/request.js";
 
 // Same esbuild options as the updater-root-core block in scripts/install/build-install-bundle.mjs.
 describe("updater-root-core bundle", () => {
@@ -22,5 +25,16 @@ describe("updater-root-core bundle", () => {
     const out = Object.values(r.metafile.outputs)[0]!;
     const imports = out.imports.map((i) => i.path);
     expect(imports.filter((p) => !p.startsWith("node:"))).toEqual([]);
+    const host = mkdtempSync(path.join(tmpdir(), "core-"));
+    try {
+      mkdirSync(path.join(host, "update"));
+      expect(oneshotDrains(host)).toBe(false);
+      writeFileSync(path.join(host, "update", "core.mjs"), "export const main = () => 0;");
+      expect(oneshotDrains(host)).toBe(false);
+      writeFileSync(path.join(host, "update", "core.mjs"), r.outputFiles![0]!.text);
+      expect(oneshotDrains(host)).toBe(true);
+    } finally {
+      rmSync(host, { recursive: true, force: true });
+    }
   }, 60_000);
 });

@@ -5,7 +5,7 @@ import { discoverAgents, formatRosterLines, loadAgent, type AgentIsolation, type
 import { TIERS, isTier } from "@wolfpack/engine";
 import type { ConfigureOptions, ThinkingLevel } from "@wolfpack/engine/turn";
 import { unmarkSubagentConversation } from "@wolfpack/engine/tools/fence.js";
-import { byName, isActive, positionOf, uniqueName } from "./store/child-records.js";
+import { byName, positionOf, uniqueName } from "./store/child-records.js";
 import { mainState } from "./isolation/child-git.js";
 import { childTools } from "./child-plan.js";
 import { WORK_ID, formatElapsed, formatTokens } from "./child-text.js";
@@ -278,11 +278,10 @@ export async function stopByName(ctx: ChildCtx, callerConversationId: string, na
     const refusal = await abandonRefusal(ctx, rec, confirmed);
     if (refusal) return fail(refusal);
   }
-  const live = isActive(rec);
   const stopped = await stop(ctx, rec.id, "parent");
   if (!abandon) return stopped;
   const res = await abandonRec(ctx, rec, confirmed, stopped.text);
-  return res.isError && live && !isActive(rec) ? fail(`Sub-agent "${rec.name}" was stopped. ${res.text}`) : res;
+  return res.isError ? fail(`${stopped.text}\n${res.text}`) : res;
 }
 
 /** Undo a spawn that did not get going: forget the child, close its thread, end its owner task. */

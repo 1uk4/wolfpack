@@ -665,7 +665,7 @@ describe("an abandon nobody confirmed", () => {
     "an unsaved file": (path: string) => writeFileSync(join(path, "late.txt"), "late"),
   };
   const refused = (branch: string) =>
-    `Not abandoned: ${branch} has unmerged commits or uncommitted files, so nothing was deleted. Call the tool again and the user is asked.`;
+    `Not abandoned: ${branch} has, or may have, unmerged commits or uncommitted files. This call deleted nothing. Call the tool again to have the user asked.`;
   const kept = (path: string, branch: string) => {
     expect(readFileSync(join(path, "late.txt"), "utf8")).toBe("late");
     expect(branches(repo!)).toContain(branch);
@@ -682,7 +682,7 @@ describe("an abandon nobody confirmed", () => {
         abort(id);
       };
       const res = await sub.stopByName(caller, "a", true);
-      expect(res).toEqual({ isError: true, text: `Sub-agent "a" was stopped. ${refused(branch)}` });
+      expect(res).toEqual({ isError: true, text: `Sub-agent "a" stopped. Message it with subagent_message to resume it.\n${refused(branch)}` });
       kept(path, branch);
     });
 

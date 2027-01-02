@@ -229,12 +229,13 @@ export async function abandonInfo(
 
 /** Why an abandon must not go ahead (unconfirmed unmerged work, a conflict worker in the worktree), or undefined. */
 export async function abandonRefusal(ctx: ChildCtx, rec: ChildRecord, confirmed: boolean): Promise<string | undefined> {
-  if (!rec.workspace) return undefined;
+  const ws = rec.workspace;
+  if (!ws) return undefined;
   const held = heldBy(ctx, rec);
   if (held) return `Not abandoned: ${held}. Stop it first, or wait for it to finish.`;
-  if (!confirmed && ((await unmergedCount(rec, featureWsOf(ctx, rec)?.branch)) !== 0 || (await dirtyCount(rec)) !== 0))
-    return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files, so nothing was deleted. Call the tool again and the user is asked.`;
-  return undefined;
+  if (confirmed || ((await unmergedCount(rec, featureWsOf(ctx, rec)?.branch)) === 0 && (await dirtyCount(rec)) === 0)) return undefined;
+  if (!rec.workspace) return `Nothing to abandon: the finish clean-up has just removed the worktree of ${ws.branch}.`;
+  return `Not abandoned: ${ws.branch} has, or may have, unmerged commits or uncommitted files. This call deleted nothing. Call the tool again to have the user asked.`;
 }
 
 /** Discard a child's worktree and branch (the child must not be active). Unmerged commits need `confirmed` (the tool's gate). */
@@ -260,7 +261,7 @@ export async function abandonRec(ctx: ChildCtx, rec: ChildRecord, confirmed: boo
   return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.${extra ? `\n${extra}` : ""}` };
 }
 
-/** `subagent_merge`: act on a child's branch: retry the merge, hand a conflict to a worker, give the owner the manual steps, or abandon it (`confirmed`: the tool's gate passed). */
+/** `subagent_merge`: act on a child's branch: retry the merge, hand a conflict to a worker, give the owner the manual steps, or abandon it (`confirmed`: the owner said yes on a card). */
 export async function mergeByName(ctx: ChildCtx, callerConversationId: string, name: string, action: string, confirmed = false): Promise<ToolOutcome> {
   const parent = ctx.port.threadOfConversation(callerConversationId);
   const rec = parent && name?.trim() ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;

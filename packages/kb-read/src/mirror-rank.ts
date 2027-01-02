@@ -1,4 +1,4 @@
-const STOP = new Set(
+export const STOP = new Set(
   (
     "a about all am an and any are as at be been but by can could did do does for from get gets got had happens has have how if in into is it its " +
     "me my no not of on once one or our please should show so some tell than that the their them then there these they this those to us was we " +
@@ -122,7 +122,12 @@ function longerWords(word: string, indexes: readonly RankIndex[]): string[] {
   return [...found];
 }
 
-export function rank(query: string, indexes: readonly RankIndex[]): RankDoc[] {
+interface Ranked {
+  doc: RankDoc;
+  score: number;
+}
+
+export function rank(query: string, indexes: readonly RankIndex[], isInside: (doc: RankDoc) => boolean = () => true): Record<"inside" | "outside", Ranked[]> {
   const all = words(query);
   const telling = all.filter((w) => !STOP.has(w));
   const terms = new Map((telling.length ? telling : all).map((w) => [stem(w), w]));
@@ -176,12 +181,15 @@ export function rank(query: string, indexes: readonly RankIndex[]): RankDoc[] {
     return { e, score, matched, identified };
   });
 
-  const need = Math.min(
-    Math.ceil(weights.size * MIN_SHARE),
-    hits.reduce((n, h) => Math.max(n, h.matched), 0),
-  );
-  return hits
-    .filter((h) => h.score > 0 && (h.identified || h.matched >= need))
-    .sort((a, b) => b.score - a.score || a.e.doc.id.localeCompare(b.e.doc.id))
-    .map((h) => h.e.doc);
+  const best = (group: typeof hits): Ranked[] => {
+    const need = Math.min(
+      Math.ceil(weights.size * MIN_SHARE),
+      group.reduce((n, h) => Math.max(n, h.matched), 0),
+    );
+    return group
+      .filter((h) => h.score > 0 && (h.identified || h.matched >= need))
+      .sort((a, b) => b.score - a.score || a.e.doc.id.localeCompare(b.e.doc.id))
+      .map((h) => ({ doc: h.e.doc, score: h.score }));
+  };
+  return { inside: best(hits.filter((h) => isInside(h.e.doc))), outside: best(hits.filter((h) => !isInside(h.e.doc))) };
 }

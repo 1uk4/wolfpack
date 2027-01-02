@@ -23,7 +23,15 @@ function fixture(): string {
           title: "Ops",
           summary: "Operations",
           entryIds: [],
-          children: [{ sectionId: "sec-alpha-kid", title: "Releases", summary: "Release docs", entryIds: ["kb-alpha-a1", "kb-alpha-a2"], children: [] }],
+          children: [
+            {
+              sectionId: "sec-alpha-kid",
+              title: "Releases",
+              summary: "Release docs",
+              entryIds: ["kb-alpha-a1", "kb-alpha-a2"],
+              children: [],
+            },
+          ],
         },
       ],
     }),
@@ -105,7 +113,20 @@ describe("KbMirror", () => {
     const c = new KbMirror(root, ["alpha"]);
     expect(await c.map("alpha", "sec-alpha-top")).toContain("sec-alpha-kid");
     const f = join(root, "alpha", "_digest.json");
-    writeFileSync(f, JSON.stringify({ sections: [{ sectionId: "sec-alpha-new", title: "New", summary: "s", entryIds: [], children: [] }] }));
+    writeFileSync(
+      f,
+      JSON.stringify({
+        sections: [
+          {
+            sectionId: "sec-alpha-new",
+            title: "New",
+            summary: "s",
+            entryIds: [],
+            children: [],
+          },
+        ],
+      }),
+    );
     const future = new Date(Date.now() + 10_000);
     utimesSync(f, future, future);
     expect((await c.map("alpha")).split("\n")[0]).toBe("sec-alpha-new | New | s | 0 entries");
@@ -121,6 +142,242 @@ describe("kb_search result text", () => {
     expect(parseKbSearchHits(formatKbSearchLines(r))).toEqual(["kb-wolfpack-Ab12", "kb-personal-Z9"]);
     expect(parseKbSearchHits(formatKbSearchLines([]))).toEqual([]);
   });
+  it("parseKbSearchHits returns inside and outside hits and nothing from the note, header or section lines", () => {
+    const r = [
+      {
+        id: "kb-alpha-a1",
+        title: "A | kb-alpha-zz | B",
+        summary: "s",
+        section: "One | Two",
+      },
+      {
+        id: "kb-alpha-a2",
+        title: "T",
+        summary: "S",
+        section: "Other",
+        outside: true,
+      },
+    ];
+    const text = formatKbSearchLines(r, 'Searched section "x".');
+    expect(text.split("\n")).toEqual([
+      'Searched section "x".',
+      "kb-alpha-a1 | A | kb-alpha-zz | B | s | One | Two",
+      "Outside that section:",
+      "kb-alpha-a2 | T | S | Other",
+    ]);
+    expect(parseKbSearchHits(text)).toEqual(["kb-alpha-a1", "kb-alpha-a2"]);
+  });
+});
+
+type Section = {
+  sectionId: string;
+  title: string;
+  entryIds?: string[];
+  children?: Section[];
+};
+
+function sectionFixture(): KbMirror {
+  const root = mkdtempSync(join(tmpdir(), "kbs-"));
+  const sec = (x: Section): object => ({
+    summary: "",
+    ...x,
+    entryIds: x.entryIds ?? [],
+    children: (x.children ?? []).map(sec),
+  });
+  const domain = (d: string, sections: Section[], entries: Array<[id: string, title: string, body: string]>) => {
+    mkdirSync(join(root, d, "entries"), { recursive: true });
+    for (const [id, title, body] of entries) writeFileSync(join(root, d, "entries", `kb-${d}-${id}.md`), `---\ntitle: ${title}\nsummary: note\n---\n${body}\n`);
+    writeFileSync(join(root, d, "_digest.json"), JSON.stringify({ sections: sections.map(sec) }));
+  };
+  domain(
+    "alpha",
+    [
+      {
+        sectionId: "sec-alpha-kitchen",
+        title: "Kitchen  Work",
+        entryIds: ["kb-alpha-k1"],
+        children: [
+          {
+            sectionId: "sec-alpha-bread",
+            title: "Bread Baking",
+            entryIds: ["kb-alpha-b1"],
+          },
+        ],
+      },
+      {
+        sectionId: "sec-alpha-garden",
+        title: "Garden",
+        entryIds: ["kb-alpha-g1", "kb-alpha-g2", "kb-alpha-g3", "kb-alpha-g4"],
+      },
+      {
+        sectionId: "sec-alpha-tools",
+        title: "Tools",
+        entryIds: ["kb-alpha-t1"],
+      },
+      {
+        sectionId: "sec-alpha-shed",
+        title: "Shed",
+        children: [{ sectionId: "sec-alpha-shedtools", title: "Tools" }],
+      },
+    ],
+    [
+      ["k1", "Oven care", "yeast once"],
+      ["b1", "Sourdough", "yeast and flour"],
+      ["g1", "Compost yeast", "heap"],
+      ["g2", "Yeast spray", "leaves"],
+      ["g3", "Yeast trap", "wasps"],
+      ["g4", "Yeast feed", "soil"],
+      ["t1", "Hammer", "nails"],
+      ["u1", "Spare whisk", "whisk"],
+    ],
+  );
+  domain(
+    "beta",
+    [
+      {
+        sectionId: "sec-beta-garden",
+        title: "Garden",
+        entryIds: ["kb-beta-x1"],
+      },
+    ],
+    [["x1", "Fence", "wood"]],
+  );
+  domain(
+    "gamma",
+    [
+      {
+        sectionId: "sec-gamma-secret",
+        title: "Secret Cellar",
+        entryIds: ["kb-gamma-z1"],
+      },
+    ],
+    [["z1", "Wine", "yeast"]],
+  );
+  return new KbMirror(root, ["alpha", "beta"]);
+}
+
+describe("kb_search inside a section", () => {
+  const m = sectionFixture();
+  const run = async (query: string, section: string, domain?: string) => {
+    const r = await m.searchSection(query, section, domain);
+    return formatKbSearchLines(r.hits, r.note).split("\n");
+  };
+
+  it("takes a section by id or by title ignoring case and spaces, with its subsections, and names each hit's section", async () => {
+    const want = ["kb-alpha-b1 | Sourdough | note | Bread Baking"];
+    expect(await run("flour", "sec-alpha-kitchen")).toEqual(want);
+    expect(await run("flour", "  kitchen   WORK ")).toEqual(want);
+  });
+  it("takes a unique partial title and says which section it searched", async () => {
+    expect(await run("flour", "baking")).toEqual([
+      'Searched section "Bread Baking" (alpha, sec-alpha-bread).',
+      "kb-alpha-b1 | Sourdough | note | Bread Baking",
+    ]);
+  });
+  it("searches the Unplaced section, and shows it on ordinary results too", async () => {
+    expect(await run("whisk", "unplaced")).toEqual(["kb-alpha-u1 | Spare whisk | note | Unplaced"]);
+    expect(formatKbSearchLines(await m.search("whisk"))).toBe("kb-alpha-u1 | Spare whisk | note | Unplaced");
+  });
+  it("lists the candidates of an ambiguous name, within one domain and across two", async () => {
+    expect(await run("yeast", "tools")).toEqual([
+      'More than one section matches "tools"; nothing was searched. Use an id:',
+      "- Tools (top level, alpha, sec-alpha-tools)",
+      "- Tools (in Shed, alpha, sec-alpha-shedtools)",
+    ]);
+    expect(await run("yeast", "Garden")).toEqual([
+      'More than one section matches "Garden"; nothing was searched. Use an id:',
+      "- Garden (top level, alpha, sec-alpha-garden)",
+      "- Garden (top level, beta, sec-beta-garden)",
+    ]);
+    expect((await run("wood", "Garden", "beta"))[0]).toBe("kb-beta-x1 | Fence | note | Garden");
+  });
+  it("names the closest sections for an unknown name, else the top-level ones, and never an unsubscribed domain's", async () => {
+    expect(await run("yeast", "bread ovens")).toEqual([
+      'No section "bread ovens". Closest sections:',
+      "- Bread Baking (in Kitchen Work, alpha, sec-alpha-bread)",
+    ]);
+    for (const name of ["Secret Cellar", "sec-gamma-secret"]) {
+      const out = (await run("yeast", name)).join("\n");
+      expect(out).toContain("Top-level sections:\n- Kitchen Work (top level, alpha, sec-alpha-kitchen)");
+      expect(out.split("\n").slice(1).join("\n")).not.toMatch(/gamma|Secret/);
+    }
+    expect((await run("yeast", "Secret Cellar", "gamma")).join("\n")).toBe("No matching entries.");
+  });
+  it("adds at most 3 clearly better matches from outside, after the inside ones", async () => {
+    const out = await run("yeast", "Kitchen Work");
+    expect(out.slice(0, 3)).toEqual([
+      "kb-alpha-b1 | Sourdough | note | Bread Baking",
+      "kb-alpha-k1 | Oven care | note | Kitchen Work",
+      "Outside that section:",
+    ]);
+    expect(out.slice(3).map((l) => l.split(" | ")[0])).toEqual(["kb-alpha-g1", "kb-alpha-g2", "kb-alpha-g3"]);
+  });
+  it("adds nothing from outside when it is not clearly better", async () => {
+    expect((await run("yeast", "Garden", "alpha")).filter((l) => !l.startsWith("kb-alpha-g"))).toEqual([]);
+  });
+  it("says so when nothing inside matches and shows the best outside ones", async () => {
+    expect(await run("nails", "Garden", "alpha")).toEqual([
+      'No matching entries in section "Garden".',
+      "Outside that section:",
+      "kb-alpha-t1 | Hammer | note | Tools",
+    ]);
+  });
+});
+
+function foldedFixture(): KbMirror {
+  const root = mkdtempSync(join(tmpdir(), "kbf-"));
+  mkdirSync(join(root, "alpha", "entries"), { recursive: true });
+  writeFileSync(join(root, "alpha", "entries", "kb-alpha-o1.md"), "---\ntitle: Orchard\nsummary: note\n---\nplum\n");
+  const sec = (sectionId: string, title: string, folded: string, entryIds: string[] = []) => ({
+    sectionId,
+    title,
+    summary: folded && `About it (includes 2 sub-sections: ${folded})`,
+    entryIds,
+    children: [],
+  });
+  const sections = [
+    sec("sec-alpha-fruit", "Fruit", "Pruning, Grafting and Budding, Cider Press", ["kb-alpha-o1"]),
+    sec("sec-alpha-roots", "Roots", "Cider Press Repair, Carrots"),
+    sec("sec-alpha-health", "Hive Care and Health", ""),
+    sec("sec-alpha-gym", "Rowing and Lifting", ""),
+    ...Array.from({ length: 12 }, (_, i) => sec(`sec-alpha-bin${i}`, `Bin ${i}`, "")),
+  ];
+  writeFileSync(join(root, "alpha", "_digest.json"), JSON.stringify({ sections }));
+  return new KbMirror(root, []);
+}
+
+describe("kb_search section names", () => {
+  const m = foldedFixture();
+  const run = async (section: string) => {
+    const r = await m.searchSection("plum", section);
+    return formatKbSearchLines(r.hits, r.note).split("\n");
+  };
+
+  it("finds a subsection folded into its parent, exact before partial, and says so", async () => {
+    for (const name of ["cider press", "Grafting and Budding", "budd"]) {
+      expect(await run(name)).toEqual([
+        `Searched section "Fruit" (alpha, sec-alpha-fruit): "${name}" is part of that section.`,
+        "kb-alpha-o1 | Orchard | note | Fruit",
+      ]);
+    }
+    expect(await run("cider")).toEqual([
+      'More than one section matches "cider"; nothing was searched. Use an id:',
+      "- Fruit (top level, alpha, sec-alpha-fruit)",
+      "- Roots (top level, alpha, sec-alpha-roots)",
+    ]);
+  });
+  it("suggests by telling words only, and the parent of a folded name", async () => {
+    expect(await run("Hive Operations and Health")).toEqual([
+      'No section "Hive Operations and Health". Closest sections:',
+      "- Hive Care and Health (top level, alpha, sec-alpha-health)",
+    ]);
+    expect(await run("grafting knives")).toEqual(['No section "grafting knives". Closest sections:', "- Fruit (top level, alpha, sec-alpha-fruit)"]);
+  });
+  it("caps a long list of candidates", async () => {
+    const out = await run("bin");
+    expect(out).toHaveLength(12);
+    expect(out.at(-1)).toBe("and 2 more");
+  });
 });
 
 describe("kbDomainsRoot", () => {
@@ -132,7 +389,9 @@ describe("kbDomainsRoot", () => {
   });
   it("lists only real domains when the base has stale sibling copies", async () => {
     const base = mkdtempSync(join(tmpdir(), "kbb-"));
-    mkdirSync(join(base, "domains", "wolfpack", "entries"), { recursive: true });
+    mkdirSync(join(base, "domains", "wolfpack", "entries"), {
+      recursive: true,
+    });
     mkdirSync(join(base, "wolfpack", "entries"), { recursive: true });
     mkdirSync(join(base, "personal", "entries"), { recursive: true });
     expect(await new KbMirror(kbDomainsRoot(base), []).domains()).toEqual(["wolfpack"]);

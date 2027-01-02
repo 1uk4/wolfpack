@@ -6,6 +6,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
+import { flattenSections, resolveSection, sectionEntryIds, sectionTitles, tidy } from "./mirror-sections.js";
 import { buildRankIndex, rank, type RankDoc, type RankIndex } from "./mirror-rank.js";
 
 /**
@@ -30,11 +31,21 @@ export interface EntryLine {
   id: string;
   title: string;
   summary: string;
+  section?: string;
+  outside?: boolean;
 }
 
-/** kb_search result text: one `id | title | summary` line per hit, or a fixed no-match line. The ONLY formatter; parseKbSearchHits reads it back. */
-export function formatKbSearchLines(r: readonly EntryLine[]): string {
-  return r.length ? r.map((e) => `${e.id} | ${e.title} | ${e.summary}`).join("\n") : "No matching entries.";
+const OUTSIDE_FACTOR = 1.5;
+const OUTSIDE_LIMIT = 3;
+
+/** kb_search result text: an optional note, then one `id | title | summary | section` line per hit. The ONLY formatter; parseKbSearchHits reads it back. */
+export function formatKbSearchLines(r: readonly EntryLine[], note?: string): string {
+  const lines = note ? [note] : [];
+  r.forEach((e, i) => {
+    if (e.outside && !r[i - 1]?.outside) lines.push("Outside that section:");
+    lines.push([e.id, e.title, e.summary, ...(e.section ? [e.section] : [])].join(" | "));
+  });
+  return lines.join("\n") || "No matching entries.";
 }
 
 /** Entry ids of a kb_search result text (the inverse of formatKbSearchLines for ids): the first field of each line that starts with a safe `kb-` id. */
@@ -96,6 +107,7 @@ interface DomainCache {
   digestOk: boolean;
   ids: string[];
   heads: Map<string, RankDoc>;
+  titles: Map<string, string>;
 }
 
 function parseHead(id: string, text: string): RankDoc {
@@ -214,7 +226,8 @@ export class KbMirror {
         }),
       );
     }
-    const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads };
+    const c: DomainCache = { key, sections: digest.sections, digestOk: digest.ok, ids, heads, titles: new Map() };
+    c.titles = sectionTitles(this.tree(c, domain));
     this.cache.set(domain, c);
     return c;
   }
@@ -309,12 +322,47 @@ export class KbMirror {
     return undefined;
   }
 
+  private line(c: DomainCache, { id, title, summary }: RankDoc): EntryLine {
+    return { id, title, summary, section: c.titles.get(id) };
+  }
+
+  private async loadSearched(domain?: string): Promise<Array<{ name: string; c: DomainCache; index: RankIndex }>> {
+    const out = [];
+    for (const name of (await this.domains()).filter((d) => !domain || d === domain)) {
+      const c = await this.load(name);
+      out.push({ name, c, index: this.indexOf(name, c) });
+    }
+    return out;
+  }
+
   async search(query: string, domain?: string, limit = 10): Promise<EntryLine[]> {
-    const ds = (await this.domains()).filter((d) => !domain || d === domain);
-    const indexes: RankIndex[] = [];
-    for (const d of ds) indexes.push(this.indexOf(d, await this.load(d)));
-    return rank(query, indexes)
-      .slice(0, Math.max(1, limit))
-      .map(({ id, title, summary }) => ({ id, title, summary }));
+    const searched = await this.loadSearched(domain);
+    const owner = new Map(searched.flatMap((d) => d.c.ids.map((id) => [id, d.c] as const)));
+    const { inside } = rank(
+      query,
+      searched.map((d) => d.index),
+    );
+    return inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(owner.get(doc.id)!, doc));
+  }
+
+  async searchSection(query: string, section: string, domain?: string, limit = 10): Promise<{ note?: string; hits: EntryLine[] }> {
+    const searched = await this.loadSearched(domain);
+    const refs = searched.flatMap((d) => flattenSections(d.name, this.tree(d.c, d.name)));
+    if (!refs.length) return { hits: [] };
+    const { found, note } = resolveSection(section, refs);
+    if (!found) return { note, hits: [] };
+    const { c, index } = searched.find((d) => d.name === found.domain)!;
+    const ids = sectionEntryIds(found.sec);
+    const { inside, outside } = rank(query, [index], (d) => ids.has(d.id));
+    const floor = inside.length ? OUTSIDE_FACTOR * inside[0]!.score : 0;
+    const hits = [
+      ...inside.slice(0, Math.max(1, limit)).map(({ doc }) => this.line(c, doc)),
+      ...outside
+        .filter((h) => h.score >= floor)
+        .slice(0, OUTSIDE_LIMIT)
+        .map(({ doc }) => ({ ...this.line(c, doc), outside: true })),
+    ];
+    const none = inside.length ? undefined : `No matching entries in section "${tidy(found.sec.title)}".`;
+    return { note: [note, none].filter(Boolean).join("\n") || undefined, hits };
   }
 }

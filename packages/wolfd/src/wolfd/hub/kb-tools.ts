@@ -52,22 +52,27 @@ export function createKbTools(mirror: KbMirror, hub?: { url: string; token: stri
     }),
     defineTool({
       name: "kb_search",
-      description: "Search the knowledge base by words in title, summary and body. Returns entry ids with title and one line, best first.",
+      description:
+        "Search the knowledge base by words in title, summary and body, everywhere or in one section. Returns entry ids with title, one line and section, best first.",
       parameters: Type.Object({
         query: Type.String(),
         domain: Type.Optional(Type.String()),
+        section: Type.Optional(Type.String({ description: "Section title or id, subsections included. Much better outside matches are added, marked." })),
         limit: Type.Optional(Type.Number({ description: "Default 10." })),
       }),
       execute: async (a) => {
         const { query, limit } = a as { query: string; limit?: number };
         const domain = normalizeKbId((a as { domain?: unknown }).domain) || undefined;
+        const section = normalizeKbId((a as { section?: unknown }).section) || undefined;
         try {
-          const r = await mirror.search(query, domain, limit ?? 10);
-          if (!r.length) {
+          const { hits, note } = section
+            ? await mirror.searchSection(query, section, domain, limit ?? 10)
+            : { hits: await mirror.search(query, domain, limit ?? 10), note: undefined };
+          if (!hits.length && !note) {
             const why = await mirror.missReason();
             if (why.kind === "no-mirror") return text(why.message, true);
           }
-          return text(formatKbSearchLines(r));
+          return text(formatKbSearchLines(hits, note));
         } catch (e) {
           return text(`kb_search failed: ${(e as Error).message}`, true);
         }

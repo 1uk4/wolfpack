@@ -86,6 +86,7 @@ export function threadMetaRoutes(): RouteDef[] {
       key: "GET /v1/threads/:id/cost",
       handler: async (c) => {
         const t = c.svc.checkThread(c.params.id);
+        await c.svc.opts.usageLedger?.settled?.();
         return c.json(
           200,
           (await c.svc.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true },
@@ -98,6 +99,7 @@ export function threadMetaRoutes(): RouteDef[] {
         const t = c.svc.checkThread(c.params.id);
         const costs = c.svc.opts.threadCosts;
         if (!costs) throw new HttpError("not_found", "this wolf keeps no cost split");
+        await c.svc.opts.usageLedger?.settled?.();
         return c.json(200, await costs.split(t.summary.id, t.summary.kind === "feature" ? t.summary.boundWorkItem : undefined));
       },
     },

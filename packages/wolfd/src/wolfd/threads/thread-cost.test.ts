@@ -86,6 +86,17 @@ describe("thread cost", () => {
     await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: tw!.home } })).input).toBe(16);
   });
 
+  it("a cost read during an ingest answers with the totals that ingest added", async () => {
+    dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
+    let finish: (() => void) | undefined;
+    tw = await startTestWolf({ script: [], usageLedgerDir: dir, usageIngest: () => new Promise<void>((r) => (finish = r)) });
+    const asked = tw.client.v1.threads.cost({ path: { id: tw.home } });
+    await new Promise((r) => setTimeout(r, 200));
+    appendLedger(dir, [row("a", tw.home, 7, 1)]);
+    finish!();
+    expect((await asked).input).toBe(7);
+  });
+
   it("a thread with no rows has zero totals and a null usd; an unknown thread is not_found", async () => {
     dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
     tw = await startTestWolf({ script: [], usageLedgerDir: dir, usageIngest: async () => {} });

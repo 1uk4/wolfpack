@@ -100,6 +100,7 @@ export interface UsageIngester {
   trigger(): void;
   /** Waits (never rejects, at most timeoutMs) for a den ingest begun after this call; not while the backfill holds the lock. */
   refresh(timeoutMs?: number): Promise<void>;
+  settled(): Promise<void>;
   stop(): void;
 }
 
@@ -142,6 +143,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   let waiting: Array<(locked: boolean) => void> = [];
   const unreleased = new Set<() => void>();
   let lastError: string | undefined;
+  let copying = Promise.resolve();
 
   const fire = async (): Promise<void> => {
     if (stopped) return;
@@ -150,6 +152,8 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       return;
     }
     running = true;
+    let copied = (): void => {};
+    copying = new Promise<void>((resolve) => (copied = resolve));
     const callers = waiting.splice(0);
     const full = wantFull;
     wantFull = false;
@@ -169,6 +173,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       } catch {
         /* the totals catch up on the next ingest */
       }
+      copied();
       if (full) backfillDue = true;
       if (o.backfill && backfillDue && (full || !locked) && waiting.length === 0) {
         backfillDue = false;
@@ -186,6 +191,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
       }
       lastError = msg;
     } finally {
+      copied();
       running = false;
       backfilling = false;
       if (again && !stopped) {
@@ -235,6 +241,7 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
         ask();
       });
     },
+    settled: () => copying,
     stop() {
       stopped = true;
       clearTimeout(timer);

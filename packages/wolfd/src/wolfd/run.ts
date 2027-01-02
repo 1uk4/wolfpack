@@ -676,6 +676,7 @@ async function startConfigured(
       usageLedger: {
         dir: usageLedgerDir,
         refresh: () => ingester.refresh(),
+        settled: () => ingester.settled(),
         ...(opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {}),
       },
       ...(classifierModel ? { classifierModel } : {}),

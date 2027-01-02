@@ -68,9 +68,9 @@ export class FocusOps {
 
   /** Presence rows for /healthz: the busy threads the tap lists, each with its focus, plus idle threads that have one (capped at the presence limit). */
   presenceThreads(tap: ActivityTap): PresenceThread[] {
-    const den = this.d.opts.den;
+    const focused = this.d.focusStore.list();
     const focusOf = (id: string): PresenceFocus | undefined => {
-      const f = this.d.focusStore.get(id);
+      const f = focused.get(id);
       return f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || 0 } : undefined;
     };
     const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));

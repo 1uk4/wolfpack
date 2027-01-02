@@ -124,8 +124,9 @@ export class ThreadRegistry {
 
   /** Every thread's summary, dormant children included. */
   summaries(): AnyThreadSummary[] {
+    const records = new Map(this.childSet?.records.map((r) => [r.id, r]));
     return [...new Set([...this.restored, ...this.d.threads.keys()])].flatMap((id) => {
-      const rec = this.childSet?.dormant.has(id) ? this.childSet.get(id) : undefined;
+      const rec = this.childSet?.dormant.has(id) ? records.get(id) : undefined;
       if (rec) return [dormantSummary(this.summaryEnv!, rec)];
       const t = this.d.threads.get(id);
       return t ? [t.threadSummary()] : [];

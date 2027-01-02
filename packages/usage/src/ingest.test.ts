@@ -297,6 +297,32 @@ describe("ingestUsage on the wolf's own live store", () => {
     expect((await ingestUsage(opts)).added.durable).toBe(2);
   });
 
+  it("lets other work run while reading a large store, and leaves an entry added meanwhile to the next run", async () => {
+    const den = makeDen(tmp);
+    const db = openDb(path.join(den, "session.sqlite"));
+    db.exec("BEGIN");
+    const ins = db.prepare("INSERT INTO entries VALUES (?, 1, ?)");
+    for (let id = 100; id < 1098; id++) ins.run(id, record("claude-haiku-5-5", T0 + id * 1000));
+    db.exec("COMMIT");
+    db.close();
+    const beforeAnyLaterWrite = new Date(T0);
+    fs.utimesSync(path.join(den, "session.sqlite"), beforeAnyLaterWrite, beforeAnyLaterWrite);
+    const opts = optsFor(den, path.join(tmp, "ledger"));
+    let turns = 0;
+    let done = false;
+    const other = (): void => {
+      if (done) return;
+      if (++turns === 2) addEntry(den, 5000);
+      setImmediate(other);
+    };
+    setImmediate(other);
+    const first = await ingestUsage(opts);
+    done = true;
+    expect(turns).toBeGreaterThanOrEqual(4);
+    expect(first.added.durable).toBe(1000);
+    expect((await ingestUsage(opts)).added.durable).toBe(1);
+  });
+
   it("reads a mirrored host's store whole, and does not read the local host's own den through the hosts path", async () => {
     const root = path.join(tmp, "wolves");
     makeDen(path.join(root, "vps", "w1"));

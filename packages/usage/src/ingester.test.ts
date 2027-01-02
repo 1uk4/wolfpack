@@ -116,6 +116,20 @@ describe("usage ingester", () => {
     }
   });
 
+  it("settled does not wait for the backfill that follows a copy", async () => {
+    const ing = createUsageIngester({
+      den: "/d",
+      wolf: "w",
+      log: () => {},
+      ingest: async () => {},
+      backfill: { wolvesRoot: "/none", hosts: [] },
+      runBackfill: () => new Promise(() => {}),
+    });
+    ing.start();
+    await expect(ing.settled()).resolves.toBeUndefined();
+    ing.stop();
+  });
+
   it("stop releases a caller waiting on a running copy", async () => {
     const d = gatedDen();
     const ing = createUsageIngester({ den: "/d", wolf: "w", log: () => {}, ingest: d.ingest });

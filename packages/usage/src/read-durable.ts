@@ -41,7 +41,7 @@ function loadSqlite(): Sqlite {
   return sqlite;
 }
 
-const PAGE = 2000;
+const PAGE = 200;
 /** How long a read waits on wolfd's write lock before giving up on this ingest. */
 const BUSY_MS = 1000;
 
@@ -109,18 +109,25 @@ interface Scan {
   complete: boolean;
 }
 
-/** Read entries past `after` in id-ordered pages, each its own short read. */
-function scan(db: Db, after: number, file: string, host: string, wolf: string, priceOverride?: PriceTable): Scan {
+/** Read entries past `after`, up to the newest there at the start, in id-ordered pages, each its own short read. */
+function* scan(db: Db, after: number, file: string, host: string, wolf: string, priceOverride?: PriceTable): Generator<void, Scan> {
   const agents = subagentConversations(file);
   const events: UsageEvent[] = [];
-  const page = db.prepare("SELECT id, conversation_id, record FROM entries WHERE id > ? ORDER BY id LIMIT ?");
   let id = after;
+  let last: number;
+  let children: Set<number>;
+  try {
+    last = (db.prepare("SELECT MAX(id) AS hi FROM entries").get() as { hi: number | null }).hi ?? 0;
+    children = childConversations(db);
+  } catch (err) {
+    if (isBusy(err)) return { events, id, complete: false };
+    throw err;
+  }
+  const page = db.prepare("SELECT id, conversation_id, record FROM entries WHERE id > ? AND id <= ? ORDER BY id LIMIT ?");
   for (;;) {
     let rows: { id: number; conversation_id: number; record: string }[];
-    let children: Set<number>;
     try {
-      rows = page.all(id, PAGE) as typeof rows;
-      children = childConversations(db);
+      rows = page.all(id, last, PAGE) as typeof rows;
     } catch (err) {
       if (isBusy(err)) return { events, id, complete: false };
       throw err;
@@ -150,6 +157,26 @@ function scan(db: Db, after: number, file: string, host: string, wolf: string, p
       }
     }
     if (rows.length < PAGE) return { events, id, complete: true };
+    yield;
+  }
+}
+
+export function yieldToOtherWork(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function runThrough<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+async function runYielding<T>(steps: Generator<void, T>): Promise<T> {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    await yieldToOtherWork();
   }
 }
 
@@ -169,7 +196,7 @@ export function readDurableStore(file: string, host: string, wolf: string, price
     }
     const db = new DatabaseSync(copy, { readOnly: true });
     try {
-      return scan(db, 0, file, host, wolf, priceOverride).events;
+      return runThrough(scan(db, 0, file, host, wolf, priceOverride)).events;
     } finally {
       db.close();
     }
@@ -185,13 +212,13 @@ export function readDurableStore(file: string, host: string, wolf: string, price
  * newest id is below the mark, its oldest id or its inode changed) it is read from the start.
  * A lock from wolfd ends the scan early (`complete: false`) at the last finished page.
  */
-export function readLiveDurableStore(
+export async function readLiveDurableStore(
   file: string,
   host: string,
   wolf: string,
   mark: DurableMark | undefined,
   priceOverride?: PriceTable,
-): { events: UsageEvent[]; mark: DurableMark; complete: boolean } {
+): Promise<{ events: UsageEvent[]; mark: DurableMark; complete: boolean }> {
   const { DatabaseSync } = loadSqlite();
   const ino = fs.statSync(file).ino;
   const db = new DatabaseSync(file, { readOnly: true });
@@ -207,7 +234,7 @@ export function readLiveDurableStore(
     const first = range.lo ?? 0;
     const rebuilt = !!mark && ((range.hi ?? 0) < mark.id || first !== mark.first || ino !== mark.ino);
     const after = mark && !rebuilt ? mark.id : 0;
-    const r = scan(db, after, file, host, wolf, priceOverride);
+    const r = await runYielding(scan(db, after, file, host, wolf, priceOverride));
     return { events: r.events, mark: { id: r.id, first, ino }, complete: r.complete };
   } finally {
     db.close();

@@ -133,7 +133,7 @@ export interface WolfServerOptions {
   onTurnEnd?: (conversationId: string) => void;
   /** Per-thread usage totals for the cost route (thread-cost.ts). Unset: every thread reads as zero usage. */
   threadCosts?: ThreadCostSource;
-  usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void> };
+  usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void>; settled?: () => Promise<void> };
 }
 
 /** How feature threads get their engine conversations (new ones, and the persisted ones again after a restart). */

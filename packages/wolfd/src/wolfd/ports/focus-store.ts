@@ -12,6 +12,7 @@ export interface FocusStore {
   get(threadId: string): Focus | null;
   /** Write the thread's focus, or clear it with null. */
   set(threadId: string, focus: Focus | null): void;
+  list(): Map<string, Focus>;
   /** The focus of the thread bound to this conversation id, or null. */
   ofConversation(conversationId: number): Focus | null;
   /** Focus a feature thread on its feature (workspace = the feature's domain, itemId = featureId). */

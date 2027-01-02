@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import type { UsageEvent, UsageSource } from "./usage-log.js";
 import { listSources, readSource, reportSources, type CollectOptions, type SourceReport } from "./collect.js";
-import { readLiveDurableStore, type DurableMark } from "./read-durable.js";
+import { readLiveDurableStore, yieldToOtherWork, type DurableMark } from "./read-durable.js";
 import { appendLedger } from "./ledger.js";
 import { ledgerIndex, twinKey, type LedgerIndex } from "./ledger-index.js";
 
@@ -160,7 +160,7 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
       let complete = true;
       try {
         if (src.live && src.kind === "durable") {
-          const r = readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file], opts.priceOverride);
+          const r = await readLiveDurableStore(src.file, src.host, src.wolf, prev.marks[src.file], opts.priceOverride);
           events = r.events;
           next.marks[src.file] = r.mark;
           complete = r.complete;
@@ -186,7 +186,9 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
     }
 
     const kept = fresh.some((e) => e.source === "durable") ? withoutPiTwins(fresh, ledger) : fresh;
-    for (const e of fresh) if (!kept.includes(e)) added[e.source]--;
+    const keeping = new Set(kept);
+    for (const e of fresh) if (!keeping.has(e)) added[e.source]--;
+    await yieldToOtherWork();
     appendLedger(opts.ledgerDir, kept);
     if (!opts.wolf && !opts.dens) {
       // Forget files that no longer exist (only a full run sees them all; a

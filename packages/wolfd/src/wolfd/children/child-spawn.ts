@@ -17,6 +17,7 @@ import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";
 import { attach, beginStarting, deliverBrief, endStarting, flushPending, start, startInstall, stop, submitWhenInstalled } from "./child-start.js";
 import { tell } from "./child-delivery.js";
+import { withWorktreeLock } from "./isolation/child-cleanup.js";
 import { abandonRec, abandonRefusal } from "./isolation/child-merge.js";
 import { boundTask, dropWorkspace, planIsolation, resolveCwd } from "./isolation/child-isolation.js";
 import { admit, pump, releaseSlot, type Admission } from "./child-slots.js";
@@ -275,7 +276,7 @@ export async function stopByName(ctx: ChildCtx, callerConversationId: string, na
   const rec = parent && name?.trim() ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;
   if (!rec) return fail(`No subagent named "${name}" in this thread.`);
   if (abandon) {
-    const refusal = await abandonRefusal(ctx, rec, confirmed);
+    const refusal = await withWorktreeLock(ctx, rec.id, () => abandonRefusal(ctx, rec, confirmed));
     if (refusal) return fail(refusal);
   }
   const stopped = await stop(ctx, rec.id, "parent");

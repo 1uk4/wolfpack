@@ -4,7 +4,8 @@
  * that lands on the main checkout is reported, and a child without a worktree is left alone.
  */
 import { withWorktreeLock } from "../isolation/child-cleanup.js";
-import { abandonRec, mergeByName } from "../isolation/child-merge.js";
+import { stopByName } from "../child-spawn.js";
+import { abandonInfo, abandonRec, mergeByName } from "../isolation/child-merge.js";
 import { setPending } from "../child-slots.js";
 import type { ChildCtx } from "../child-ctx.js";
 import type { ChildRecord } from "../store/subagent-store.js";
@@ -251,7 +252,11 @@ describe("worktree child containment", () => {
     expect(rec!.pending).toBeUndefined();
   });
 
-  it.each(["while the finish cleanup removes the worktree", "after it is gone"])("abandons a child %s", async (when) => {
+  it.each([
+    ["merge", "while the finish cleanup removes the worktree"],
+    ["merge", "after it is gone"],
+    ["stop", "while the finish cleanup removes the worktree"],
+  ])("abandons a child (subagent_%s) %s, without asking", async (tool, when) => {
     const { w, r } = await boot();
     await say(w, "spawn editor: MODE_FENCE");
     await settled(w, 1);
@@ -268,8 +273,12 @@ describe("worktree child containment", () => {
       delete rec!.workspace;
     });
     if (when === "after it is gone") await removed;
-    const out = await mergeByName(ctx, ctx.port.thread(rec!.parentThreadId)!.conv.id, rec!.name, "abandon", true);
+    const caller = ctx.port.thread(rec!.parentThreadId)!.conv.id;
+    await vi.waitFor(() => expect(existsSync(ws.path)).toBe(false));
+    const info = await abandonInfo(ctx, caller, rec!.name);
+    const out = tool === "stop" ? await stopByName(ctx, caller, rec!.name, true) : await mergeByName(ctx, caller, rec!.name, "abandon");
     await removed;
+    expect(info).toBeUndefined();
     expect(out).toMatchObject({ text: expect.stringContaining(`Abandoned ${ws.branch}`) });
     expect(out).not.toHaveProperty("isError", true);
     expect(rec).not.toHaveProperty("workspaceCleaned");

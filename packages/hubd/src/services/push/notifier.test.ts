@@ -122,6 +122,7 @@ async function rig(names: string[] = ["phone"]) {
     devices,
     store,
     pass,
+    disk,
     subscribe,
     async inUse(ms: number) {
       for (let t = 0; t < ms; t += 20 * SEC) {
@@ -135,6 +136,11 @@ async function rig(names: string[] = ["phone"]) {
     async raise(...items: NeedsYouItem[]) {
       world.items.push(...items);
       notifier.changed();
+      await pass(10 * SEC);
+    },
+    async killAndStart() {
+      notifier = build(await createPushStore(files, () => {}));
+      notifier.start();
       await pass(10 * SEC);
     },
     async restart(beforeStart = (): void => {}) {
@@ -371,12 +377,25 @@ describe("push notifier", () => {
     expect(r.sent.slice(before + 1).map((s) => s.body)).toEqual(["Question: question c3", "Question: question c1", "Question: question c2"]);
   });
 
-  it("saves a device's sent marks once per run", async () => {
+  it("does not send again what went out before the hub was killed midway", async () => {
     const r = await rig();
-    r.world.writes = 0;
-    await r.raise(card("c1"), card("c2"), card("c3"));
-    expect(r.sent).toHaveLength(3);
-    expect(r.world.writes).toBe(2);
+    r.world.onSend = () => (r.sent.length === 2 ? new Promise(() => {}) : undefined);
+    await r.raise(card("c1"), card("c2"));
+    await r.killAndStart();
+    expect(r.sent.map((s) => s.body)).toEqual(["Question: question c1", "Question: question c2", "Question: question c2"]);
+  });
+
+  it("reads a damaged pending mark as everything, and goes on pushing", async () => {
+    const r = await rig();
+    await r.notifier.stop();
+    const saved = JSON.parse(r.disk.get("state.json")!);
+    saved.subs[0].pending = 5;
+    r.disk.set("state.json", JSON.stringify(saved));
+    r.world.items = [card("waiting")];
+    await r.restart();
+    await r.pass(10 * MIN);
+    await r.raise(card("new"));
+    expect(r.sent.map((s) => s.body)).toEqual(["Question: question new"]);
   });
 
   it("skips an item whose key does not fit a push and cuts a long title between characters", async () => {

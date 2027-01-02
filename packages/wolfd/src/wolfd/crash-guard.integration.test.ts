@@ -1,6 +1,6 @@
 // wolfpack-test: no-cache
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,23 @@ describe("wolfd crash guard (real process)", () => {
     await seen(/Unhandled rejection #1 after start[\s\S]*stray/);
     const health = (await (await fetch(`${url}/healthz`)).json()) as { postStartRejections: number };
     expect(health.postStartRejections).toBe(1);
+  });
+
+  it("stays up and answers when whoever read its output is gone", async () => {
+    const done = join(root, "logged");
+    boot(`import { writeFileSync } from "node:fs";
+process.on("SIGUSR2", () => {
+  console.warn("first warning");
+  setTimeout(() => { console.error("second"); process.stdout.write("third\\n"); process.stderr.write("fourth\\n"); }, 50);
+  setTimeout(() => writeFileSync(${JSON.stringify(done)}, ""), 200);
+});`);
+    const url = await serving();
+    child!.stdout!.destroy();
+    child!.stderr!.destroy();
+    child!.kill("SIGUSR2");
+    for (let i = 0; i < 500 && !existsSync(done) && child!.exitCode === null; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(child!.exitCode).toBeNull();
+    expect((await fetch(`${url}/healthz`)).status).toBe(200);
   });
 
   it("exits 1 on an uncaught exception after start", async () => {

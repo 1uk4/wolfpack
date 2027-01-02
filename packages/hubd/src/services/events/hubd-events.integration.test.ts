@@ -403,6 +403,17 @@ describe("event bus filters", () => {
     expect(slow.destroyed).toBe(true);
   });
 
+  it("a client that connected without a cursor and got no event can still resume: what it missed is replayed", () => {
+    const bus = createEventBus();
+    bus.emitKbChanged(["before"], "d1");
+    const first = attach(bus, {});
+    const cursor = /^id: (.*)$/m.exec(first.written.join(""))?.[1];
+    expect(cursor).toBe(`${bus.boot}:1`);
+    expect(types(first)).toEqual([]);
+    bus.emitKbChanged(["missed"], "d1");
+    expect(framesOf(attach(bus, {}, cursor)).map(([, d]) => d.entryIds)).toEqual([["missed"]]);
+  });
+
   it("an activity frame still reaches a type-filtered stream", () => {
     const bus = createEventBus();
     let push: (ev: unknown) => void = () => {};
@@ -422,7 +433,7 @@ describe("event bus filters", () => {
     const bus = createEventBus({ bufferSize: 2 });
     const res = attach(bus, { types: ["kb.*"] });
     for (let i = 0; i < 5; i++) bus.emitV1("machine.online", { machineId: "w" }, SYS); // all skipped; the buffer now holds only 4 and 5
-    expect(res.written.join("")).not.toContain("id:");
+    expect(res.written.join("").match(/^id: .*$/gm)).toEqual([`id: ${bus.boot}:0`]);
     vi.advanceTimersByTime(20_000);
     const last = [...res.written.join("").matchAll(/^id: (.*)$/gm)].map((m) => m[1]).pop();
     expect(last).toBe(`${bus.boot}:5`);
@@ -563,6 +574,6 @@ describe("event bus", () => {
     ]);
     expect(bad.destroyed).toBe(true);
     const ids = [...good.written.join("").matchAll(/^id: \w+:(\d+)$/gm)].map((m) => Number(m[1]));
-    expect(ids).toEqual([1, 2]);
+    expect(ids).toEqual([0, 1, 2]);
   });
 });

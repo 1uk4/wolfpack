@@ -47,6 +47,7 @@ export function createSnapshots(denDir: string) {
   const threadDir = (t: string) => join(denDir, "changes", encodeSegment(t));
   const setDir = (t: string, s: string) => join(threadDir(t), encodeSegment(s));
   const inflight = new Map<string, Promise<void>>();
+  const lost = new Set<string>();
 
   async function read(threadId: string, setId: string, rel: string): Promise<PreImage | undefined> {
     const d = setDir(threadId, setId);
@@ -77,7 +78,7 @@ export function createSnapshots(denDir: string) {
     const gone = () => opts?.signal?.aborted === true;
     const key = `${threadId}/${setId}/${rel}`;
     while (inflight.has(key)) await inflight.get(key);
-    if (gone()) return false;
+    if (gone() || (content === undefined && lost.has(key))) return false;
     if (await read(threadId, setId, rel)) return false;
     let done!: () => void;
     inflight.set(
@@ -106,7 +107,12 @@ export function createSnapshots(denDir: string) {
           }
           buf = await readFile(abs);
         }
-      } catch {
+      } catch (e) {
+        const { code } = e as NodeJS.ErrnoException;
+        if (code !== "ENOENT" && code !== "ENOTDIR") {
+          lost.add(key);
+          return false;
+        }
         buf = null;
       }
       if (gone()) return false; // the write went ahead while we read: this may be post-write content

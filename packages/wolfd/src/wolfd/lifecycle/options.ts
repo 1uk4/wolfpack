@@ -33,6 +33,8 @@ export interface WolfServerOptions {
   onHubAlive?: (alive: boolean) => void;
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
+  /** Drops the model provider's session of a conversation; rejects when it could not. */
+  releaseSession?: (conversation: import("@wolfpack/engine/turn").EngineConversation) => Promise<void>;
   host?: string;
   drain?: import("@wolfpack/engine/turn").DrainGate;
   /** The home conversation. */

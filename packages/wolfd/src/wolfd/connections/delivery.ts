@@ -1,3 +1,4 @@
+import type { EngineConversation } from "@wolfpack/engine/turn";
 import { checkDelivered, createDeliveryRecord, describeSchema, type DeliveryRecord, type ListedTool } from "@wolfpack/gateway";
 
 const SCHEMA_MAX_BYTES = 30_000;
@@ -33,4 +34,10 @@ export function createConversationDelivery() {
     check: (scope: Scope, connection: string, tool: ListedTool, args: unknown) =>
       checkDelivered(recordOf(scope).delivered(connection, tool.name, tool.definition), tool.definition, args),
   };
+}
+
+/** The number a changed context is told by: compactions plus fresh starts; undefined while one is being compacted. */
+export async function contextDrops(conv: EngineConversation | undefined): Promise<number | undefined> {
+  const stats = await conv?.contextStats();
+  return stats && !stats.compacting ? stats.compactions.count + stats.resets : undefined;
 }

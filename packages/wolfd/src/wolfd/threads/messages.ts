@@ -14,6 +14,7 @@
  *   objectId, holding the latest rev's data. Objects are created when the call's RESULT lands, and only for a
  *   successful one (rev = successful completed calls with that id: the same rule as the live events). The full
  *   (uncapped) args are kept aside for it, since the call's own `args` are capped.
+ * - A `pi.reset` entry (fresh start) is the same row with reason "fresh-start" and the page as summary.
  * - A `pi.compaction` entry becomes its own assistant-role row with empty text and `compaction: {summary, reason}`.
  * - `at` is the message's own timestamp (ms epoch) when present, else the time we first saw the entry.
  */
@@ -35,21 +36,27 @@ import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wol
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
 
 const COMPACTION_KIND = "pi.compaction";
+const RESET_KIND = "pi.reset";
+/** Entries shown as a divider row in the chat: a compaction, or a reset (fresh start). */
+export const isDividerKind = (kind: string | undefined): boolean => kind === COMPACTION_KIND || kind === RESET_KIND;
 const SUMMARY_OPEN = "<summary>\n";
 const SUMMARY_CLOSE = "\n</summary>";
 
+function entryText(entry: Entry): string {
+  const msg = entry.model?.[0] as { content?: unknown } | undefined;
+  return typeof msg?.content === "string"
+    ? msg.content
+    : Array.isArray(msg?.content)
+      ? (msg!.content as Array<{ type: string; text?: string }>)
+          .filter((b) => b.type === "text")
+          .map((b) => b.text ?? "")
+          .join("")
+      : "";
+}
+
 /** The summary text of a compaction entry, pi-durable's wrapper (prefix + <summary> tags) removed. */
 function compactionSummary(entry: Entry): string {
-  const msg = entry.model?.[0] as { content?: unknown } | undefined;
-  const raw =
-    typeof msg?.content === "string"
-      ? msg.content
-      : Array.isArray(msg?.content)
-        ? (msg!.content as Array<{ type: string; text?: string }>)
-            .filter((b) => b.type === "text")
-            .map((b) => b.text ?? "")
-            .join("")
-        : "";
+  const raw = entryText(entry);
   const a = raw.indexOf(SUMMARY_OPEN);
   if (a < 0) return raw.trim();
   const body = raw.slice(a + SUMMARY_OPEN.length);
@@ -176,16 +183,17 @@ function roundHasCall(list: readonly ThreadMessage[], round: number, id: string)
 /** Fold one engine entry into the list: user/assistant messages (rounds merged), tool results onto their call. */
 export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date = () => new Date()): void {
   settleCut(list, entry);
-  if (entry.kind === COMPACTION_KIND) {
+  if (isDividerKind(entry.kind)) {
     // A compaction marker: its own row (assistant role, empty text) so paging and ordering need no new machinery.
     const msg = entry.model?.[0] as { timestamp?: number } | undefined;
-    const reason = (entry.data as { reason?: unknown } | undefined)?.reason;
+    const reset = entry.kind === RESET_KIND;
+    const reason = reset ? "fresh-start" : (entry.data as { reason?: unknown } | undefined)?.reason;
     list.push({
       id: `entry-${entry.id}`,
       role: "assistant",
       text: "",
       at: (typeof msg?.timestamp === "number" ? new Date(msg.timestamp) : now()).toISOString(),
-      compaction: { summary: compactionSummary(entry), ...(typeof reason === "string" ? { reason } : {}) },
+      compaction: { summary: reset ? entryText(entry).trim() : compactionSummary(entry), ...(typeof reason === "string" ? { reason } : {}) },
     });
     return;
   }

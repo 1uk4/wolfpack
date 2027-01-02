@@ -2,6 +2,7 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
+import type { EngineConversation } from "@wolfpack/engine/turn";
 import type { HandoffRows } from "./cards/handoff-rows.js";
 import type { WolfInbox } from "./wolf-messages/wolf-inbox.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -56,6 +57,8 @@ interface WolfdRouteOptions {
   tierModels?: Partial<Record<ThreadTier, string>>;
   tierProviders?: Partial<Record<ThreadTier, string>>;
   den?: string;
+  /** Drops the model provider's session of a conversation; rejects when it could not. */
+  releaseSession?: (conversation: EngineConversation) => Promise<void>;
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
   usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void> };

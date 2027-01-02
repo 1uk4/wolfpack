@@ -859,7 +859,7 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     const why = await Promise.race([
-      run.then(() => "done" as const),
+      run.then((error) => (error ? ("failed" as const) : ("done" as const))),
       new Promise<"timeout">((r) => {
         timer = setTimeout(() => r("timeout"), ms);
       }),
@@ -871,13 +871,18 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
     ]);
     clearTimeout(timer);
     if (onAbort) signal?.removeEventListener("abort", onAbort);
-    if (why !== "done")
+    if (why === "done") return;
+    if (why !== "failed")
       console.warn(
         `[memory] pre-compaction capture ${why === "timeout" ? `still running after ${ms}ms` : "aborted"}: compacting anyway; it finishes in the background`,
       );
+    // Compaction carries on (its caller logs this); a fresh start refuses.
+    throw new Error(`memory capture ${why}`);
   }
 
-  function queueFlush(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
+  /** Resolves with the capture's error, if it had one. */
+  function queueFlush(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<unknown> {
+    let failed: unknown;
     const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
     // The flush reads everything from the committed log; no response is being reported, hence the empty `message`.
     // An empty content fingerprints as "" which newObserverChunks treats as already committed (nothing synthesized).
@@ -885,13 +890,14 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
       .then(() => stampNewEntries(ctx, opts).catch(() => undefined))
       .then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true }))
       .catch((err) => {
+        failed = err;
         console.error("[memory] pre-compaction capture error:", err instanceof Error ? err.message : err);
       });
     observing.set(ctx.conversationId, run);
     void run.finally(() => {
       if (observing.get(ctx.conversationId) === run) observing.delete(ctx.conversationId);
     });
-    return run;
+    return run.then(() => failed);
   }
 
   // ─── Interval timer (trigger: timer | hybrid) ─────────────────────────────

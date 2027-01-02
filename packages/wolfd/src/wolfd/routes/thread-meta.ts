@@ -1,6 +1,7 @@
-import { CompactBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
+import { CompactBodySchema, FreshStartBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteDef } from "./router.js";
+import { freshStartThread } from "../threads/fresh-start/fresh-start.js";
 import { loadThreadModel, saveThreadModel } from "../threads/threads.js";
 
 /** Per-thread model, focus, context, compaction, cost and git row. */
@@ -24,6 +25,18 @@ export function threadMetaRoutes(): RouteDef[] {
           throw new HttpError("engine_error", `could not compact: ${e instanceof Error ? e.message : String(e)}`);
         }
         announce();
+        return c.json(200, { accepted: true });
+      },
+    },
+    {
+      key: "POST /v1/threads/:id/fresh-start",
+      handler: async (c) => {
+        const t = c.svc.checkThread(c.params.id);
+        if (t.summary.kind !== "home") throw new HttpError("invalid_request", "only the home thread can start fresh");
+        await c.svc.assertOpen(t);
+        const body = FreshStartBodySchema.safeParse(await c.body());
+        if (!body.success) throw new HttpError("invalid_request", "body must be {handoff, requestId}");
+        await freshStartThread(c.svc, t, body.data);
         return c.json(200, { accepted: true });
       },
     },

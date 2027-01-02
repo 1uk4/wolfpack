@@ -149,7 +149,7 @@ describe("createCompactionHistory", () => {
       await history(conv);
       seen.items = 0;
       await append("pi.compaction", 1000);
-      expect(await history(conv)).toEqual({ count: 1, lastAt: 1000 });
+      expect(await history(conv)).toEqual({ count: 1, resets: 0, lastAt: 1000 });
       expect(seen.items).toBe(1);
     } finally {
       await engine.close();
@@ -168,8 +168,8 @@ describe("createCompactionHistory", () => {
         joined = history(conv);
       };
       const first = await history(conv);
-      expect(first).toEqual({ count: 1, lastAt: 1000 });
-      expect(await joined).toEqual({ count: 2, lastAt: 2000 });
+      expect(first).toEqual({ count: 1, resets: 0, lastAt: 1000 });
+      expect(await joined).toEqual({ count: 2, resets: 0, lastAt: 2000 });
       expect(seen.items).toBe(452);
     } finally {
       await engine.close();
@@ -186,7 +186,7 @@ describe("createCompactionHistory", () => {
       };
       const failed = [history(conv), history(conv)];
       for (const read of failed) await expect(read).rejects.toThrow("disk gone");
-      expect(await history(conv)).toEqual({ count: 1, lastAt: 1000 });
+      expect(await history(conv)).toEqual({ count: 1, resets: 0, lastAt: 1000 });
     } finally {
       await engine.close();
     }
@@ -196,11 +196,11 @@ describe("createCompactionHistory", () => {
     const { engine, conv, append, history } = await setup();
     try {
       await append("pi.compaction");
-      expect(await history(conv)).toEqual({ count: 1 });
+      expect(await history(conv)).toEqual({ count: 1, resets: 0 });
       await append("pi.compaction", 1000);
-      expect(await history(conv)).toEqual({ count: 2, lastAt: 1000 });
+      expect(await history(conv)).toEqual({ count: 2, resets: 0, lastAt: 1000 });
       await append("pi.compaction");
-      expect(await history(conv)).toEqual({ count: 3, lastAt: 1000 });
+      expect(await history(conv)).toEqual({ count: 3, resets: 0, lastAt: 1000 });
     } finally {
       await engine.close();
     }

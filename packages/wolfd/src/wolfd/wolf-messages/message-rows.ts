@@ -89,9 +89,9 @@ export function createMessageRows(d: {
     const meta = { row: "message", messageId: r.id, from: d.wolf, to: r.to, text: r.text };
     d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
-  const tellDeclined = (id: string, to: string | undefined, reason: string | undefined, delay = d.retryMs ?? RETRY_MS): void => {
+  const tellDeclined = (id: string, row: Row | undefined, reason: string | undefined, delay = d.retryMs ?? RETRY_MS): void => {
     // The console knows this notice by "The owner declined your message" and the marker (apps/console/src/systems/thread/model/thread-message.ts): change both sides.
-    const said = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
+    const said = `The owner declined your message${row ? ` to wolf ${row.to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}${row ? `\nThe message was:\n${row.text}` : ""}`;
     const text = withWolfDeclinedMarker(said, id);
     if (telling.has(id)) return;
     // A crash after the thread took it and before the row was forgotten: the marker is in its history.
@@ -104,7 +104,7 @@ export function createMessageRows(d: {
         d.onError(e);
         clearTimeout(timers.get(id));
         if (closed) return;
-        const timer = setTimeout(() => tellDeclined(id, to, reason, Math.min(delay * 2, RETRY_MAX_MS)), delay);
+        const timer = setTimeout(() => tellDeclined(id, row, reason, Math.min(delay * 2, RETRY_MAX_MS)), delay);
         timer.unref();
         timers.set(id, timer);
       })
@@ -178,12 +178,12 @@ export function createMessageRows(d: {
         row.declined = reason ? { reason } : {};
         save();
       }
-      tellDeclined(id, row?.to, reason);
+      tellDeclined(id, row, reason);
     },
     restore() {
       for (const r of [...rows]) {
         try {
-          if (r.declined) tellDeclined(r.id, r.to, r.declined.reason);
+          if (r.declined) tellDeclined(r.id, r, r.declined.reason);
           else raise(r);
         } catch (e) {
           d.onError(e);

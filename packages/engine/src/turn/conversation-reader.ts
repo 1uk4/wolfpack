@@ -5,7 +5,7 @@
  * durable adapter hands the bound form to hooks as `HookContext.conversation`.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { CompactionEntry, type Conversation, type Harness } from "@earendil-works/pi-durable";
+import { CompactionEntry, ResetEntry, type Conversation, type Harness } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import type { CardLookup, ConversationClass, ConversationMessage, EngineReadyInfo } from "../extension/index.js";
 import { CUT_NOTE_KIND, STOP_FINAL_KIND } from "../tools/interrupt.js";
@@ -79,6 +79,8 @@ export function createConversationReader(harness: Harness): ConversationReader {
         if (!inherited && Number(entry.conversationId) !== id) continue;
         // A compaction summary restates messages the observer already saw (or flushed just before it): not new talk.
         if (CompactionEntry.is(entry)) continue;
+        // A fresh-start page is the wolf's own writing, confirmed by the owner: not the owner's words.
+        if (ResetEntry.is(entry)) continue;
         // Interrupt notes are instructions to the model, not what the owner said.
         if (entry.kind === CUT_NOTE_KIND || entry.kind === STOP_FINAL_KIND) continue;
         for (const message of entry.model ?? []) out.push({ entryId: Number(entry.id), message });

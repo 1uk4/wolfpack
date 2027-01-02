@@ -17,8 +17,11 @@ export interface WolfModels {
   models?: Models;
   /** Release everything the providers hold. Call on wolf shutdown. */
   dispose(): void;
-  /** A conversation (its provider session id) ended: providers that hold per-conversation state free it. */
-  forget(sessionId: string): void;
+  /**
+   * A conversation (its provider session id) ended: providers that hold per-conversation state free it. Waits for every one,
+   * rejects when one could not, and resolves to whether any provider has a `forget`.
+   */
+  forget(sessionId: string): Promise<boolean>;
 }
 
 export interface BuildWolfModelsOptions {
@@ -54,7 +57,7 @@ export function buildModelRegistry(
   const ctx: ProviderContext = { cwd: opts.cwd, env: opts.env ?? process.env, ...(opts.seams ? { seams: opts.seams } : {}) };
   const models = createModels();
   let disposed = false;
-  const handles: Array<{ forget?(id: string): void; dispose?(): void }> = [];
+  const handles: Array<{ forget?(id: string): unknown; dispose?(): void }> = [];
   try {
     for (const id of providers) {
       const factory = factories[id];
@@ -90,13 +93,12 @@ export function buildModelRegistry(
           /* best effort */
         }
     },
-    forget: (sessionId) => {
-      for (const h of handles)
-        try {
-          h.forget?.(sessionId);
-        } catch {
-          /* best effort */
-        }
+    forget: async (sessionId) => {
+      const able = handles.filter((h) => h.forget);
+      const done = await Promise.allSettled(able.map(async (h) => h.forget!(sessionId)));
+      const failed = done.find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
+      return able.length > 0;
     },
   };
 }
@@ -140,6 +142,6 @@ export function buildWolfModels(table: Pick<ModelTable, "transport" | "tiers">, 
   // WOLFPACK_ANTHROPIC_BASE_URL needs our own registry (the anthropic factory applies it); the engine's default one would call api.anthropic.com.
   const baseUrlOverride = !!(opts.env ?? process.env).WOLFPACK_ANTHROPIC_BASE_URL?.trim();
   if (!baseUrlOverride && ids.every((id) => id === "anthropic") && !(opts.storedProviders ?? []).some((id) => id !== "anthropic"))
-    return { dispose: () => {}, forget: () => {} };
+    return { dispose: () => {}, forget: async () => false };
   return buildModelRegistry(ids, opts);
 }

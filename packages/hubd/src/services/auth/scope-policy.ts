@@ -209,6 +209,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   bindCardText: DEVICE_UP,
   patchThread: DEVICE_UP,
   compactThread: DEVICE_UP,
+  freshStartThread: DEVICE_UP,
   removeThread: DEVICE_UP,
   archiveThread: DEVICE_UP,
   putThreadFocus: DEVICE_UP,

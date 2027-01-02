@@ -148,6 +148,7 @@ export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/threads/:id/attachments",
   "POST /v1/threads/:id/abort",
   "POST /v1/threads/:id/compact",
+  "POST /v1/threads/:id/fresh-start",
   "PATCH /v1/threads/:id",
   "POST /v1/threads/:id/archive",
   "DELETE /v1/threads/:id",

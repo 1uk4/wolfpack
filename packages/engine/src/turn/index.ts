@@ -25,6 +25,7 @@ export {
   type StampContext,
   type ThreadEventDraft,
 } from "./events.js";
+export { FRESH_START_WORKING, FreshStartRefused, type FreshStartRequest } from "./fresh-start.js";
 export { backupSessionStore, findBackup, type BackupOptions, type BackupResult } from "./backup.js";
 export type { DrainGate, DrainHold, DrainRequest, DrainStatus, DrainWait } from "./drain-gate.js";
 export { engineVersion } from "./version.js";

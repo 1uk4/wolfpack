@@ -15,6 +15,8 @@ import type {
   BatchPatchRequestSchema,
   CompactAckSchema,
   CompactBodySchema,
+  FreshStartAckSchema,
+  FreshStartBodySchema,
   CreateThreadBodyVariantsSchema,
   DeviceSchema,
   CreateWorkRequestSchema,
@@ -596,6 +598,7 @@ export const ops = {
     setFocus: op<{ path: Id; body: SetFocusBody }, Focus>("PUT", "/v1/threads/:id/focus"),
     clearFocus: op<{ path: Id }, Focus>("DELETE", "/v1/threads/:id/focus"),
     compact: op<{ path: Id; body: I<typeof CompactBodySchema> }, I<typeof CompactAckSchema>>("POST", "/v1/threads/:id/compact"),
+    freshStart: op<{ path: Id; body: I<typeof FreshStartBodySchema> }, I<typeof FreshStartAckSchema>>("POST", "/v1/threads/:id/fresh-start"),
     abort: op<{ path: Id; body?: Record<string, never> }, Ok>("POST", "/v1/threads/:id/abort"),
     submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>(
       "POST",

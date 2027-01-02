@@ -49,9 +49,9 @@ export function parseWolfMessage(text: string): WolfMessageOrigin | undefined {
   return text.startsWith(preamble) ? { wolf, body: text.slice(preamble.length, m.index) } : undefined;
 }
 
-/** wolfd's notice to the sender that the owner declined its message: one sentence and a last line `[wolf-declined id=<message id>]`. PURE. */
+/** wolfd's notice to the sender that the owner declined its message: a sentence, the message's text and a last line `[wolf-declined id=<message id>]`. PURE. */
 export interface WolfDeclinedOrigin {
-  /** The sentence alone, without the marker. */
+  /** All of it, without the marker. */
   body: string;
 }
 

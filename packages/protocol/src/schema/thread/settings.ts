@@ -116,6 +116,10 @@ export const CompactBodySchema = z.object({ instructions: z.string().max(4000).o
 export type CompactBody = z.infer<typeof CompactBodySchema>;
 export const CompactAckSchema = z.object({ accepted: z.literal(true) });
 export type CompactAck = z.infer<typeof CompactAckSchema>;
+/** Clear the home thread's context down to `handoff`. The same `requestId` clears once. */
+export const FreshStartBodySchema = z.object({ handoff: z.string().trim().min(1).max(50_000), requestId: z.string().min(1).max(200) });
+export type FreshStartBody = z.infer<typeof FreshStartBodySchema>;
+export const FreshStartAckSchema = z.object({ accepted: z.literal(true) });
 
 /** Close / reopen a feature thread: its new state (closedReason set while closed). */
 export const CloseThreadResponseSchema = z.object({ closed: z.boolean(), closedReason: z.string().optional() });

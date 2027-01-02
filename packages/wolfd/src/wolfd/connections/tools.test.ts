@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { contextDrops } from "./delivery.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Extension, ToolContext } from "@wolfpack/engine/extension";
@@ -199,9 +200,9 @@ beforeEach(async () => {
             services: connections,
             hub: serviceHub,
             homeConversationId: () => home?.id,
-            compactions: async () => {
+            compactions: async (id) => {
               onScope?.();
-              return compacted;
+              return compacted + ((await contextDrops(await engine.conversations.get(String(id)))) ?? 0);
             },
             log: (l) => logs.push(l),
           }),
@@ -306,6 +307,15 @@ describe("service tools", () => {
     const [after] = await turn(home, call());
     expect(after).toContain("First read these parts");
     expect(service.calls).toEqual([]);
+  });
+
+  it("forgets what was read after a fresh start, which is not counted as a compaction", async () => {
+    await turn(home, schema);
+    await home.freshStart({ requestId: "r1", page: () => "page", blocked: () => undefined });
+    const [refused] = await turn(home, call());
+    expect(refused).toContain("First read these parts");
+    expect(service.calls).toEqual([]);
+    expect((await home.contextStats()).compactions.count).toBe(0);
   });
 
   it("refuses a tool switched off since its last use on the very next call, sending nothing", async () => {

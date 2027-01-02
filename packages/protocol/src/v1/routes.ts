@@ -62,6 +62,8 @@ import {
   CloseThreadResponseSchema,
   CompactAckSchema,
   CompactBodySchema,
+  FreshStartAckSchema,
+  FreshStartBodySchema,
   MemoryTreeSchema,
   MemoryNodeObservationsSchema,
   ConsolidateResponseSchema,
@@ -760,6 +762,12 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "Set or clear (model:null) the thread's model. Refused (400) when it is not a coding chat model or the wolf's machine cannot reach it. Applies from the next turn (a running turn is not interrupted); the response carries `effective`/`fallback` as GET does. 400 invalid_request: bad body, subagent/process thread, non-coding or unreachable model; 404 unknown thread; 502 engine_error when the hub cannot be asked or is not configured.",
   }),
   r("POST", "/v1/threads/:id/compact", { body: CompactBodySchema, response: CompactAckSchema, extra: [...machineErrs, "busy"] }),
+  r("POST", "/v1/threads/:id/fresh-start", {
+    body: FreshStartBodySchema,
+    response: FreshStartAckSchema,
+    extra: [...machineErrs, "busy", "thread_closed", "memory_unavailable"],
+    note: "Home thread only: the model context becomes `handoff` plus the fixed part; history and statistics stay. The same `requestId` clears once. A refusal clears nothing.",
+  }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", {
     body: SubmitRequestSchema.extend({ threadId: z.string().optional() }),

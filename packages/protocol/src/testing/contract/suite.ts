@@ -717,6 +717,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       },
     );
 
+    itW("fresh-start: an unknown thread is not_found and a bad body is invalid_request", async () => {
+      const fresh = (id: string, body: unknown) => post(v1Path("POST /v1/threads/:id/fresh-start", { id }), body);
+      await expectError(await fresh("nope/nope", { handoff: "page", requestId: "r1" }), "not_found");
+      await expectError(await fresh(threadId, { handoff: "page" }), "invalid_request");
+    });
+
     itW("focus: unknown thread is not_found, a bad body or malformed id is invalid_request, a valid focus reads back, delete clears it", async () => {
       const put = (id: string, body: unknown) =>
         call(v1Path("PUT /v1/threads/:id/focus", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

@@ -27,12 +27,14 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import {
   compactionSettings,
   contextTokens,
+  fixedTokensAfterReset,
   createCompactionHistory,
   startAtRange,
   thresholds,
   type CompactionConfig,
   type EngineContextStats,
 } from "./compaction.js";
+import { FRESH_START_WORKING, freshStart, memoryFlushes, type FreshStartRequest } from "./fresh-start.js";
 import { USER_ENTRY_KIND, cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
@@ -164,7 +166,9 @@ export interface EngineConversation {
    */
   compact(instructions?: string): Promise<{ taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>;
   /** Context size, window and compaction history. `compacting` covers manual compactions this process started. */
-  contextStats(): Promise<EngineContextStats & { compacting: boolean }>;
+  contextStats(): Promise<EngineContextStats & { compacting: boolean; resets: number }>;
+  /** Reset the context to a handoff page, refused (FreshStartRefused) unless idle. See fresh-start.ts. */
+  freshStart(request: FreshStartRequest): Promise<void>;
   /** Engine-native events; feed `batches` through mapEngineEvents (seed with `snapshot`). */
   watch(opts?: WatchOptions): Promise<EngineWatch>;
   recentEntries?(upTo: number, count: number): Promise<{ entries: Entries; more: boolean }>;
@@ -302,6 +306,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
   const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
   const compactionHistory = createCompactionHistory();
+  const flushes = memoryFlushes(opts.extensions ?? []);
 
   async function* entryPages(conv: Conversation, upTo: number, order: "ascending" | "descending") {
     let cursor: Parameters<Conversation["entries"]>[2];
@@ -380,6 +385,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         return entry;
       },
 
+      async freshStart(request) {
+        const blocked = (toolResult?: number) => (stopFinal ? FRESH_START_WORKING : request.blocked(toolResult));
+        await freshStart(harness, conv.id, flushes, { ...request, blocked });
+      },
+
       async contextStats() {
         const id = String(conv.id);
         const view = await conv.context(ctx);
@@ -391,9 +401,10 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         compacting ||= ((await harness.snapshot(LiveDoc, conv.id, ctx))?.compactions?.length ?? 0) > 0;
         const hist = await compactionHistory(conv);
         return {
-          tokens: contextTokens(view),
+          tokens: contextTokens(view) + (await fixedTokensAfterReset(conv, view)),
           ...(window ? { window, ...thresholds(window, compaction), ...startAtRange(window, compaction) } : {}),
           compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
+          resets: hist.resets,
           compacting,
         };
       },

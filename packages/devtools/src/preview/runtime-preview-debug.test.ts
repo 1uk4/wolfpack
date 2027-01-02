@@ -53,6 +53,14 @@ describe("preview debug collector", () => {
     expect(reached).toEqual([]);
   });
 
+  it("heads a run with the data sizes the run's owner gives", async () => {
+    const debug = createDebugCollector({ parse: parseRecord, dir: tmp(), header: () => ({ dataSize: { kbEntries: 80 } }), now: () => NOW });
+    const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: "http://127.0.0.1:1" }, debug }));
+    const base = `http://127.0.0.1:${port}/__debug`;
+    await send(base, [record]);
+    expect((await lines(base))[0].dataSize).toEqual({ kbEntries: 80 });
+  });
+
   it("puts records written from this process into the same run, under the same rules", async () => {
     const debug = createDebugCollector({ parse: parseRecord, dir: tmp(), header: () => ({ commit: "abc123", dirty: false }), now: () => NOW });
     const port = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: "http://127.0.0.1:1" }, debug }));

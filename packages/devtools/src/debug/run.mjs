@@ -14,12 +14,14 @@ const { values, positionals } = parseArgs({
     messages: { type: "string", default: "1" },
     recording: { type: "string", default: "on" },
     queued: { type: "string", default: "0" },
+    size: { type: "string" },
   },
 });
 const [action = "check"] = positionals;
 if (!["check", "serve"].includes(action)) throw new Error(`unknown action "${action}"`);
+if (values.size && !["1x", "10x"].includes(values.size)) throw new Error(`unknown size "${values.size}": use 1x or 10x`);
 
-const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
+const needed = ["client", "debug", "devtools", "engine", "gateway", "hubd", "usage", "wolfd", "workerd"].map((name) => `--filter=@wolfpack/${name}`);
 execFileSync(process.execPath, ["scripts/turbo.mjs", "run", "build", ...needed], { cwd: ROOT, stdio: "inherit" });
 const recording = values.recording !== "off";
 const build = await ensureExport({ root: ROOT, recording });
@@ -30,7 +32,11 @@ for (const name of Object.keys(process.env)) if (!["PATH", "LANG", "TMPDIR", "CH
 process.env.HOME = home;
 
 const { startDebugStack } = await import("./stack.mjs");
-const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]), recording });
+const stack = await startDebugStack({ build, tokensPerSecond: Number(values["tokens-per-second"]), recording, size: values.size }).catch((e) => {
+  fs.rmSync(home, { recursive: true, force: true });
+  throw e;
+});
+if (stack.data) console.log(`made-up data ${values.size}: ${JSON.stringify(stack.data)}`);
 let stopping;
 const stop = () => (stopping ??= stack.stop().finally(() => fs.rmSync(home, { recursive: true, force: true })));
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => void stop().then(() => process.exit(0)));

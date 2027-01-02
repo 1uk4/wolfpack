@@ -4,7 +4,7 @@
 import type { Attachment, CardAnswers, PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
-import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type LiveTurn, type ThreadView } from "./index";
+import { activityLabel, emptyThreadView, finishedBefore, keepLive, keptWhole, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
@@ -150,46 +150,6 @@ function readableError(text: string | null): string | null {
 }
 
 const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
-
-function cutResumedTurn(row: ThreadMessage, live: LiveTurn): ThreadMessage {
-  const first = live.tools[0];
-  const tools = row.tools ?? [];
-  const i = tools.findLastIndex((t) => t.callId === first?.callId);
-  if (i < 0 || !tools.slice(0, i).some((t) => t.card) || !tools.slice(i).every((t, n) => t.callId === live.tools[n]?.callId)) return row;
-  const end = tools[i]!.textOffset;
-  const own = first!.textOffset;
-  if (end === undefined || own === undefined) return row;
-  const head = row.text.slice(0, Math.max(0, end - own));
-  const sure = end >= own && row.text.slice(head.length, end) === live.text.slice(0, own) && (own === 0 || head === "" || head.endsWith("\n\n"));
-  return { ...row, tools: tools.slice(0, i), text: sure ? head.replace(/\n\n$/, "") : row.text };
-}
-
-function keepLive(view: ThreadView, detail: ThreadDetail): ThreadView {
-  const since = Date.parse(detail.turnStartedAt ?? "");
-  const prior = detail.messages.findLast((m) => m.role === "assistant" && m.compaction === undefined && Date.parse(m.at) < since);
-  const next = detail.messages[detail.messages.indexOf(prior!) + 1];
-  const prompted = next?.role === "user" && !(Date.parse(next.at) > since);
-  const messages = detail.messages.flatMap((m) => {
-    if (m === prior) return [prompted ? m : cutResumedTurn(m, view.live!)];
-    if (m.role !== "assistant" || m.compaction !== undefined || !(Date.parse(m.at) >= since)) return [m];
-    const { tools: _t, ...row } = m;
-    return m.objects ? [{ ...row, text: "" }] : [];
-  });
-  return { ...viewFromDetail({ ...detail, messages }), live: view.live, lastEventId: view.lastEventId };
-}
-
-const callsOf = (m: ThreadMessage): string => (m.tools ?? []).map((t) => t.callId).join();
-
-function finishedBefore(row: ThreadMessage, loaded: ThreadMessage[], live: LiveTurn | null): boolean {
-  const before = loaded.find((m) => m.id === row.id);
-  return row.text !== "" && before?.text === row.text && callsOf(before) === callsOf(row) && !live?.text.includes(row.text);
-}
-
-function keptWhole(view: ThreadView, row: ThreadMessage): ThreadView {
-  const own = new Set(row.tools?.map((t) => t.callId));
-  const live = view.live && { ...view.live, tools: view.live.tools.filter((t) => !own.has(t.callId)) };
-  return { ...view, messages: [...view.messages, row], live };
-}
 
 /** The closed cards of the loaded messages. A call whose card is still pending is not settled. */
 function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Record<string, CardCall> {
@@ -425,6 +385,7 @@ export class ThreadSession {
     this.view = this.withoutClosed(next);
     this.swapBase(loaded, this.view.messages, hasMoreOf(detail));
     this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+    this.cancelClosedApprovals(detail);
     this.change();
   };
 
@@ -444,6 +405,7 @@ export class ThreadSession {
         hasMoreOf(event.thread),
       );
       this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+      this.cancelClosedApprovals(event.thread);
       this.change();
       return;
     }
@@ -453,8 +415,10 @@ export class ThreadSession {
       return;
     }
     const prev = this.view;
-    if (event.type === "card-settled") this.closedLocal.delete(event.callId);
-    else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
+    if (event.type === "card-settled") {
+      this.closedLocal.delete(event.callId);
+      if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
+    } else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
     const next = reduceThread(prev, event);
     // Objects (and any kind this build does not fold) show on the record: read it again soon.
     if (event.type === "object-upsert" || event.type === "object-pin" || !KNOWN_EVENTS.has(event.type)) this.scheduleRefetch();
@@ -476,7 +440,6 @@ export class ThreadSession {
         break;
       case "card-settled":
         if (event.closed === "superseded") this.sendPending = false;
-        if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
         break;
       case "message":
@@ -502,6 +465,7 @@ export class ThreadSession {
       const loaded = [...this.older, ...this.view.messages];
       this.swapBase(loaded, d.messages, hasMoreOf(d));
       this.view = { ...this.view, messages: d.messages };
+      this.cancelClosedApprovals(d);
       // The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
       this.echoes = this.echoes.filter((e) => !ackedBefore.has(e.id));
       this.change();
@@ -641,6 +605,17 @@ export class ThreadSession {
     const key = `${this.id}/${callId}`;
     byCard?.get(key)?.ctl.abort();
     byCard?.delete(key);
+  }
+
+  /** Stops the polls of cards the record shows superseded or skipped. An answered card, or one the record does not hold, keeps polling. */
+  private cancelClosedApprovals(record: Pick<ThreadDetail, "messages" | "pendingCards">): void {
+    if (!approvals.get(this.api)?.size) return;
+    const { calls, pending } = cardsOfThread(record);
+    const waiting = new Set(pending.map((p) => p.callId));
+    for (const [callId, call] of Object.entries(calls)) {
+      const closed = closedOf(call);
+      if (!waiting.has(callId) && (closed === "superseded" || closed === "skipped")) this.cancelApproval(callId);
+    }
   }
 
   /** Answers a pending card. A held answer replaces a held skip. */

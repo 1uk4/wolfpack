@@ -242,6 +242,127 @@ describe("CompactionSize", () => {
     }
   });
 
+  it("after Use default, Edit waits for the reread context instead of starting from the removed size", async () => {
+    const { api } = fakeApi({ saved: 90_000 });
+    let release!: () => void;
+    let reads = 0;
+    const threads = {
+      getContext: async () => {
+        if (reads++ === 0) return { ...context, startAt: 90_000 };
+        await new Promise<void>((resolve) => (release = resolve));
+        return context;
+      },
+    } as unknown as ThreadApi;
+    const { host } = await mountView(<Thread id="one" threads={threads} />, { hash: "#/", api });
+    await click(host, /^Edit$/);
+    await click(host, /^Use default$/);
+    await click(host, /^Edit$/);
+    assert.equal(field(host).value, "");
+    await act(async () => {
+      release();
+      await tick();
+    });
+    await settle();
+    assert.equal(field(host).value, "150");
+  });
+
+  it("saves a typed size when the reread after Use default fails", async () => {
+    const { api, puts } = fakeApi({ saved: 90_000 });
+    let reads = 0;
+    const threads = {
+      getContext: async () => {
+        if (reads++ > 0) throw new Error("offline");
+        return { ...context, startAt: 90_000 };
+      },
+    } as unknown as ThreadApi;
+    const { host } = await mountView(<Thread id="one" threads={threads} />, { hash: "#/", api });
+    await click(host, /^Edit$/);
+    await click(host, /^Use default$/);
+    await click(host, /^Edit$/);
+    assert.equal(field(host).value, "");
+    await type(field(host), "80");
+    await save(host);
+    assert.deepEqual(puts[1], [{ path: { name: "alpha" }, body: { set: { "compaction.startAt": 80_000 } } }, { ifMatch: "e2" }]);
+  });
+
+  it("leaves focus in an outside input when a slow save fails or succeeds", async () => {
+    const outside = document.createElement("input");
+    try {
+      for (const fails of [true, false]) {
+        const { api } = fakeApi();
+        let finish!: () => void;
+        api.wolves.updateSettings = async () => {
+          await new Promise<void>((resolve) => (finish = resolve));
+          if (fails) throw new V1ClientError("invalid_request", "refused", undefined, undefined, 400);
+          return {};
+        };
+        const { host } = await mount(api);
+        await click(host, /^Edit$/);
+        await type(field(host), "80");
+        await save(host);
+        Object.defineProperty(document, "activeElement", { configurable: true, get: () => outside });
+        focused = outside;
+        await act(async () => {
+          finish();
+          await tick();
+        });
+        await settle();
+        assert.ok(focused === outside, fails ? "after a failure" : "after a success");
+        delete (document as { activeElement?: Element }).activeElement;
+        unmountView();
+      }
+    } finally {
+      delete (document as { activeElement?: Element }).activeElement;
+    }
+  });
+
+  it("puts focus back in the field after a failed save", async () => {
+    const { api } = fakeApi();
+    api.wolves.updateSettings = async () => {
+      throw new V1ClientError("invalid_request", "refused", undefined, undefined, 400);
+    };
+    const { host } = await mount(api);
+    await click(host, /^Edit$/);
+    await type(field(host), "80");
+    focused = null;
+    await save(host);
+    assert.ok(focused === field(host), "input focused");
+  });
+
+  it("keeps focus on the size line when Use default leaves a too small window with no button", async () => {
+    const { host } = await mount(fakeApi({ saved: 90_000 }).api, { minStartAt: 20_200, maxStartAt: 20_900, startAt: 20_900 });
+    await click(host, /^Use default$/);
+    assert.ok(button(host, /^Use default$/) === undefined);
+    assert.match((focused as Element | null)?.textContent ?? "", /^Compacts at /);
+  });
+
+  it("words a maximum below 1k as a window too small, with no size quoted for it", async () => {
+    for (const maxStartAt of [0, 900]) {
+      const { host } = await mount(fakeApi().api, { maxStartAt, startAt: maxStartAt });
+      assert.match(text(host), /This model's window is too small to set a size\./);
+      assert.doesNotMatch(text(host), /ompacts at/);
+      unmountView();
+    }
+    const { host } = await mount(fakeApi({ saved: 90_000 }).api, { maxStartAt: 0, startAt: 0 });
+    assert.match(text(host), /Set to 90k; this model's window is too small to use it\./);
+  });
+
+  it("on a conflicting Use default with no field, says to press it again, and drops that once nothing is saved", async () => {
+    const { api, elsewhere, state } = fakeApi({ saved: 90_000 });
+    const { host, queryClient } = await mount(api, { minStartAt: 20_200, maxStartAt: 20_900, startAt: 20_900 });
+    elsewhere(60_000);
+    await click(host, /^Use default$/);
+    assert.match(host.querySelector('[role="alert"]')!.textContent!, /Press Use default again\./);
+    state.etag++;
+    state.saved = undefined;
+    await act(async () => {
+      await queryClient.invalidateQueries();
+      await tick();
+    });
+    await settle();
+    assert.ok(host.querySelector('[role="alert"]') === null);
+  });
+
   it("shows the new size in a second thread of the wolf after a save, reading its context once more", async () => {
     const { api } = fakeApi();
     const reads: string[] = [];

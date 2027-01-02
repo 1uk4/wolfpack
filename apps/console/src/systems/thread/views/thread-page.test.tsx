@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { useQueryClient } from "@tanstack/react-query";
 
 const dom = parseHTML("<html><body></body></html>");
 class FakeResizeObserver {
@@ -25,6 +26,7 @@ Object.assign(dom.window, { ResizeObserver: FakeResizeObserver, scrollY: 0 });
 const { ThreadPage } = await import("./index.ts");
 const { ThreadProviders } = await import("../../../testing/thread-providers.tsx");
 const { hasPagePendingAsk } = await import("../../../shared/thread/page-pending.ts");
+const { keys } = await import("../../../shared/query/frame-service.ts");
 type Api = Parameters<typeof ThreadPage>[0]["api"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
@@ -88,6 +90,43 @@ describe("thread-page", () => {
     act(() => root!.unmount());
     root = null;
     assert.equal(hasPagePendingAsk("howler", "howler/f1"), false);
+  });
+
+  it("reads the context again when the wolf's settings change", async () => {
+    let reads = 0;
+    const api: Api = {
+      ...apiWith(async () => detail as never),
+      getContext: async () => {
+        reads++;
+        return { tokens: 1_000, compactions: { count: 0 }, compacting: false } as never;
+      },
+    };
+    let client!: ReturnType<typeof useQueryClient>;
+    const Probe = () => ((client = useQueryClient()), null);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <ThreadProviders>
+          <Probe />
+          <ThreadPage api={api} id="howler/f1" />
+        </ThreadProviders>,
+      );
+      await tick();
+    });
+    const key = keys.wolfSettings("howler");
+    client.setQueryDefaults(key, { gcTime: Infinity });
+    const saved = async (etag: string) =>
+      act(async () => {
+        client.setQueryData(key, { etag });
+        await tick();
+      });
+    await saved("e1");
+    const before = reads;
+    await saved("e2");
+    assert.equal(reads, before + 1);
+    client.clear();
   });
 
   it("shows a skeleton while loading, then the title and messages", async () => {

@@ -86,15 +86,17 @@ let needRows: Record<string, unknown>[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
 
 let opened: string[] = [];
+let readById: (() => Promise<never>) | null = null;
 function fakeClient(cards: unknown[] = []) {
   opened = [];
-  const detailOf = (id: string) => ({ ...rows().find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
+  const detailOf = (id: string) => {
+    if (id.endsWith("gone")) throw Object.assign(new Error("no thread"), { status: 404 });
+    return { ...rows().find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] };
+  };
+  const settled = (r: Record<string, unknown>) => r.kind === "subagent" && ["done", "failed", "stopped"].includes(r.state as string);
   const threads = {
-    list: async () => ({ items: rows() }),
-    get: async ({ path }: { path: { id: string } }) => {
-      if (path.id.endsWith("loop-gone")) throw Object.assign(new Error("no thread"), { status: 404 });
-      return detailOf(path.id);
-    },
+    list: async () => ({ items: rows().filter((r) => !settled(r) && !(r as { archived?: boolean }).archived) }),
+    get: async ({ path }: { path: { id: string } }) => (readById ? readById() : detailOf(path.id)),
     stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
       opened.push(path.id);
       yield { type: "snapshot", thread: detailOf(path.id) };
@@ -107,8 +109,9 @@ function fakeClient(cards: unknown[] = []) {
     saveCardPage: async () => ({}),
     putCardNote: async () => ({}),
     submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
-    submit: async (a?: { body?: { input?: string; whenBusy?: string } }) => {
+    submit: async (a?: { path?: { id: string }; body?: { input?: string; whenBusy?: string } }) => {
       calls.push(`submit ${a?.body?.input ?? ""}`);
+      calls.push(`submittedTo ${a?.path?.id}`);
       if (a?.body?.whenBusy) calls.push(`whenBusy ${a.body.whenBusy}`);
       if (hubBusy && a?.body?.whenBusy === "reject") throw new Error("A turn is already running — try again in a moment.");
       if (holdSubmit) await new Promise(() => {});
@@ -200,6 +203,7 @@ beforeEach(() => {
   subRows = [];
   loopRows = [];
   loopRuns = {};
+  readById = null;
   needRows = [];
   holdSubmit = false;
   calls.length = 0;
@@ -1366,6 +1370,44 @@ describe("switching from the bar", () => {
     await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "one more thing");
     await click(q("chat-bar-send"));
     assert.ok(calls.includes("submit one more thing"));
+    assert.ok(calls.includes("submittedTo howler/sub-1"));
+  });
+
+  const storedOnWork = async (id: string, extra: Record<string, unknown>) => {
+    subRows = [{ ...subRow, id, ...extra }];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "x", threadId: id }));
+    await mount("#/work");
+    if (q("chat-bar-expand")) await click(q("chat-bar-expand"));
+  };
+
+  it("does not send while the read of an unlisted thread is pending", async () => {
+    readById = () => new Promise<never>(() => {});
+    await storedOnWork("howler/sub-1", { state: "done" });
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "too early");
+    assert.equal((q("chat-bar-send") as HTMLButtonElement).disabled, true);
+    await click(q("chat-bar-send"));
+    assert.ok(!calls.includes("submit too early"), calls.join());
+  });
+
+  it("keeps an unlisted thread attached and writable when its read fails without a 404", async () => {
+    readById = async () => {
+      throw Object.assign(new Error("refused"), { status: 403 });
+    };
+    await storedOnWork("howler/sub-1", { state: "done" });
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "still here");
+    await click(q("chat-bar-send"));
+    assert.ok(calls.includes("submittedTo howler/sub-1"), calls.join());
+  });
+
+  it("says why an unlisted thread closed, from its read by id", async () => {
+    await storedOnWork("howler/old", { kind: "feature", parentThreadId: undefined, archived: true, closed: true, closedReason: "Shipped last week" });
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /Shipped last week/);
+  });
+
+  it("drops an unlisted thread that a read by id says is not there", async () => {
+    await mount(`#/threads?id=${encodeURIComponent("howler/gone")}`);
+    assert.equal(q("chat-bar-chip") === null, true);
+    assert.equal(q("chat-bar-field") === null, true);
   });
 
   it("a finished subagent is read-only once its page is left, though the bar still holds it", async () => {

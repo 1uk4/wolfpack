@@ -1,6 +1,6 @@
 # Stage 3 of 3 — To-tickets
 
-The spec is the feature body. Break it into TICKETS: tracer-bullet vertical slices, each declaring the tickets that BLOCK it.
+The spec is the feature body. Break it into TICKETS: vertical slices (thin end-to-end pieces), each declaring the tickets that BLOCK it.
 
 ## Rules for a vertical slice
 
@@ -13,12 +13,12 @@ Give each ticket its BLOCKING EDGES: the tickets that must complete before it ca
 
 ## Wide refactors are the exception
 
-A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose BLAST RADIUS fans across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
+A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose effects spread across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
 
-Do not force it into a tracer bullet. Sequence it as EXPAND → MIGRATE → CONTRACT:
+Do not force it into a vertical slice. Sequence it as EXPAND → MIGRATE → CONTRACT:
 
 1. EXPAND: add the new form beside the old so nothing breaks. One ticket.
-2. MIGRATE: convert call sites in batches sized by blast radius (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
+2. MIGRATE: convert call sites in batches sized by how much code each change affects (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
 3. CONTRACT: delete the old form once no caller remains. One ticket, blocked by every migrate batch.
 
 When even the batches cannot stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
@@ -59,4 +59,4 @@ Avoid specific file paths or code snippets in titles and successCriteria — the
 
 ## Done
 
-Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. The user can then press 'g' on the feature in /task to graduate it when the work is done.
+Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. When the work is done, the user can graduate the feature with the Graduate button in the console. Or you offer it with `task_graduate`, and the user approves.

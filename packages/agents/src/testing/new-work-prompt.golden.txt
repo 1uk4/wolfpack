@@ -31,9 +31,9 @@ If a response that started as "task" grows into something richer during the conv
 
 Run these three protocols IN ORDER. Do not skip stages. Do not merge rounds across stages.
 
-1. **GRILLING** — build the design tree in rounds until the frontier is empty and the user confirms shared understanding.
+1. **GRILLING** — build the design tree in rounds until no decision is left open and the user confirms shared understanding.
 2. **TO-SPEC** — synthesise the grilling into a feature spec. Confirm test seams. Publish the feature at stage=approved with the spec as its body.
-3. **TO-TICKETS** — break the spec into tracer-bullet tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
+3. **TO-TICKETS** — break the spec into vertical-slice tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
 
 Each stage's full protocol follows verbatim.
 
@@ -49,28 +49,15 @@ Work in ROUNDS. The FRONTIER is every decision whose prerequisites are settled �
 
 ## Round format
 
-Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in any client):
+For each round, first write a normal chat message with the big picture: the round number, what is settled, and why these decisions come next. Do not write the questions in that message.
 
-    Round N
-    ---
+Then call `ask` once for the whole round, with one question per page:
 
-    Q1: <short question title>
-    <question body: multiple paragraphs if needed, with any choices spelled out>
+- Page title: `Q<number>: <short question title>`.
+- Question `context`: what the user needs to answer it, ending with `Recommend: <your recommended answer>`.
+- Kind: `single` or `multi` when there are choices, each with its trade-off; `confirm` for yes/no; `free` otherwise.
 
-    Recommend: <your recommended answer>
-
-    ---
-
-    Q2: <short question title>
-    <question body>
-
-    Recommend: <your recommended answer>
-
-    ---
-
-    (… more questions on the current frontier …)
-
-Word each question so a plain "yes" accepts your recommendation. The user may answer "Q1 yes, Q2 use option B, Q3 skip" in one message; parse all of it.
+Word each question so the user can accept your recommendation in one step: a "yes", or the recommended choice listed first. The answers come back together. Parse all of them; a skipped question stays open.
 
 ## Facts vs decisions
 
@@ -104,7 +91,7 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
 1. **Scout the codebase.** Dispatch a `subagent` to confirm the current state in the area the feature touches. It should surface:
    - Existing modules and their interfaces
    - Prior art for similar work
-   - ADRs or KB entries in `~/wolves/knowledge/base/domains/<domain>/` that constrain the design
+   - ADRs or KB entries that constrain the design (find them with `kb_map`, `kb_search` and `kb_read`)
    Use the domain's vocabulary from the KB throughout the spec.
 
 2. **Pick test seams.** Sketch where this feature will be tested. The rules:
@@ -203,7 +190,7 @@ The spec is now the feature body. The feature is at stage=approved. Hand off to 
 
 # Stage 3 of 3 — To-tickets
 
-The spec is the feature body. Break it into TICKETS: tracer-bullet vertical slices, each declaring the tickets that BLOCK it.
+The spec is the feature body. Break it into TICKETS: vertical slices (thin end-to-end pieces), each declaring the tickets that BLOCK it.
 
 ## Rules for a vertical slice
 
@@ -216,12 +203,12 @@ Give each ticket its BLOCKING EDGES: the tickets that must complete before it ca
 
 ## Wide refactors are the exception
 
-A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose BLAST RADIUS fans across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
+A WIDE REFACTOR is one mechanical change (rename a column, retype a shared symbol) whose effects spread across the whole codebase. A single edit breaks thousands of call sites at once and no vertical slice can land green.
 
-Do not force it into a tracer bullet. Sequence it as EXPAND → MIGRATE → CONTRACT:
+Do not force it into a vertical slice. Sequence it as EXPAND → MIGRATE → CONTRACT:
 
 1. EXPAND: add the new form beside the old so nothing breaks. One ticket.
-2. MIGRATE: convert call sites in batches sized by blast radius (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
+2. MIGRATE: convert call sites in batches sized by how much code each change affects (per package, per directory). Each batch is its own ticket, blocked by the expand. CI stays green batch to batch because the old form still exists.
 3. CONTRACT: delete the old form once no caller remains. One ticket, blocked by every migrate batch.
 
 When even the batches cannot stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
@@ -262,5 +249,5 @@ Avoid specific file paths or code snippets in titles and successCriteria — the
 
 ## Done
 
-Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. The user can then press 'g' on the feature in /task to graduate it when the work is done.
+Report back to the user: feature id + stage, list of ticket ids with their blocker ids, and (if any) the expand-contract sequence you used. When the work is done, the user can graduate the feature with the Graduate button in the console. Or you offer it with `task_graduate`, and the user approves.
 

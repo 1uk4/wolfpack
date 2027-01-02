@@ -8,28 +8,15 @@ Work in ROUNDS. The FRONTIER is every decision whose prerequisites are settled �
 
 ## Round format
 
-Render each round as one chat message in exactly this shape (ASCII only — no emoji — so it reads cleanly in any client):
+For each round, first write a normal chat message with the big picture: the round number, what is settled, and why these decisions come next. Do not write the questions in that message.
 
-    Round N
-    ---
+Then call `ask` once for the whole round, with one question per page:
 
-    Q1: <short question title>
-    <question body: multiple paragraphs if needed, with any choices spelled out>
+- Page title: `Q<number>: <short question title>`.
+- Question `context`: what the user needs to answer it, ending with `Recommend: <your recommended answer>`.
+- Kind: `single` or `multi` when there are choices, each with its trade-off; `confirm` for yes/no; `free` otherwise.
 
-    Recommend: <your recommended answer>
-
-    ---
-
-    Q2: <short question title>
-    <question body>
-
-    Recommend: <your recommended answer>
-
-    ---
-
-    (… more questions on the current frontier …)
-
-Word each question so a plain "yes" accepts your recommendation. The user may answer "Q1 yes, Q2 use option B, Q3 skip" in one message; parse all of it.
+Word each question so the user can accept your recommendation in one step: a "yes", or the recommended choice listed first. The answers come back together. Parse all of them; a skipped question stays open.
 
 ## Facts vs decisions
 

@@ -9,7 +9,7 @@ Do NOT interview the user again. Fill the gaps you still have with `subagent` sc
 1. **Scout the codebase.** Dispatch a `subagent` to confirm the current state in the area the feature touches. It should surface:
    - Existing modules and their interfaces
    - Prior art for similar work
-   - ADRs or KB entries in `~/wolves/knowledge/base/domains/<domain>/` that constrain the design
+   - ADRs or KB entries that constrain the design (find them with `kb_map`, `kb_search` and `kb_read`)
    Use the domain's vocabulary from the KB throughout the spec.
 
 2. **Pick test seams.** Sketch where this feature will be tested. The rules:

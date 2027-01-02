@@ -37,7 +37,7 @@ export const CrawlTopicSchema = z.object({
   title: z.string().describe("Concise noun phrase naming the topic"),
   summary: z
     .string()
-    .describe("One line (≤140 chars), specific and current — the load-bearing index line")
+    .describe("One line (≤140 chars), specific and current — the index line readers rely on")
     .transform((s) => (s.length > 140 ? s.slice(0, 139) + "…" : s)),
   body: z
     .string()

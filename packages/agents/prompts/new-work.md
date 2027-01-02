@@ -30,9 +30,9 @@ If a response that started as "task" grows into something richer during the conv
 
 Run these three protocols IN ORDER. Do not skip stages. Do not merge rounds across stages.
 
-1. **GRILLING** — build the design tree in rounds until the frontier is empty and the user confirms shared understanding.
+1. **GRILLING** — build the design tree in rounds until no decision is left open and the user confirms shared understanding.
 2. **TO-SPEC** — synthesise the grilling into a feature spec. Confirm test seams. Publish the feature at stage=approved with the spec as its body.
-3. **TO-TICKETS** — break the spec into tracer-bullet tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
+3. **TO-TICKETS** — break the spec into vertical-slice tickets with blocking edges. Quiz the user. Publish each as a task under the feature with `depends_on` links in topological order.
 
 Each stage's full protocol follows verbatim.
 

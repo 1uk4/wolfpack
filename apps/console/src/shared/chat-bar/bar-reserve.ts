@@ -1,5 +1,5 @@
 // Scroll room under the floating bar, per pane. The old bar set --chat-bar-reserve and the page's <main> padded itself; with panes the scrolling
-// element is each pane's body, so the bar marks (data-bar-reserve) only the panes it floats over, and pane-host pads those. Pure: rects and routes in.
+// element is each pane's body, so the bar marks (data-bar-reserve) only the panes it floats over, and pane-host pads those.
 import { cn } from "../ui/cn";
 import type { SystemManifest } from "../manifest";
 import { threadRouteOf } from "../panes/bar-thread";
@@ -45,3 +45,9 @@ export function barCardClass(sheet: boolean, docked: boolean, dropping: boolean)
   if (sheet) return "contents";
   return cn("flex min-h-0 flex-col px-0.5 pt-0.5 pb-1", !docked && "rounded-2xl border bg-card shadow-sm", dropping && "ring-2 ring-(color:--thread-accent)");
 }
+
+export const paneSections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-pane]"));
+export const clearReserve = (): void => {
+  document.documentElement.style.removeProperty("--chat-bar-reserve");
+  for (const s of paneSections()) s.removeAttribute("data-bar-reserve");
+};

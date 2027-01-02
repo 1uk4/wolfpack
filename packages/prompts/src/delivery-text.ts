@@ -20,7 +20,7 @@ export function workspaceRulesSection(rules: string | null, workspace?: string):
 }
 
 /** The child's instructions: its profile's prompt, then what it needs to know about running under a parent. */
-export function childInstructions(def: AgentDefinition, name: string, worktree?: ChildWorktree, rulesSection?: string): string {
+export function childInstructions(def: AgentDefinition, name: string, cwd: string, worktree?: ChildWorktree, rulesSection?: string): string {
   const off = worktree?.offLimits ?? [];
   const featurePath = off.find((p) => p !== worktree?.ws.repo.mainDir && p !== worktree?.ws.repo.toplevel);
   return [
@@ -30,6 +30,7 @@ export function childInstructions(def: AgentDefinition, name: string, worktree?:
       ? `Your working copy is ${worktree.ws.path} on branch ${worktree.ws.branch}. Do all reads, edits, tests and commits there. The repository's main checkout at ${worktree.ws.repo.mainDir}${featurePath ? ` and the feature worktree at ${featurePath}` : ""} are off-limits; never edit or commit there. If your brief names a path in them, use the same path under ${worktree.ws.path} instead.`
       : "",
     `You are the sub-agent "${name}", spawned by another agent (your parent), not by the user. Your final message is delivered to your parent as your result, so make it complete and self-contained. If you are blocked and need a decision only your parent can give, call ask: your parent receives the question and replies, and you continue.`,
+    `Your working directory is ${cwd}. Every tool starts there, so you don't need to cd. If any other text names a different working directory, this one is right.`,
   ]
     .filter(Boolean)
     .join("\n\n");

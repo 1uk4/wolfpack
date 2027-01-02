@@ -54,3 +54,9 @@ export function taskRows(split: ThreadCostSplit, tasks: FeatureModel | null): Ta
   if (between) rows.push({ id: "between", label: "Between tasks", sums: between });
   return rows;
 }
+
+export function costliest(rows: readonly TaskRow[], kind: BillingKind | null, limit: number): { shown: TaskRow[]; hidden: TaskRow[] } {
+  const size = (r: TaskRow): number => (kind ? r.sums[kind] : tokensIn(r.sums) + r.sums.output);
+  const top = new Set([...rows].sort((a, b) => size(b) - size(a)).slice(0, limit));
+  return { shown: rows.filter((r) => top.has(r)), hidden: rows.filter((r) => !top.has(r)) };
+}

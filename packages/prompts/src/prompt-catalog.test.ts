@@ -57,6 +57,7 @@ describe("read-only prompt catalog", () => {
     expect(all.find((e) => e.id === "delivery.task-notice")?.text).toBe("Task update: stage in_build → shipped; Record updated");
     expect(all.find((e) => e.id === "delivery.subagent-completed")?.text).toMatch(/^Sub-agent "<name>" completed \(/);
     expect(all.find((e) => e.id === "delivery.subagent-child-instructions")?.text).toContain('You are the sub-agent "<name>"');
+    expect(all.find((e) => e.id === "delivery.subagent-child-instructions")?.text).toContain("Your working directory is <cwd>.");
     expect(all.find((e) => e.id === "delivery.guard-worker")?.text).toMatch(/^Blocked by/);
   });
 

@@ -9,7 +9,8 @@ it("sub-agents map is a short flow with one sub-agent node offering seven types"
   expect(SUB_AGENTS_MAP.edges.map((e) => `${e.from}>${e.to}`)).toEqual([
     "t-spawn>parent",
     "parent>spawn",
-    "spawn>sub-agent",
+    "spawn>delivery.subagent-child-instructions",
+    "delivery.subagent-child-instructions>sub-agent",
     "sub-agent>thread",
     "sub-agent>delivery.subagent-completed",
     "delivery.subagent-completed>parent",

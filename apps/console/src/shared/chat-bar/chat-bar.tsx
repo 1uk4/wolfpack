@@ -61,7 +61,7 @@ import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskActio
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
-import { BarIcon, PHONE_TAB_BAR } from "./bar-icon";
+import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";

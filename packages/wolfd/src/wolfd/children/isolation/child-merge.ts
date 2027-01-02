@@ -233,7 +233,7 @@ export async function abandonRefusal(ctx: ChildCtx, rec: ChildRecord, confirmed:
   const held = heldBy(ctx, rec);
   if (held) return `Not abandoned: ${held}. Stop it first, or wait for it to finish.`;
   if (!confirmed && ((await unmergedCount(rec, featureWsOf(ctx, rec)?.branch)) !== 0 || (await dirtyCount(rec)) !== 0))
-    return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files and the owner has not confirmed.`;
+    return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files, so nothing was deleted. Call the tool again and the user is asked.`;
   return undefined;
 }
 

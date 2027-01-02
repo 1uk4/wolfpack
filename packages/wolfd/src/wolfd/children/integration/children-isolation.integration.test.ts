@@ -639,6 +639,74 @@ describe("feature workspace safety", () => {
   });
 });
 
+describe("an abandon nobody confirmed", () => {
+  type Outcome = { text: string; isError?: boolean };
+  type Manager = {
+    stopByName(c: string, n: string, abandon: boolean): Promise<Outcome>;
+    mergeByName(c: string, n: string, action: string): Promise<Outcome>;
+    abandonInfo(c: string, n: string): Promise<{ unmerged?: number; dirty?: number }>;
+    ctx: { installs: { abort(id: string): void }; resumeIntent: Map<string, number> };
+  };
+
+  async function running() {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { w } = await boot({ gate });
+    await say(w, "spawn writer name=a: SLOW hold");
+    await vi.waitFor(async () => expect((await kids(w))[0]?.state).toBe("running"));
+    const rec = regOf(w).children[0];
+    const sub = (w.wolf.server as unknown as { subagents: Manager }).subagents;
+    const { path, branch } = wsOf(rec);
+    return { w, sub, open, id: String(rec.id), caller: String(w.wolf.conversation.id), path, branch };
+  }
+
+  const late = {
+    "a commit": (path: string) => void repo!.commitFile("late.txt", "late", "late", path),
+    "an unsaved file": (path: string) => writeFileSync(join(path, "late.txt"), "late"),
+  };
+  const refused = (branch: string) =>
+    `Not abandoned: ${branch} has unmerged commits or uncommitted files, so nothing was deleted. Call the tool again and the user is asked.`;
+  const kept = (path: string, branch: string) => {
+    expect(readFileSync(join(path, "late.txt"), "utf8")).toBe("late");
+    expect(branches(repo!)).toContain(branch);
+  };
+
+  for (const [what, land] of Object.entries(late)) {
+    it(`stopByName keeps ${what} that lands while the child stops, and says it was stopped`, async () => {
+      const { sub, caller, path, branch } = await running();
+      const abort = sub.ctx.installs.abort.bind(sub.ctx.installs);
+      let landed = false;
+      sub.ctx.installs.abort = (id) => {
+        if (!landed) land(path);
+        landed = true;
+        abort(id);
+      };
+      const res = await sub.stopByName(caller, "a", true);
+      expect(res).toEqual({ isError: true, text: `Sub-agent "a" was stopped. ${refused(branch)}` });
+      kept(path, branch);
+    });
+
+    it(`mergeByName abandon keeps ${what} that lands after the gate looked`, async () => {
+      const { w, sub, open, id, caller, path, branch } = await running();
+      sub.ctx.resumeIntent.set(id, 1);
+      open();
+      await vi.waitFor(async () => expect((await kids(w))[0].state).toBe("done"));
+      expect(await sub.abandonInfo(caller, "a")).toMatchObject({ unmerged: 0, dirty: 0 });
+      land(path);
+      expect(await sub.mergeByName(caller, "a", "abandon")).toEqual({ isError: true, text: refused(branch) });
+      kept(path, branch);
+    });
+  }
+
+  it("stopByName refusing before the stop does not claim to have stopped the child", async () => {
+    const { w, sub, open, caller, path, branch } = await running();
+    writeFileSync(join(path, "late.txt"), "late");
+    expect(await sub.stopByName(caller, "a", true)).toEqual({ isError: true, text: refused(branch) });
+    expect((await kids(w))[0].state).toBe("running");
+    open();
+  });
+});
+
 describe("rollback and edge repos", () => {
   it("a spawn whose conversation cannot be created leaves no worktree, branch or guard", async () => {
     const { w } = await boot();

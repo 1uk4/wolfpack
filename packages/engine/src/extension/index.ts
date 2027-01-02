@@ -135,7 +135,7 @@ export interface ConversationReads {
    * `laterResults` are this tool's other results after the card, newest first (e.g. to see the answer was acted on).
    * Scans newest-first and stops at the hit; a card beyond a bounded history counts as never raised.
    */
-  latestCard?(tool: string, matches: (card: Card) => boolean): Promise<CardLookup | undefined>;
+  latestCard?(tool: string | string[], matches: (card: Card, tool: string) => boolean): Promise<CardLookup | undefined>;
   /** Run `fn` once when the engine closes (to clear timers). */
   onEngineClose?(fn: () => void): void;
   /** The host runs its own interval consolidation timer: don't start another. */

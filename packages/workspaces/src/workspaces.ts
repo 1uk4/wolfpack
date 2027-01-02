@@ -3,6 +3,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git, gitOk } from "./git.js";
+import { registration, pruneCopies, saveCopy, type AbandonedCopy } from "./abandoned-copy.js";
 
 const realpath = (p: string) => realpathSync.native(p);
 
@@ -28,7 +29,6 @@ export interface Workspace {
 /** `notes` (only when there is something to say) are for the parent: why a fold was skipped, oversized commits. */
 export type MergeResult = { ok: true; notes?: string[] } | { ok: false; conflict: true; files: string[]; notes?: string[] };
 
-/** workspaces.autosquash from a parsed wolf.yaml; default false. */
 export function resolveAutosquash(config?: WorkspacesConfig | null): boolean {
   return config?.workspaces?.autosquash === true;
 }
@@ -424,8 +424,18 @@ export function mergeChild(child: Workspace, featureWs: Workspace, hooks: MergeH
   });
 }
 
-/** Discard a child: force-remove its worktree and delete its branch. */
-export async function abandonChild(child: Workspace): Promise<void> {
-  await removeWorkspace(child, true);
-  await pruneBackups(child.repo.mainDir, child.branch);
+export async function abandonChild(child: Workspace, beforeDelete?: () => Promise<void>): Promise<AbandonedCopy> {
+  const main = child.repo.mainDir;
+  const copy = await saveCopy(child);
+  try {
+    await beforeDelete?.();
+    if ((await exists(child.path)) || (await registration(child))) await gitOk(main, ["worktree", "remove", "--force", child.path]);
+    if ((await git(main, ["rev-parse", "-q", "--verify", `refs/heads/${child.branch}`])).code === 0) await gitOk(main, ["branch", "-D", child.branch]);
+  } catch (e) {
+    throw new Error(`${e instanceof Error ? e.message : String(e)} ${copy.ref ? `(the copy is at ${copy.ref})` : ""}`);
+  }
+  for (const prune of [() => pruneBackups(main, child.branch), () => pruneCopies(main)]) {
+    await prune().catch((e) => console.warn(`old refs in ${main} were not deleted: ${e instanceof Error ? e.message : String(e)}`));
+  }
+  return copy;
 }

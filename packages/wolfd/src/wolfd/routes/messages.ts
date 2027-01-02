@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import {
@@ -17,7 +18,10 @@ import type { SubmitOpts } from "../threads/queue/owner-queue.js";
 import type { ThreadRuntime } from "../threads/thread.js";
 import { loadHomeSettings } from "../threads/threads.js";
 import type { WolfdContext } from "../wolfd-context.js";
+import { named } from "../diagnostics.js";
 import type { RouteDef } from "./router.js";
+
+const submits = channel("wolfpack:wolf.submit");
 
 /**
  * Read a raw body, failing once it exceeds `max` bytes. The request is not destroyed: the handler drains the rest
@@ -93,15 +97,18 @@ export function messagesRoutes(): RouteDef[] {
     {
       key: "POST /v1/threads/:id/submit",
       handler: async (c) => {
-        const { params, svc } = c;
+        const { params, svc, req, res } = c;
         const t = svc.checkThread(params.id);
+        if (submits.hasSubscribers) submits.publish({ req, res, thread: t.summary.id });
         return memory().shareWorkReads(async () => {
-          if (t.summary.kind !== "loop") await svc.assertOpen(t);
+          if (t.summary.kind !== "loop") await named("work-item-open", t.summary.id, () => svc.assertOpen(t));
           const body = SubmitBodySchema.safeParse(await c.body());
           if (!body.success) throw new HttpError("invalid_request", "body must be {input, whenBusy: steer|followUp|reject}");
           const refs = body.data.attachments ?? [];
           if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
-          return c.json(200, await submitAsOwner(svc, t, body.data.input, body.data.whenBusy, refs));
+          const ack = await submitAsOwner(svc, t, body.data.input, body.data.whenBusy, refs);
+          if (submits.hasSubscribers) submits.publish({ req, thread: t.summary.id, conversation: String(t.conv.id), ack });
+          return c.json(200, ack);
         });
       },
     },

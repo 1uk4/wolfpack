@@ -30,7 +30,12 @@ const {
 export async function dropWorkspace(ctx: ChildCtx, ws: Workspace): Promise<void> {
   ctx.installs.abortAt(ws.path);
   unfenceRoot(ws.path);
-  await abandonChild(ws).catch((e) => ctx.port.onError(e));
+  await abandonChild(ws).catch((e) => leftover(ctx, ws, e));
+}
+
+/** A worktree that could not be removed: logged, so it never replaces the error being handled. */
+function leftover(ctx: ChildCtx, ws: Workspace, e: unknown): void {
+  ctx.port.onError(new Error(`leftover worktree ${ws.path} was not removed: ${e instanceof Error ? e.message : String(e)}`));
 }
 
 /**
@@ -166,7 +171,7 @@ function featureWorkspace(
       const base = baseRef ? `origin/${baseRef}` : await gitOk(baseDir, ["branch", "--show-current"]).catch(() => "");
       setThreadWorkspace(ctx.port.den, parent.summary.id, ws, (e) => ctx.port.onError(e), base || undefined, baseRef);
     } catch (e) {
-      await abandonChild(ws).catch((err) => ctx.port.onError(err)); // just created, nothing on it
+      await abandonChild(ws).catch((err) => leftover(ctx, ws, err));
       throw e;
     }
     return { ws, created: true };
@@ -201,7 +206,7 @@ export async function ensureFeatureThreadWorkspace(
 /** Take back a worktree a handoff just created: remove it and its branch, drop the saved workspace, point the thread at the home cwd again. */
 export async function undoFeatureThreadWorkspace(ctx: ChildCtx, threadId: string, ws: Workspace): Promise<void> {
   const t = ctx.port.thread(threadId);
-  await abandonChild(ws).catch((e) => ctx.port.onError(e));
+  await abandonChild(ws).catch((e) => leftover(ctx, ws, e));
   try {
     setThreadWorkspace(ctx.port.den, threadId, undefined, (e) => ctx.port.onError(e));
   } catch (e) {

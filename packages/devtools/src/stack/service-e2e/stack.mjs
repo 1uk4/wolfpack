@@ -63,6 +63,8 @@ export const socketsOf = (dir) => ({
 export async function startStack({
   keys,
   consolePort,
+  serveConsole,
+  wolves = WOLVES,
   realModel = false,
   model = "claude-haiku-5-5",
   secondModel = model,
@@ -71,6 +73,8 @@ export async function startStack({
   service,
   prepare,
   received,
+  front,
+  onStart,
 }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
@@ -85,7 +89,9 @@ export async function startStack({
     stopping = true;
     for (const step of steps.splice(keep ? 1 : 0).reverse()) await step();
   }
+  onStart?.(stop);
   const run = (name, cmd, args, options) => {
+    if (stopping) throw new Error("the stack is stopping");
     const out = fs.openSync(`${dir}/logs/${name}.log`, "a");
     const c = spawn(cmd, args, { ...options, detached: true, stdio: ["pipe", out, out] });
     fs.closeSync(out);
@@ -98,14 +104,14 @@ export async function startStack({
     return c;
   };
   try {
-    for (const sub of ["logs", "home", "hub", "console-home", ...WOLVES.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
+    for (const sub of ["logs", "home", "hub", "console-home", ...wolves.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
     const sockets = socketsOf(dir);
     const hubPort = await freePort();
     const hubUrl = `http://127.0.0.1:${hubPort}`;
     const startHub = () => createHubServer({ dataDir: `${dir}/hub`, port: hubPort, authPollMs: 100, curator: { enabled: false } });
     let hub = await startHub();
     steps.push(async () => hub && (await hub.close()));
-    const inward = await bridge({ path: sockets.hubSocket }, { host: "127.0.0.1", port: hubPort });
+    const inward = await bridge({ path: sockets.hubSocket }, { host: "127.0.0.1", port: front ? await front(hubPort) : hubPort });
     steps.push(() => inward.close());
 
     const tokens = createTokenStore(`${dir}/hub`);
@@ -132,7 +138,7 @@ export async function startStack({
     const hostId = "e2e-host";
     await api("POST", "/v1/workspaces", { name: "wolfpack" });
     await api("POST", "/v1/machines", { name: hostId });
-    for (const name of WOLVES) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
+    for (const name of wolves) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
     const machineToken = redeem({ kind: "worker", hostId }, hostId, "worker", hostId).token;
     const wolfToken = redeem({ scope: `wolf:w1@${hostId}` }, "e2e-w1").token;
     const post = async (token, url, body) => {
@@ -145,14 +151,14 @@ export async function startStack({
       return { status: res.status, message: error?.message ?? "" };
     };
 
-    for (const [i, name] of WOLVES.entries()) {
+    for (const [i, name] of wolves.entries()) {
       const wolf = `${dir}/wolves/${name}`;
       const tiers = ["main", "smart", "fast"].map((tier) => `  ${tier}: { provider: anthropic, model: ${models[i]} }\n`).join("");
       const real = realModel ? `models:\n${tiers}` : "";
       fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${real}`);
     }
 
-    const extra = prepare?.(dir) ?? {};
+    const extra = (await prepare?.(dir)) ?? {};
     const cfg = {
       dir,
       root: ROOT,
@@ -198,11 +204,16 @@ export async function startStack({
 
     const wolfd = (method, url, body) => unixRequest(sockets.workerdSocket, method, url, body);
     const thread = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}`);
-    const ready = (name) => eventually(() => thread(`${name}/home`), `${name} answers (see ${dir}/logs/machine.log)`, 60_000);
-    for (const name of WOLVES) await ready(name);
+    const newest = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}?limit=1`);
+    const ready = (name) => eventually(() => newest(`${name}/home`), `${name} answers (see ${dir}/logs/machine.log)`, 60_000);
+    for (const name of wolves) await ready(name);
 
     let console_;
-    if (consolePort) {
+    if (serveConsole) {
+      const served = await serveConsole({ hubUrl, dir });
+      steps.push(() => served.close());
+      console_ = served.url;
+    } else if (consolePort) {
       const app = `${ROOT}/apps/console`;
       console_ = `http://127.0.0.1:${consolePort}`;
       run(
@@ -240,7 +251,7 @@ export async function startStack({
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);
     }
 
-    const idle = (id) => eventually(async () => !(await thread(id)).busy, `${id} is idle`);
+    const idle = (id) => eventually(async () => !(await newest(id)).busy, `${id} is idle`);
     async function say(id, input) {
       const replies = async () => (await thread(id)).messages.filter((m) => m.role === "assistant" && m.text);
       await idle(id);
@@ -297,7 +308,7 @@ export async function startStack({
       },
     };
   } catch (e) {
-    console.error(`stack failed; folder kept at ${dir}`);
+    if (!stopping) console.error(`stack failed; folder kept at ${dir}`);
     await stop({ keep: true });
     throw e;
   }

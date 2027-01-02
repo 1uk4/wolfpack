@@ -70,6 +70,7 @@ import type { HeldOrigin } from "./queue/held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
+import { engineBatches, named, sentEvents } from "../diagnostics.js";
 import { RunChat } from "../loops/run-chat.js";
 import { memory } from "../adapters/memory.js";
 import { cardQuestionText } from "../children/child-text.js";
@@ -489,6 +490,7 @@ export class ThreadRuntime {
         if (changedIds.length || [...closed.values()].some((c) => c !== "answered")) this.notify();
       }
     }
+    if (engineBatches.hasSubscribers) engineBatches.publish({ thread: this.summary.id, conversation: String(this.conv.id), batch });
     this.applyMapped(this.mapper!.push(batch));
     // After the mapped events: a turn-end in this batch is seen while the input that follows it still counts as queued.
     for (const ev of batch) {
@@ -646,6 +648,7 @@ export class ThreadRuntime {
       this.flushPendingTier();
     }
     this.replay.broadcast(full);
+    if (sentEvents.hasSubscribers) sentEvents.publish(full);
     if (draft.type === "card-settled" && this.held.length > 0) queueMicrotask(() => this.held.drain());
     for (const o of [...this.observers]) {
       try {
@@ -768,7 +771,7 @@ export class ThreadRuntime {
       },
       async () => {
         let stops = this.stops.inTurn;
-        const r = await this.runChat.send(() => ((stops = this.stops.inTurn), this.conv.submit(req)));
+        const r = await named("engine-submit", s.id, () => this.runChat.send(() => ((stops = this.stops.inTurn), this.conv.submit(req))));
         if (stops === this.stops.inTurn) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
@@ -820,11 +823,11 @@ export class ThreadRuntime {
 
   private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
-    await this.configuring;
+    await named("model-config", this.summary.id, () => this.configuring);
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) {
       try {
-        await this.host.beforeTurn(this.summary.id);
+        await named("before-turn", this.summary.id, () => this.host.beforeTurn!(this.summary.id));
       } catch (e) {
         this.host.onError(e);
       }

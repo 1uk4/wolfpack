@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "next dev static-shell",
     "build": "next build static-shell",
-    "build:static": "pnpm --filter \"@wolfpack/console^...\" build && next build static-shell",
+    "build:static": "pnpm --filter \"@wolfpack/console^...\" build && next build static-shell && node scripts/check-no-debug.mjs",
     "build:static:design": "NEXT_PUBLIC_DESIGN_CATALOGUE=1 pnpm build:static",
     "test": "bash scripts/test.sh",
     "test:smoke": "node scripts/smoke-390.mjs",
@@ -29,6 +29,7 @@
     "@tanstack/query-persist-client-core": "^5.108.4",
     "@tanstack/react-query": "^5.108.4",
     "@wolfpack/client": "*",
+    "@wolfpack/debug": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",

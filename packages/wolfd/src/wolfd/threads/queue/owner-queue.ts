@@ -1,10 +1,13 @@
 // Owner messages (and card answers) the engine queued mid-turn: remembered until placed, re-sent after an abort, withdrawable.
+import { channel } from "node:diagnostics_channel";
 import type { EngineConversation, ThreadEventDraft } from "@wolfpack/engine/turn";
 import type { AttachmentRef, SubmitAck } from "@wolfpack/protocol";
 import type { ReadyAnswer } from "../../cards/cards.js";
 import { HttpError } from "../../http-error.js";
 import type { ThreadHost } from "../thread-host.js";
 import { QueuedInputs, type QueuedOwner } from "./held-store.js";
+
+const resends = channel("wolfpack:wolf.resent");
 
 /** Who sent a message: see Thread.submit. */
 type SubmitOrigin = "owner" | "agent" | "system";
@@ -241,6 +244,7 @@ export class OwnerQueue {
       this.deps
         .submit(text, refs, { origin: "owner", resubmit: true, typed, ...(this.deps.isChild() ? { viaManager: true as const } : {}) })
         .then((ack) => {
+          if (resends.hasSubscribers) resends.publish({ thread: this.deps.threadId, from: items.map((i) => i.origId), to: ack.messageId });
           if (ack.disposition === "queued" || ack.disposition === "steered") {
             for (const i of items) {
               if (i.origId === undefined) continue;

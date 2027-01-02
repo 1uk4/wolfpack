@@ -577,7 +577,7 @@ function deliveryEntries(): CatalogEntry[] {
       "Sub-agent child instructions (profile body, worktree note, role line)",
       "every sub-agent thread",
       `${SUB} childInstructions`,
-      childInstructions(profile, "<name>", worktree as never),
+      childInstructions(profile, "<name>", "<cwd>", worktree as never),
     ),
     del(
       "continue-prompt",

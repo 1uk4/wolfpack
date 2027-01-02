@@ -34,10 +34,11 @@ const textOf = (c: unknown): string =>
 function scripted(gate?: Promise<void>) {
   const toolResults: string[] = [];
   const parentSystems: string[] = [];
+  const childSystems: string[] = [];
   const step: FauxResponseStep = async (ctx, options) => {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
-    if (!child) parentSystems.push(system);
+    (child ? childSystems : parentSystems).push(system);
     // (a cwd move leaves a system message after the tool result)
     const last = [...ctx.messages].reverse().find((m) => m.role !== "system")!;
     const lastText = textOf(last.content);
@@ -78,7 +79,7 @@ function scripted(gate?: Promise<void>) {
     }
     return fauxAssistantMessage(`CHILD_RESULT(${lastText.slice(0, 30)})`);
   };
-  return { step, toolResults, parentSystems };
+  return { step, toolResults, parentSystems, childSystems };
 }
 
 const agentFile = (name: string, tools: string) =>
@@ -135,6 +136,26 @@ const FEATURE = "work-wolfpack-feat0001";
 /** Slug: the last 7 of the work id, then the thread title (the id itself, with no Work API) cut to 30. */
 const FEATURE_BRANCH = "feat/eat0001-work-wolfpack-feat0001";
 const openFeature = async (w: TestWolf) => (await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE })).id;
+
+it("a sub-agent's instructions name the folder its tools start in: in a worktree, in an existing folder and when resumed", async () => {
+  const { w, s } = await boot();
+  const told = async (words: string, runs: number) => {
+    const before = s.childSystems.length;
+    await say(w, words);
+    await vi.waitFor(() => expect(s.toolResults.filter((t) => t.startsWith("CHILD") || t.startsWith("/"))).toHaveLength(runs), { timeout: 8000 });
+    await settled(w, Math.min(runs, 2));
+    const folder = s.toolResults
+      .filter((t) => t.startsWith("/"))
+      .at(-1)!
+      .trim();
+    expect(s.childSystems.slice(before).at(-1)).toContain(`Your working directory is ${folder}.`);
+    return folder;
+  };
+  const own = await told("spawn writer: PWD", 1);
+  expect(own).not.toBe(repo!.dir);
+  expect(await told("spawn declared: PWD", 2)).toBe(repo!.dir);
+  expect(await told("message writer: PWD", 3)).toBe(own);
+}, 30000);
 
 describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
   it("a drain waits for a merge in progress", async () => {

@@ -15,7 +15,7 @@ import { KILL_DISMISS_KEY, killAgo, killReasonText, killTitle, killWarnings, pru
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
-import { hubHostId } from "../model/machine-update";
+import { hubHostId, updateFailed } from "../model/machine-update";
 import { MachineUpdateArea } from "./machine-update";
 import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL } from "./update-all";
@@ -377,6 +377,9 @@ export function MachineCard({
   );
 }
 
+const cardSaysFailed = (m: MachineRow, rows: readonly UpdateRow[]): boolean =>
+  updateFailed(m.updateState) && rows.some((r) => r.machine === m.id && r.commands.includes("update.run"));
+
 /** The machines section's cards: a card per machine with its wolves and the hub's update rows. */
 export function MachineCards({
   machines,
@@ -423,6 +426,13 @@ export function MachineCards({
   return (
     <div role="list" aria-label="Machines">
       <AppUpdateBlock />
+      {updates
+        .filter((r) => r.state === "failed" && !machines.some((m) => m.id === r.machine && cardSaysFailed(m, updates)))
+        .map((r) => (
+          <p key={`${r.machine ?? "hub"}:${r.name}`} role="alert" className="mb-3 text-sm text-destructive">
+            {r.name} on {r.machine ?? "the hub"}: update failed
+          </p>
+        ))}
       {machines.map((m) => (
         <div key={m.id} role="listitem" className={focus === m.id ? "rounded-md ring-2 ring-primary" : undefined}>
           <MachineCard

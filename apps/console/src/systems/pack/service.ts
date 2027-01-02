@@ -178,20 +178,6 @@ export const mutations = {
     },
     invalidate: () => [keys.machines(), keys.health(), keys.updates()],
   }),
-  /** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
-  retryUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
-    mutationFn: async (v) => {
-      const r = await ranUpdate(
-        api.machines.command({
-          path: { id: v.machine },
-          body: { kind: "update.run", args: { ...(v.component ? { component: v.component } : {}), clearFailed: true } } as Command,
-        }),
-      );
-      markPendingUpdate(v.machine);
-      return r;
-    },
-    invalidate: () => [keys.machines(), keys.health(), keys.updates()],
-  }),
   restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
     mutationFn: (v) => api.wolves.restart({ path: { name: v.name } }),
     invalidate: () => [keys.wolves(), keys.health()],

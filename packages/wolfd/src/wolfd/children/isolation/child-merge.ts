@@ -237,37 +237,27 @@ export async function abandonRefusal(ctx: ChildCtx, rec: ChildRecord, confirmed:
   return undefined;
 }
 
-/** Discard a child's worktree and branch (the child must not be active; unmerged commits need `confirmed`). One the finish cleanup already removed counts too. */
+/** Discard a child's worktree and branch (the child must not be active). Unmerged commits need `confirmed` (the tool's gate). */
 export async function abandonRec(ctx: ChildCtx, rec: ChildRecord, confirmed: boolean, extra = ""): Promise<ToolOutcome> {
-  const out = await withWorktreeLock(ctx, rec.id, () => abandonLocked(ctx, rec, confirmed));
-  if (out.isError) return out;
-  childResolved(ctx, rec, false);
-  return extra ? { ...out, text: `${out.text}\n${extra}` } : out;
-}
-
-async function abandonLocked(ctx: ChildCtx, rec: ChildRecord, confirmed: boolean): Promise<ToolOutcome> {
   if (isActive(rec)) return fail(`"${rec.name}" is still ${rec.state}: stop it first.`);
-  const ws = rec.workspace ?? rec.workspaceCleaned;
+  const ws = rec.workspace;
   if (!ws) return fail(`"${rec.name}" has no worktree to abandon.`);
-  if (rec.workspace) {
-    const refusal = await abandonRefusal(ctx, rec, confirmed);
-    if (refusal) return fail(refusal);
-    try {
-      await abandonChild(ws);
-    } catch (e) {
-      return fail(`Could not abandon ${ws.branch}: ${e instanceof Error ? e.message : String(e)}`);
-    }
+  const refusal = await abandonRefusal(ctx, rec, confirmed);
+  if (refusal) return fail(refusal);
+  try {
+    await abandonChild(ws);
+  } catch (e) {
+    return fail(`Could not abandon ${ws.branch}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const gone = rec.workspace ? "its worktree and branch are removed" : "its worktree was already removed when it finished";
   unfenceRoot(ws.path);
   delete rec.workspace;
-  delete rec.workspaceCleaned;
   setPending(rec, []); // it can never be resumed
   ctx.guard.releaseAll(rec.id);
   ctx.persist();
   ctx.log.append(rec.id, "parent", "child", "stop", `abandoned ${ws.branch}`);
+  childResolved(ctx, rec, false);
   // (line one is what the gate's spent-yes check reads back)
-  return { text: `Abandoned ${ws.branch}: ${gone}.` };
+  return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.${extra ? `\n${extra}` : ""}` };
 }
 
 /** `subagent_merge`: act on a child's branch: retry the merge, hand a conflict to a worker, give the owner the manual steps, or abandon it (`confirmed`: the tool's gate passed). */
@@ -275,7 +265,6 @@ export async function mergeByName(ctx: ChildCtx, callerConversationId: string, n
   const parent = ctx.port.threadOfConversation(callerConversationId);
   const rec = parent && name?.trim() ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;
   if (!parent || !rec) return fail(`No subagent named "${name}" in this thread.`);
-  if (action === "abandon" && rec.workspaceCleaned) return abandonRec(ctx, rec, confirmed);
   if (!rec.workspace) return fail(`"${rec.name}" has no worktree: it was merged or abandoned, or it ran in a shared checkout.`);
   const feature = featureWsOf(ctx, rec);
   switch (action) {

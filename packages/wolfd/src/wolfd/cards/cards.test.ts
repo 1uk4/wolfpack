@@ -1,6 +1,9 @@
 /** Ask card end to end over /v1: real pi-durable turns, scripted model (no LLM). */
 import { wolfApi, type WolfApi } from "../testing/v1-helpers.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { oldAnswer, oldCompaction, oldReply, oldResult, oldUser, writeHistory } from "../testing/old-history.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
 import type { Card } from "@wolfpack/protocol";
@@ -389,6 +392,106 @@ describe("ask card (tool-raised, two-turn)", () => {
       await second.close();
     }
   });
+
+  it("a restart leaves open exactly the cards that were open, also one from before what memory holds and two compactions", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cards-history-"));
+    const ask = (...questions: string[]) => toolUse(...questions.map((question) => plainCall({ question })));
+    const step: TestWolfOptions["script"][number] = (context) => {
+      if (JSON.stringify(context.messages.filter((m) => m.role === "system")).includes("You are the sub-agent")) return ask("child");
+      const said = JSON.stringify(context.messages.at(-1));
+      if (context.messages.at(-1)!.role !== "user") return fauxAssistantMessage("ok");
+      if (said.includes("ASK-ONE")) return ask("replaced");
+      if (said.includes("ASK-MANY")) return ask(...Array.from({ length: 52 }, (_, i) => `F${i}`));
+      if (said.includes("ASK-OPEN")) return ask("open");
+      if (said.includes("SPAWN"))
+        return toolUse(
+          fauxToolCall("subagent", {
+            agent: "tester",
+            task: "ask",
+            name: "kid",
+          }),
+        );
+      return fauxAssistantMessage("ok");
+    };
+    const boot = () =>
+      startTestWolf({
+        root,
+        script: Array.from({ length: 20 }, () => step),
+        hooks: { extensions: (rt) => [plainCardExtension(rt)] },
+      });
+    try {
+      tw = await boot();
+      mkdirSync(join(root, "agent", "agents"), { recursive: true });
+      writeFileSync(join(root, "agent", "agents", "tester.md"), "---\nname: tester\ndescription: t\nmodel: fast\ntools: plain_card\n---\n\nTest.\n");
+      const row = cardResult({
+        tool: "thread_open",
+        fields: [{ id: "answer", kind: "free-text", label: "Open it?" }],
+      }).details;
+      await writeHistory(tw, async (append) => {
+        const first = await append(oldUser("start"));
+        for (const id of ["old-open", "old-answered", "old-skipped"]) {
+          await append(oldReply([{ type: "toolCall", id, name: "thread_open", arguments: {} }]));
+          await append(oldResult(id, "thread_open", "asked", row));
+        }
+        await append(
+          oldAnswer([
+            { callId: "old-answered", answers: { answer: { value: "yes" } } },
+            { callId: "old-skipped", answers: {}, skipped: true },
+          ]),
+        );
+        await append(oldCompaction("one", first));
+        let last = first;
+        for (let t = 0; t < 1100; t++) {
+          last = await append(oldUser(`u${t}`));
+          await append(oldReply([{ type: "text", text: `a${t}` }]));
+        }
+        await append(oldCompaction("two", last));
+      });
+      await tw.stop();
+
+      tw = await boot();
+      const open = async (thread: string) => ((await tw!.client.getThread(thread)).pendingCards ?? []).map((c) => c.callId);
+      const run = async (thread: string, text: string) => {
+        await tw!.client.submit(thread, text, { whenBusy: "reject" });
+        for await (const _ of tw!.client.watchTurn(thread));
+      };
+      await run(tw.home, "ASK-ONE");
+      await run(tw.home, "never mind");
+      const feature = await tw.client.createThread!("testwolf", {
+        kind: "feature",
+        workItemId: "work-wolfpack-card0001",
+      });
+      await run(feature.id, "ASK-MANY");
+      (
+        tw.wolf.server as unknown as {
+          closeFeatureThreads(i: string[]): string[];
+        }
+      ).closeFeatureThreads(["work-wolfpack-card0001"]);
+      for (const id of (await open(feature.id)).slice(0, 51)) await tw.client.cards.skip(feature.id, id);
+      const parent = await tw.client.createThread!("testwolf", {
+        kind: "feature",
+        workItemId: "work-wolfpack-card0002",
+      });
+      await run(parent.id, "SPAWN");
+      await vi.waitFor(async () => expect(await open(parent.id)).toHaveLength(1));
+      await run(tw.home, "ASK-OPEN");
+      const threads = [tw.home, feature.id, parent.id];
+      const before = await Promise.all(threads.map(open));
+      expect(before.map((c) => c.length)).toEqual([2, 1, 1]);
+      expect(before[0]![0]).toBe("old-open");
+      await tw.stop();
+
+      tw = await boot();
+      expect(await Promise.all(threads.map(open))).toEqual(before);
+      for (const id of before[0]!) await tw.client.cards.skip(tw.home, id);
+      for await (const _ of tw.client.watchTurn(tw.home));
+      expect(await open(tw.home)).toEqual([]);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("a card tool in a loaded (adapted) extension is auto-detected by the guard", async () => {
     const mk = (rt: ExtensionRuntime) =>

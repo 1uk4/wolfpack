@@ -1,10 +1,17 @@
 /** Context stats + manual compaction over /v1 on a real engine with a scripted model; wolf.yaml compaction policy pass-through. */
-import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { EngineEvent } from "@wolfpack/engine/turn";
+import { cardResult } from "@wolfpack/engine/turn/cards.js";
+import type { ThreadMessage } from "@wolfpack/protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { backgroundTokensFor, compactionSettings, contextTokens, thresholds } from "@wolfpack/engine/turn/compaction.js";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage } from "../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
+import { OLD_AT, oldCompaction, oldReply, oldResult, oldUser, writeHistory } from "../testing/old-history.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {
@@ -190,9 +197,6 @@ describe("real engine: tokens after compaction, automatic compactions", () => {
 
 describe("context/compact routes on a scripted engine", () => {
   it("compacts while a turn runs (home and feature), passes instructions, reports compacting until done, bad bodies are rejected", async () => {
-    const { mkdtempSync, rmSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const { ScriptedEngine } = await import("../testing/scripted-engine.js");
     const { WolfServer } = await import("../server.js");
     const den = mkdtempSync(join(tmpdir(), "wolfd-compact-"));
@@ -259,4 +263,150 @@ describe("context/compact routes on a scripted engine", () => {
       rmSync(den, { recursive: true, force: true });
     }
   });
+});
+
+describe("history across compactions and a restart", () => {
+  it("pages back through every stored message once, in order, without giving the model or the pinned objects the old ones", async () => {
+    const root = mkdtempSync(join(tmpdir(), "history-"));
+    try {
+      tw = await startTestWolf({ root, script: [] });
+      const decision = (title: string) => ({
+        objectId: title,
+        title,
+        pinned: true,
+        options: [{ id: "a", label: "A" }],
+        chosen: "a",
+        rationale: "r",
+      });
+      const expected: string[] = [];
+      await writeHistory(tw, async (append) => {
+        for (let t = 0; t < 600; t++) {
+          const shows = t === 3 || t === 550;
+          const name = shows ? "show_decision" : "bash";
+          const from = await append(oldUser(`old u${t};`));
+          await append(
+            oldReply([
+              {
+                type: "toolCall",
+                id: `c${t}`,
+                name,
+                arguments: shows ? decision(`d${t}`) : {},
+              },
+            ]),
+          );
+          await append(oldResult(`c${t}`, name, `r${t}`));
+          expected.push(`user old u${t};`);
+          if (t === 20 || t === 500) {
+            await append(oldCompaction(`SUMMARY-${t}`, from));
+            expected.push(`assistant  c${t}=r${t}`, `compacted SUMMARY-${t}`, `assistant old a${t};`);
+          } else expected.push(`assistant old a${t}; c${t}=r${t}`);
+          await append(oldReply([{ type: "text", text: `old a${t};` }], OLD_AT + t * 1000));
+        }
+      });
+      await tw.stop();
+
+      let request = "";
+      tw = await startTestWolf({
+        root,
+        script: [
+          (context) => {
+            request = JSON.stringify(context.messages);
+            return fauxAssistantMessage("new reply");
+          },
+        ],
+      });
+      const read = async (query: { limit: number; before?: string }) => tw!.client.v1.threads.get({ path: { id: tw!.home }, query });
+      let page = await read({ limit: 97 });
+      expect(page.lastActiveAt).toBe(new Date(OLD_AT + 599_000).toISOString());
+      const all: ThreadMessage[] = [...page.messages];
+      await tw.submit("new question");
+      expect(request).toContain("SUMMARY-500");
+      expect(request).not.toContain("old u499;");
+      while (page.hasMore) {
+        page = await read({ limit: 97, before: page.cursor! });
+        all.unshift(...page.messages);
+      }
+      const line = (m: ThreadMessage) =>
+        m.compaction ? `compacted ${m.compaction.summary}` : `${m.role} ${m.text}${(m.tools ?? []).map((c) => ` ${c.callId}=${c.result}`).join("")}`;
+      expect(all.map(line)).toEqual(expected);
+      const objects = all.flatMap((m) => m.objects ?? []).map((o) => [o.objectId, o.seq, o.pinned]);
+      expect(objects).toEqual([
+        ["d3", 1, undefined],
+        ["d550", 1, true],
+      ]);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
+describe("a resync while attached", () => {
+  it("keeps older chat and an open card", async () => {
+    tw = await startTestWolf({ script: [] });
+    const conversations = tw.wolf.engine.conversations;
+    const create = conversations.create.bind(conversations);
+    let conversationId = "";
+    let resync = async () => {};
+    conversations.create = async (agent) => {
+      const conv = await create(agent);
+      const watch = conv.watch.bind(conv);
+      conversationId = conv.id;
+      conv.watch = async (options) => {
+        const w = await watch(options);
+        let inject: (events: EngineEvent[]) => void;
+        const injected = new Promise<EngineEvent[]>((resolve) => (inject = resolve));
+        resync = async () => {
+          const now = await watch(options);
+          inject([now.snapshot]);
+          await now.stop();
+        };
+        async function* batches() {
+          const live = w.batches[Symbol.asyncIterator]();
+          let next = live.next();
+          let extra: Promise<EngineEvent[]> | undefined = injected;
+          for (;;) {
+            const got = await Promise.race([next, ...(extra ? [extra.then((value) => ({ value, done: false, extra: true }))] : [])]);
+            if (got.done) return;
+            yield got.value;
+            if ("extra" in got) extra = undefined;
+            else next = live.next();
+          }
+        }
+        return { ...w, batches: batches() };
+      };
+      return conv;
+    };
+    const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-resync1" });
+    const row = cardResult({ tool: "thread_open", fields: [{ id: "answer", kind: "free-text", label: "Open it?" }] }).details;
+    await writeHistory(
+      tw,
+      async (append) => {
+        await append(oldUser("start"));
+        await append(oldReply([{ type: "toolCall", id: "old-open", name: "thread_open", arguments: {} }]));
+        await append(oldResult("old-open", "thread_open", "asked", row));
+        let last = 0;
+        for (let t = 0; t < 1100; t++) {
+          last = await append(oldUser(`u${t}`));
+          await append(oldReply([{ type: "text", text: `a${t}` }]));
+        }
+        await append(oldCompaction("all but the last turn", last));
+      },
+      conversationId,
+    );
+    const read = (query: { limit?: number; before?: string } = {}) => tw!.client.v1.threads.get({ path: { id: feature.id }, query });
+    await vi.waitFor(async () => expect((await read()).messages.at(-1)!.compaction).toBeDefined());
+    const count = (await read()).messages.length;
+    await resync();
+    await vi.waitFor(async () => expect((await read()).messages.length).toBeLessThan(count));
+    let page = await read({ limit: 200 });
+    expect(page.pendingCards?.map((c) => c.callId)).toEqual(["old-open"]);
+    const texts = page.messages.map((m) => m.text);
+    while (page.hasMore) {
+      page = await read({ limit: 200, before: page.cursor! });
+      texts.unshift(...page.messages.map((m) => m.text));
+    }
+    expect(texts.filter((t) => /^u\d+$/.test(t))).toEqual(Array.from({ length: 1100 }, (_, t) => `u${t}`));
+  }, 60_000);
 });

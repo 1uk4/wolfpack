@@ -3,10 +3,23 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Durable from "@earendil-works/pi-durable";
 import type { Conversation } from "@earendil-works/pi-durable";
 import { createCompactionHistory } from "./compaction.js";
 import { openWolfEngine, engineVersion } from "./index.js";
+
+let deliver: (events: unknown[]) => unknown;
+let attached: unknown;
+vi.mock("@earendil-works/pi-durable", async (original) => {
+  const durable = await original<typeof Durable>();
+  const watchEvents: typeof durable.watchEvents = async (...args) => {
+    const stream = await durable.watchEvents(...args);
+    attached = stream.snapshot;
+    return { ...stream, start: (listener) => stream.start((deliver = listener as unknown as typeof deliver) as unknown as typeof listener) };
+  };
+  return { ...durable, watchEvents };
+});
 
 let dir: string;
 let store: string;
@@ -188,6 +201,35 @@ describe("createCompactionHistory", () => {
       expect(await history(conv)).toEqual({ count: 2, lastAt: 1000 });
       await append("pi.compaction");
       expect(await history(conv)).toEqual({ count: 3, lastAt: 1000 });
+    } finally {
+      await engine.close();
+    }
+  });
+});
+
+describe("watch with a recent window", () => {
+  it("loses no entry that arrives while a resync snapshot reads the history", async () => {
+    const engine = await openWolfEngine(store, { cwd: dir });
+    try {
+      const c = await engine.conversations.root({ model });
+      const append = (times: number, draft: object = {}) =>
+        engine.harness.commit(async (tx) => {
+          const ids: number[] = [];
+          for (let i = 0; i < times; i++) ids.push(Number((await tx.appendEntry(Number(c.id) as never, { kind: "pi.user", ...draft } as never)).id));
+          return ids;
+        }, BACKGROUND_CONTEXT);
+      const old = await append(500);
+      const [cut] = await append(1, { kind: "pi.compaction", head: old.at(-1) });
+      const w = await c.watch({ recent: 100 });
+      const batches = w.batches[Symbol.asyncIterator]();
+      deliver([attached]);
+      const resync = batches.next();
+      const [added] = await append(1);
+      const [snapshot] = (await resync).value as [typeof w.snapshot];
+      expect(snapshot.entries.map((e) => Number(e.id))).toEqual([...old.slice(-99), cut]);
+      const later = (await batches.next()).value as { type: string; entry?: { id: number } }[];
+      expect(later.filter((e) => e.type === "entry_appended").map((e) => Number(e.entry!.id))).toEqual([added]);
+      await w.stop();
     } finally {
       await engine.close();
     }

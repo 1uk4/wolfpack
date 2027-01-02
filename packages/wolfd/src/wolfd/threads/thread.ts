@@ -42,7 +42,8 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
+import { applyEntry, newestActivity } from "./messages.js";
+import { olderDetail, recentMessages, watchWindow } from "./transcript/older-page.js";
 import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
 import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
@@ -270,6 +271,7 @@ export class ThreadRuntime {
 
   ownerRepliedAt?: string;
   private readonly runChat: RunChat;
+  private hasOlder = false;
 
   /** A loop run that is over, its sub-agents included, is history: only the owner's reply to the run's own thread starts a turn there. */
   get runOver(): boolean {
@@ -296,7 +298,7 @@ export class ThreadRuntime {
 
   /** Attach the single watcher and start pumping. */
   async attach(): Promise<void> {
-    const w = await this.conv.watch();
+    const w = await this.conv.watch(watchWindow(this.isChild));
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
@@ -461,7 +463,7 @@ export class ThreadRuntime {
         }
       }
       if (ev.type === "snapshot") {
-        this.resetMessages(ev.entries);
+        this.resetMessages(ev);
         this.ownerQueue.seed(ev.inbox);
         this.compaction.setAuto(ev.compactions);
       } else if (
@@ -525,7 +527,7 @@ export class ThreadRuntime {
 
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
-    this.resetMessages(snap.entries);
+    this.resetMessages(snap);
     if (!snap.run) {
       this.running = null;
       return;
@@ -553,11 +555,13 @@ export class ThreadRuntime {
     this.lastActivity = Date.now();
   }
 
-  private resetMessages(entries: EngineSnapshot["entries"]): void {
-    this.messages = messagesFromEntries(entries);
+  private resetMessages(snap: EngineWatch["snapshot"]): void {
+    const { entries, older = [] } = snap;
+    this.messages = recentMessages(snap);
+    this.hasOlder = snap.older !== undefined;
     this.seenEntries = new Set(entries.map((e) => e.id));
     this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
-    this.cards.reset(entries);
+    this.cards.reset([...older, ...entries]);
     this.dropCardsIfOver();
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
@@ -741,7 +745,7 @@ export class ThreadRuntime {
     const all = this.running ? withoutCut(this.messages) : this.messages;
     const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
     const messages = presented(all.slice(page.start, page.end), { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
-    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
+    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore || (this.hasOlder && page.start === 0), ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
     return {
       ...this.threadSummary(),
       messages,
@@ -750,6 +754,12 @@ export class ThreadRuntime {
       ...(pendingCards.length ? { pendingCards } : {}),
       ...paged,
     };
+  }
+
+  async detailBefore(limit: number, before: string): Promise<ThreadDetail> {
+    const detail = this.detail({ limit, before });
+    const present = (all: ThreadMessage[]) => presented(all, { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
+    return this.hasOlder ? olderDetail(detail, this.conv, this.messages, { limit, before }, present) : detail;
   }
 
   /**

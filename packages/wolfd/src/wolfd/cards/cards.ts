@@ -97,6 +97,20 @@ export const survivesMessage = (card: { tool: string; meta?: Card["meta"] }): bo
 /** The cards a non-owner message has to wait for: delivering it would close them. */
 export const holdingBack = (pending: readonly PendingCard[]): PendingCard[] => pending.filter((p) => !survivesMessage(p.card));
 
+export function olderCardEntries(): (entry: Entry) => boolean {
+  let raised = false;
+  return (entry) => {
+    if (entry.kind === CARD_ANSWER_KIND) return true;
+    if (entry.kind === USER_ENTRY_KIND) {
+      const closes = raised;
+      raised = false;
+      return closes;
+    }
+    if (!entry.kind.startsWith("pi.tool") || !cardOfToolMessage(entry.model?.[0])) return false;
+    return (raised = true);
+  };
+}
+
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
   private readonly raised = new Map<string, { card: Card; raisedAt: string }>();

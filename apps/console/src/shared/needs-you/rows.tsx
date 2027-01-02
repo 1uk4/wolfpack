@@ -137,15 +137,7 @@ export const CardBadge = (): ReactNode => <MessageCircleQuestion aria-label="Que
 
 export function CardRow({ item, state, open, away, onOpen, onAnswer }: RowProps & { onAnswer?: (() => void) | undefined }): ReactNode {
   return (
-    <Frame
-      badge={<CardBadge />}
-      title={item.headline}
-      detail={<CardDetail item={item} away={away} />}
-      state={state}
-      away={away}
-      open={onAnswer ? null : open}
-      onOpen={onOpen}
-    >
+    <Frame badge={<CardBadge />} title={item.headline} detail={<CardDetail item={item} away={away} />} state={state} away={away} open={open} onOpen={onOpen}>
       {onAnswer ? (
         <Button disabled={away === true} onClick={onAnswer}>
           Answer

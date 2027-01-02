@@ -186,15 +186,18 @@ describe("Needs you card rows", () => {
     for (const row of [x, t]) assert.equal(row.querySelectorAll("button").length, 0);
   });
 
-  it("offers Answer instead of the thread link for a card answered in the chat", async () => {
+  it("offers the thread beside Answer for a card answered in the chat, and no dead link once its thread is gone", async () => {
     const f = fake([twoFields]);
     f.api.threads.list = async () => ({ items: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] as never, next: null });
+    const controls = (host: Element) => [...rows(host)[0]!.querySelectorAll("button, a")].map((e) => e.textContent);
     const m = await mount(f.api);
     await wait(20);
-    const row = rows(m.host)[0]!;
-    assert.deepEqual(
-      [...row.querySelectorAll("button, a")].map((e) => e.textContent),
-      ["Answer"],
-    );
+    assert.deepEqual(controls(m.host), ["Open thread", "Answer"]);
+    const gone = fake([twoFields]);
+    gone.state.stale = ["alpha"];
+    gone.state.wolves = [{ name: "alpha", state: "offline" }];
+    const off = await mount(gone.api);
+    await wait(20);
+    assert.deepEqual(controls(off.host), ["Answer"]);
   });
 });

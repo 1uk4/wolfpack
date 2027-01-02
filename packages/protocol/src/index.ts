@@ -23,6 +23,7 @@ export * from "./schema/kb/kb-rebuild.js";
 export * from "./schema/kb/kb-sync.js";
 export * from "./schema/hub/pairing.js";
 export * from "./schema/hub/hub-settings.js";
+export * from "./schema/hub/owner-refusals.js";
 export * from "./schema/kb/kb-settings.js";
 export * from "./schema/kb/kb-manage.js";
 export * from "./schema/hub/hub-maintenance.js";

@@ -149,7 +149,7 @@ describe("Graduate button on a table row", () => {
   ];
   function graduating() {
     const calls = { preview: 0, confirm: [] as unknown[] };
-    const state = { graduation: { state: "none" } as Record<string, unknown>, confirmError: null as Error | null };
+    const state = { graduation: { state: "none" } as Record<string, unknown>, confirmError: null as Error | null, previewError: null as Error | null };
     const preview = {
       itemId: DONE,
       kind: "feature",
@@ -169,6 +169,7 @@ describe("Graduate button on a table row", () => {
       graduationStatus: async () => state.graduation,
       previewGraduation: async () => {
         calls.preview++;
+        if (state.previewError) throw state.previewError;
         state.graduation = { state: "preview_ready", preview };
         return { jobId: "j1" };
       },
@@ -202,6 +203,25 @@ describe("Graduate button on a table row", () => {
     await press(pop.querySelector("button[data-confirm]") as HTMLElement);
     assert.deepEqual(g.calls.confirm, [{ path: { id: DONE }, body: { token: "tok-1" } }]);
     assert.ok(document.body.querySelector('[role="dialog"]') === null, "the popover closes once graduated");
+  });
+
+  it("a refused preview or confirm says how to mark this device, and the button is usable again", async () => {
+    const { V1ClientError } = await import("@wolfpack/client");
+    const refused = () => new V1ClientError("forbidden", "only an owner device can do this", undefined, undefined, 403);
+    const g = graduating();
+    g.state.previewError = refused();
+    const m = await mountView(<WorkPage />, { hash: "#/work", api: g.a });
+    await press(q(m.host, `work-toggle-${INIT}`)!);
+    const button = () => q(m.host, `work-graduate-${DONE}`) as HTMLButtonElement;
+    await press(button());
+    const alert = () => document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent ?? "";
+    assert.match(alert(), /This device isn't marked as yours\..*wolfpack device owner/);
+    assert.deepEqual([button().textContent, button().disabled], ["Graduate", false]);
+    g.state.previewError = null;
+    g.state.confirmError = refused();
+    await press(button());
+    await press(document.body.querySelector('[role="dialog"] button[data-confirm]') as HTMLElement);
+    assert.match(alert(), /This device isn't marked as yours\./);
   });
 
   it("a stale preview says the preview changed and keeps the popover open", async () => {

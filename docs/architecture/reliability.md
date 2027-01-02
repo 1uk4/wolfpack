@@ -108,9 +108,10 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 `packages/hubd/src/services/auth/signed-token.ts`, `signing-key.ts`.
 
 - Format `wpt1.<base64url claims JSON>.<base64url Ed25519 signature>`, the signature over the ASCII string `wpt1.<payload>`. Opaque tokens have no dots, so the two never collide.
-- Claims (F1c `TokenClaims`): `iss` (the pack id; `default` when none is set), `sub` (the paired opaque token id), `scope` (`device`, or `machine:<hostId>` for a worker token), `kid`, `iat`, `exp` (seconds), `jti`. `exp - iat` is at most 72 h exactly; the 60 s skew applies only to the `exp` and `iat` checks. A verifier rejects a token whose `iss` is not its own pack id, like a bad signature.
+- Claims (F1c `TokenClaims`): `iss` (the pack id; `default` when none is set), `sub` (the paired opaque token id), `scope` (the scope the hub gives the device: `owner`, `device`, `machine:<id>` or `wolf:<name>@<machine>`), `kid`, `iat`, `exp` (seconds), `jti`. `exp - iat` is at most 72 h exactly; the 60 s skew applies only to the `exp` and `iat` checks. A verifier rejects a token whose `iss` is not its own pack id, like a bad signature.
 - Upgrade: signed tokens minted before this change (old scope, no `iss`) are rejected, and the device re-pairs to get a new one. Opaque tokens are unaffected.
 - Opt-in per pairing code (`wolfpack device pair --signed`): redeem then returns `signedToken` and `publicKey` beside the opaque token. Without it nothing changes.
+- The scope is fixed when the token is signed. A device marked as owner later (`wolfpack device owner`) has to pair again with `--signed` before the direct path treats it as an owner.
 - Key: `<dataDir>/auth/signing-key.json` (0600 in a 0700 dir), created on first use, and not part of `wolfpack hub export` or `import`: a moved hub re-pairs and mints a new key. F5 moves the key to `pack.yaml`.
 - Public key: returned by `/v1/pair` with a signed redeem; a machine caches it and verifies offline.
 - Revocation: a signed token is bound to its device by `sub`; the hub refuses it as soon as that device is revoked. Offline verifiers only see `exp`, so revocation lags up to 72 h.

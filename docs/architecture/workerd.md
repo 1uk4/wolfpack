@@ -16,9 +16,11 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 workerd and wolfd check both on every request, `/healthz` and event streams included, and answer 403 before a route runs (`localRequestRefusal` in `@wolfpack/client/node`).
 
 - **Host** (TCP) must be `localhost`, `127.0.0.1`, `[::1]`, workerd's `--host`, or the address the request connected to. Over a unix socket it is not checked.
-- **Origin** must be absent, or `http` or `https` on one of those names. `null` is refused. Any port on those names counts as local.
+- **Sec-Fetch-Site**, when the browser sends it, must be `same-origin` or `none`. It then decides alone, because a local preview proxy changes Host but not Origin.
+- **Origin**, when there is no Sec-Fetch-Site, must be absent or equal Host, port included. `null` is refused.
+- A preview slot applies the same rule, and also lets a link on any page open its console (a top-level page load outside the API).
 - Another name for the machine (a DNS name for the `--host` address) is refused, and so is a proxy that puts its own name in front.
-- The hub relay drops the browser's Origin, and workerd drops it before forwarding to wolfd.
+- The hub relay drops the browser's Origin and Sec-Fetch-Site, and workerd drops the Origin before forwarding to wolfd.
 - The local console proxy (`wolfpack up`, the preview) binds loopback and accepts loopback names only.
 
 ### Presence
@@ -95,7 +97,7 @@ Built (decision 0034). `/direct/v1` in `proxy.ts` accepts the machine's local di
 
 - **Verification needs no hub.** `signed-auth.ts` caches the hub's public key and pack id from `GET /v1/pack` in `<configDir>/signing-key.json` (public data, 0600), at start and every 10 minutes; a failed refresh keeps the cached key. The verifier is `@wolfpack/protocol/signed-token`; `exp` is strict, `iat` allows 60 s of skew, lifetime is at most 72 h.
 - **Revoke lag offline** is the token lifetime; there is no revocation list.
-- **Scopes.** owner everything; `machine:<id>` its own machine; `wolf:<name>@<id>` that wolf only; a device token may read, and write only the thread and card routes in `DEVICE_WRITE_ROUTES`. Some writes are the owner's alone (below).
+- **Scopes.** owner everything; `machine:<id>` reads on its own machine; `wolf:<name>@<id>` reads of that wolf; a device token may read, and write only the thread and card routes in `DEVICE_WRITE_ROUTES`. Some writes are the owner's alone (below).
 - **KB mirror.** `GET /direct/v1/kb/domains` and `/direct/v1/kb/entries/:id?domain=` read the local mirror, read-only, for the domains this machine holds.
 
 ### Owner-only writes
@@ -105,6 +107,7 @@ On the direct path, these routes (`OWNER_WRITE_ROUTES` in `signed-auth.ts`) refu
 - `PUT` and `DELETE /v1/wolves/:name/skills/:id`
 - `PUT` and `DELETE /v1/wolves/:name/prompts/:id`
 - `PUT /v1/wolves/:name/settings`
+- `PATCH /v1/wolves/:name/memory/settings`
 - `POST /v1/wolves/:name/settings/reveal` and `.../settings/restart`
 
 This rule covers `/direct/v1` only. workerd's plain `/v1` and wolfd's own `/v1` (unix socket, or a loopback TCP port) check no token. So any process of the same user on the machine, wolves included, can still make these writes. A loopback TCP port does not tell users apart either, so on the TCP side this is not limited to that user. workerd listens on `127.0.0.1` by default; a `--host` outside loopback exposes its unauthenticated `/v1` to whoever can reach that address. The hub relay also uses plain `/v1` over loopback; for relayed writes the hub, not this list, decides who may make them (see `packages/workerd/src/router/relay.ts`).

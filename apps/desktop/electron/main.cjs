@@ -397,7 +397,7 @@ function createWindow(url, landing = url) {
     // != -3 (aborted); sub-frame failures are ignored.
     wc.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
       if (!isMainFrame || code === -3 || failedUrl.startsWith("data:")) return;
-      log(`remote unreachable (${code}): ${failedUrl}`);
+      log(`remote unreachable (${code}): ${failedUrl.replace(/[?#].*$/, "")}`);
       void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(errorPageHtml(url))}`);
     });
     // The error page's Retry link (wolfpack-retry://) is intercepted: reload the remote.
@@ -768,7 +768,7 @@ async function main() {
     log("started at login: no window");
   } else {
     createWindow(url, landingUrl);
-    log(`window open: ${landingUrl}`);
+    log(`window open: ${url}`);
   }
   wizardFinishing = false;
   // The setup wizard goes only after the chat window exists, so the last window never closes in between.

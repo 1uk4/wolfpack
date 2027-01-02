@@ -6,7 +6,7 @@
  * Scopes: owner (an owner-flagged console/browser token), device (any other console/browser token), wolf:<name>@<machine>,
  * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
  */
-import { type ParsedTokenScope } from "@wolfpack/protocol";
+import { scopeRefusal, type ParsedTokenScope } from "@wolfpack/protocol";
 import { HUB_ROUTE_NAMES, hubServes } from "../../server/route-names.js";
 import { HubError } from "../../server/errors.js";
 
@@ -131,6 +131,23 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   putWolfSettings: OWNER,
   revealWolfSetting: OWNER,
   restartWolf: OWNER,
+  patchMemorySettings: OWNER,
+  putLocalKey: OWNER,
+  deleteLocalKey: OWNER,
+  graduationPromote: OWNER,
+  previewGraduation: OWNER,
+  confirmGraduation: OWNER,
+  wolfMessageInbound: OWNER, // these three the relay refuses for the owner too
+  wolfMessageDecided: OWNER,
+  wolfSendInbound: OWNER,
+  consolidateMemory: DEVICE_UP,
+  promoteMemory: DEVICE_UP,
+  flushWorkObservations: OWNER,
+  wolfDrain: OWNER,
+  wolfDrainCancel: OWNER,
+  graduationBusy: DEVICE_UP,
+  wolfLoopRun: DEVICE_UP,
+  wolfLoopDraft: DEVICE_UP,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
@@ -217,6 +234,15 @@ export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set([
   "putWolfSettings",
   "revealWolfSetting",
   "restartWolf",
+  "patchMemorySettings",
+  "putLocalKey",
+  "deleteLocalKey",
+  "graduationPromote",
+  "previewGraduation",
+  "confirmGraduation",
+  "flushWorkObservations",
+  "wolfDrain",
+  "wolfDrainCancel",
 ]);
 
 /**
@@ -489,7 +515,7 @@ const GATE_DENIED: ReadonlySet<string> = new Set([
 
 /** 403 unless the identity's scope kind is in `allowed`. */
 function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {
-  if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", `a ${identity.scope.kind}-scoped token cannot do this`);
+  if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", scopeRefusal(identity.scope.kind));
 }
 
 /**

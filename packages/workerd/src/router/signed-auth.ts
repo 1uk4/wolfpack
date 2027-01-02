@@ -139,8 +139,7 @@ export function signedScopeAllows(claims: TokenClaims, machine: string | undefin
 /**
  * The non-GET routes a device token may call on the direct path, as V1_ROUTES keys (`METHOD /path`): thread, turn and card routes
  * (decision 0016 §6: a device does no wolf or pack writes). Data, not code. Reads (GET/HEAD) are always allowed; every other write is 403
- * for a device, so a new write route is denied until it is listed here. owner is unrestricted; machine:<id> (on its own machine) and a wolf
- * token (limited to its own wolf) are also refused on OWNER_WRITE_ROUTES.
+ * for a device, so a new write route is denied until it is listed here. owner is unrestricted; machine and wolf tokens only read.
  */
 export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/threads",
@@ -172,6 +171,7 @@ export const OWNER_WRITE_ROUTES: ReadonlySet<string> = new Set([
   "PUT /v1/wolves/:name/prompts/:id",
   "DELETE /v1/wolves/:name/prompts/:id",
   "PUT /v1/wolves/:name/settings",
+  "PATCH /v1/wolves/:name/memory/settings",
   "POST /v1/wolves/:name/settings/reveal",
   "POST /v1/wolves/:name/settings/restart",
 ]);

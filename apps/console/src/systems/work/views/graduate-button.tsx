@@ -90,7 +90,9 @@ export function GraduateButton({
     setError(null);
     wanted.current = true;
     void previewM.run({ id }, "Preview started.").then((ok) => {
-      if (!ok) wanted.current = false;
+      if (ok) return;
+      wanted.current = false;
+      setOpen(true); // shows why
     });
   };
   const confirm = (token: string): void => {
@@ -104,9 +106,10 @@ export function GraduateButton({
   };
   const failure = confirmM.notice && !confirmM.notice.ok ? confirmM.notice.text : error;
   const preview = data?.state === "preview_ready" ? data.preview : null;
+  const refused = preview === null && previewM.notice && !previewM.notice.ok ? previewM.notice.text : null;
   return (
     <span ref={box} className="inline-flex shrink-0">
-      <Popover open={open && preview !== null} onOpenChange={setOpen}>
+      <Popover open={open && (preview !== null || refused !== null)} onOpenChange={setOpen}>
         <PopoverAnchor asChild>
           <button
             type="button"
@@ -124,6 +127,13 @@ export function GraduateButton({
             <span className={compact ? "sr-only" : undefined}>{label}</span>
           </button>
         </PopoverAnchor>
+        {refused ? (
+          <PopoverContent role="dialog" aria-label="Graduate" align="end" className="w-72 p-3 text-left text-xs">
+            <p role="alert" className="text-destructive">
+              {refused}
+            </p>
+          </PopoverContent>
+        ) : null}
         {preview ? (
           <PopoverContent
             role="dialog"

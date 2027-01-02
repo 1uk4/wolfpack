@@ -142,6 +142,15 @@ const RELAY_WRITES: [string, string, unknown?][] = [
   ["PUT", "/v1/wolves/ranger/settings", { set: {} }],
   ["POST", "/v1/wolves/ranger/settings/reveal", { source: "env", name: "X" }],
   ["POST", "/v1/wolves/ranger/settings/restart", {}],
+  ["PATCH", "/v1/wolves/ranger/memory/settings", { observe: false }],
+  ["PUT", "/v1/keys/anthropic", { uses: {} }],
+  ["DELETE", "/v1/keys/anthropic"],
+  ["POST", "/v1/wolves/ranger/work/work-alpha-1234567/graduate/preview", {}],
+  ["POST", "/v1/wolves/ranger/work/work-alpha-1234567/graduate/confirm", { token: "t" }],
+  ["POST", "/v1/wolves/ranger/work/graduation/promote", { workId: "work-alpha-1234567" }],
+  ["POST", "/v1/wolves/ranger/work/observations/flush", { workId: "work-alpha-1234567" }],
+  ["PUT", "/v1/wolves/ranger/drain", { id: "u1", hold: "all", leaseSeconds: 60 }],
+  ["DELETE", "/v1/wolves/ranger/drain"],
 ];
 // Owner-only writes the hub answers itself. The ids do not exist and no If-Match is sent, so an allowed call changes nothing.
 const HUB_WRITES: [string, string, unknown, number][] = [

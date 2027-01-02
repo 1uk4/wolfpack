@@ -23,7 +23,7 @@ export interface FreshStartButton {
 interface Draft {
   pressId: string;
   text?: string;
-  from?: string;
+  basis?: string;
   cancelled?: boolean;
 }
 
@@ -141,7 +141,7 @@ function HandoffPage({ api, id, wolf, ready }: Thread & { ready: Extract<FreshSt
   const footer = (
     <>
       {movedOn && <p className="w-full text-sm">The chat has gone on since this page was written. Newer messages are not on it.</p>}
-      {draft.from !== undefined && draft.from !== page && (
+      {draft.basis !== undefined && draft.basis !== page && (
         <p className="w-full text-sm">{wolf} wrote the page again after your edits. This is your version, without the changes.</p>
       )}
       {long && <Alert>Too long. Shorten it to 9,000 characters to start.</Alert>}
@@ -173,9 +173,9 @@ function HandoffPage({ api, id, wolf, ready }: Thread & { ready: Extract<FreshSt
         <p className="pt-3 pb-2 text-sm text-muted-foreground">{wolf} goes on with only this page. The chat stays here.</p>
         <Textarea
           aria-label="Handoff page"
-          className="h-[45dvh]"
+          className="h-vp-45"
           value={text}
-          onChange={(e) => change({ pressId, text: e.target.value, from: draft.from ?? page })}
+          onChange={(e) => change({ pressId, text: e.target.value, basis: draft.basis ?? page })}
         />
         <p className="text-xs text-muted-foreground">{text.length.toLocaleString("en-US")} of 9,000 characters</p>
         <p className="pt-3 text-sm">Running helpers and their open questions are added when you press Start.</p>

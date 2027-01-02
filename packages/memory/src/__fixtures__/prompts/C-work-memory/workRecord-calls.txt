@@ -30,7 +30,7 @@ Use sessions.
 CURRENT RECORD (lines are numbered [r1], [r2]…):
 ## Record
 ### Decisions
-- [r1] Use cookies <!-- src:o0 -->
+- [r1] Use cookies
 
 NEW OBSERVATIONS (numbered [o1], [o2]…):
 - [o1] Decided to use sessions
@@ -69,7 +69,7 @@ Use sessions.
 CURRENT RECORD (lines are numbered [r1], [r2]…):
 ## Record
 ### Decisions
-- [r1] Use cookies <!-- src:o0 -->
+- [r1] Use cookies
 
 NEW OBSERVATIONS (numbered [o1], [o2]…):
 - [o1] Decided to use sessions

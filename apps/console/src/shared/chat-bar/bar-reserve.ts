@@ -1,5 +1,4 @@
-// Scroll room under the floating bar, per pane. The old bar set --chat-bar-reserve and the page's <main> padded itself; with panes the scrolling
-// element is each pane's body, so the bar marks (data-bar-reserve) only the panes it floats over, and pane-host pads those.
+// Scroll room under the floating bar, per pane: the bar marks (data-bar-reserve) only the panes it floats over, and pane-host pads those.
 import { cn } from "../ui/cn";
 import type { SystemManifest } from "../manifest";
 import { threadRouteOf } from "../panes/bar-thread";
@@ -25,13 +24,21 @@ export function reservedPanes(bar: HRect, panes: readonly (HRect & { index: numb
 }
 
 /**
- * Scroll room under the bar, in px. Wide: the bar's height plus 32. Phone: from the bar's top edge to the viewport bottom, so an overflowing pane
- * is covered too. <main>'s tab-bar padding does not help here: a long page overflows its min-h-full pane, and main pads after the pane box, not after
- * the overflow (seen on Loops at 390).
+ * Scroll room under the bar, in px. Wide: the bar's height plus 32. Phone: from the bar's top edge to the viewport bottom, for a page that
+ * overflows its pane and pads itself (Loops): <main>'s tab-bar padding does not follow overflow. A pane box ends above that padding, so
+ * pane-host takes --tab-bar-h off.
  */
 export function barReserve(height: number, top: number, wide: boolean, viewportH: number): string {
   const px = wide ? Math.ceil(height) + 32 : Math.ceil(Math.max(height, viewportH - top));
   return `${px}px`;
+}
+
+/** The end padding of a list that reserves for itself inside its pane: its section (data-bar-room) then adds none. */
+export const SCROLL_ROOM = "calc(max(var(--chat-bar-reserve, 0px) - var(--tab-bar-h, 0px), var(--chat-bar-h, 0px), var(--bar-icon-room, 0px)) + 1rem)";
+
+/** Where the visible app ends: the phone shell's bottom edge, which an open keyboard raises while window.innerHeight stays. */
+export function viewportBottom(): number {
+  return document.querySelector("[data-wp-shell]")?.getBoundingClientRect().bottom || window.innerHeight;
 }
 
 /** The bar's CSS bottom: a sheet sits on the keyboard inset; a docked-keyboard inset floats above it; otherwise above the tab bar and safe area. */

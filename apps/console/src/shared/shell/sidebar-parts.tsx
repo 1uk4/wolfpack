@@ -436,7 +436,7 @@ export function RemoveThreadDialog({
 }
 
 /** The footer's notification opt-in. Where this device can take push it opens that Settings section; elsewhere it asks the browser for permission; once granted, the needs-you notifier raises one notification per thing waiting for the owner. Hidden when the browser blocks notifications: nothing to do there (owner rule). */
-export function NotifyToggle({ onOpen }: { onOpen?: (() => void) | undefined }): ReactNode {
+export function NotifyToggle(): ReactNode {
   const push = useFramePush().state.kind;
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   useEffect(() => setPerm(typeof Notification === "undefined" ? "none" : Notification.permission), []);
@@ -446,7 +446,6 @@ export function NotifyToggle({ onOpen }: { onOpen?: (() => void) | undefined }):
       <div data-testid="needs-you-notify">
         <a
           href={hashRoute("/settings", { page: "notifications" })}
-          onClick={onOpen}
           data-testid="needs-you-notify-settings"
           className={`${look} hover:bg-accent hover:text-foreground`}
         >

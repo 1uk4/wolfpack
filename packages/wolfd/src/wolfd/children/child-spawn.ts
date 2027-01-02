@@ -1,4 +1,5 @@
 /** Spawn: the `subagents_list` / `subagent` tools, messaging a child by name, stopping it, and discarding a record. */
+import { removeSuperseded } from "../cards/superseded-store.js";
 import { randomUUID } from "node:crypto";
 import { join, parse, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
@@ -295,4 +296,5 @@ export async function discard(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   if (rec.workspace) await dropWorkspace(ctx, rec.workspace);
   await ctx.port.detachChild(rec.id).catch((e) => ctx.port.onError(e));
   await ctx.opts.releaseOwner(rec.ownerTaskId).catch((e) => ctx.port.onError(e));
+  removeSuperseded(ctx.port.den, rec.id);
 }

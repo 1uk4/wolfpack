@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { createLibrarianEngine } from "@wolfpack/kb-curate/librarian";
 import { createKbPort } from "@wolfpack/kb-read/client";
 import { type WorkItem } from "@wolfpack/kb-core";
+import { resolveWorkItem } from "@wolfpack/kb-store/client";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import {
@@ -24,6 +25,8 @@ import {
   tidyRecord,
   distillTopic,
   existingFor,
+  extractRecord,
+  stripSources,
   graduationDistillInput,
   graduationExistingQuery,
   readinessOf,
@@ -194,7 +197,9 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
   /** The item's document as graduation reads it: the plan and the Record (the hub keeps no other body). */
   const bodyOf = (item: WorkItem, tidiedSection?: string): string => {
     const rec = readWorkRecordFor(d.roots, item.id as string);
-    return [`# ${item.title}`, rec?.plan ?? "", tidiedSection ?? (rec?.record ? `## Record\n\n${rec.record}` : "")].filter(Boolean).join("\n\n");
+    return [`# ${item.title}`, rec?.plan ?? "", tidiedSection ?? extractRecord(resolveWorkItem(d.roots, item.domain as string, item.id as string)?.body ?? "")]
+      .filter(Boolean)
+      .join("\n\n");
   };
   const descendantIds = (item: WorkItem, all: WorkItem[]): WorkItem[] => {
     const out: WorkItem[] = [];
@@ -276,7 +281,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       const withReady = GraduationPreviewSchema.parse({ ...preview, foldedObservations: obs.length, readiness: { ready: true } });
       const record =
         tidied.status === "tidied"
-          ? { before: recordBefore, after: tidied.record.replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
+          ? { before: recordBefore, after: stripSources(tidied.record).replace(/^## Record[ \t]*\r?\n+/, ""), status: "tidied" as const }
           : { before: recordBefore, after: recordBefore, status: tidied.status, ...(tidied.status === "unchanged" ? { reason: tidied.reason } : {}) };
       const withTidy = GraduationPreviewSchema.parse({
         ...withReady,

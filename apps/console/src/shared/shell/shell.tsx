@@ -1,5 +1,4 @@
 "use client";
-import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { SystemManifest } from "../manifest";
@@ -57,7 +56,6 @@ function ShellFrame({
   useEffect(() => {
     applyOldLocation();
   }, []);
-  const [sessions, setSessions] = useState(false); // the phone's full-screen sessions list, opened from the thread page
   const bar = sidebarNav(systems).map((i) => ({ ...i, href: `#${i.path}` }));
   const group = groupOfPath(systems, path);
   return (
@@ -70,20 +68,6 @@ function ShellFrame({
       {/* The floating chat bar: once, above both panes, on every page and layout (it docks into the focused thread pane's slot). */}
       <ChatBarHost />
       {notify && resolved.kind !== "pair" ? <NeedsYouNotify /> : null}
-      {/* Phone, on a thread: the old console's floating "Back to list" (the thread page has no header toggle of its own). */}
-      {!desktop && !sessions && path === "/threads" ? (
-        <button
-          type="button"
-          aria-label="Back to list"
-          data-testid="mobile-back"
-          onClick={() => setSessions(true)}
-          className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur"
-          style={{ top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)" }}
-        >
-          <ArrowLeft className="size-5" aria-hidden="true" />
-        </button>
-      ) : null}
-      {sessions && !desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} variant="phone" onClose={() => setSessions(false)} /> : null}
       {resolved.kind !== "pair" ? (
         <>
           <RunawayNotifier />

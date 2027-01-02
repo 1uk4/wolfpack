@@ -423,7 +423,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
           />
         </div>
       </div>
-      <div ref={scroller} className="@container min-h-0 flex-1 overflow-y-auto">
+      <div ref={scroller} className="@container min-h-0 flex-1 overflow-y-auto max-md:pb-[var(--bar-icon-room,0px)]">
         <div
           role="row"
           className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 py-1.5 pl-3 pr-2 @min-[896px]:pr-3 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur"

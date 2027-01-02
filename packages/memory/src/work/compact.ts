@@ -53,7 +53,7 @@ interface Line {
 }
 
 const LINE = /^- (\d\d:\d\d) \[([^\]·]*)·([^\]]*)\] (.*)$/;
-const COMMENT = /\s*<!-- src:([^>]*?) -->\s*$/;
+const COMMENT = /\s*<!-- src(?:\[batch\])?:([^>]*?) -->\s*$/;
 const isMarker = (id: string) => id.startsWith("distilled:");
 const uniq = (xs: string[]) => [...new Set(xs)];
 

@@ -71,6 +71,11 @@ function wolfLines(s: UpdateState): string[] {
   return lines.length && more ? [...lines, `and ${more} more ${more === 1 ? "thing" : "things"} not listed`] : lines;
 }
 
+export const waitedOn = (s: UpdateState | undefined): { names: string[]; more: number } => ({
+  names: [...new Set(s?.waitingOn?.map((w) => w.wolf))],
+  more: s?.waitingMore ?? 0,
+});
+
 function clock(iso: string, now: number): string {
   const at = new Date(iso);
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
@@ -80,7 +85,7 @@ function clock(iso: string, now: number): string {
 
 function waitingText(s: UpdateState, busyWolves: number, now: number): WaitText {
   const wolves = wolfLines(s);
-  const named = new Set(s.waitingOn?.map((w) => w.wolf)).size;
+  const named = waitedOn(s).names.length;
   const title = named > 1 ? "The wolves are finishing what they are doing:" : s.waitingMore ? "Still being finished:" : "A wolf is finishing what it is doing:";
   const head = wolves.length
     ? [title]

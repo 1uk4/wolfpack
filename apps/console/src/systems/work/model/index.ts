@@ -64,12 +64,6 @@ export function itemFields(item: object): ItemFields {
   };
 }
 
-// ---------------------------------------------------------------- the address
-
-export type Tab = "list" | "approvals";
-/** `?tab=approvals` shows the pending requests; anything else is the list. */
-export const tabOf = (q: URLSearchParams): Tab => (q.get("tab") === "approvals" ? "approvals" : "list");
-
 // ---------------------------------------------------------------- filters
 
 export interface WorkFilters {

@@ -9,7 +9,6 @@ export const workLinks = {
   /** The list of one workspace (`#/work?workspace=wolfpack`). */
   list: (workspace: string): string => hashRoute("/work", { workspace }),
   /** The pending approval requests. */
-  approvals: (): string => hashRoute("/work", { tab: "approvals" }),
 };
 
 /** The current work page with the reader open on `id` (closed when null); every other param of `query`, the page's current query, stays. Not in `workLinks`: it takes a query, and the manifest publishes string helpers only. */

@@ -103,7 +103,9 @@ const OLD_TO_NEW: [string, string][] = [
   ["#/pack/updates", "#/settings?tab=updates"],
   ["#/updates", "#/settings?tab=updates"],
   ["#/usage", "#/settings?tab=usage"],
-  ["#/needs-you", "#/threads"],
+  ["#/work?tab=approvals&workspace=alpha", "#/needs-you?workspace=alpha"],
+  ["#/work?tab=approvals&item=work-a-1&workspace=alpha", "#/work?id=work-a-1&workspace=alpha"],
+  ["#/work?tab=approvals&id=work-a-1", "#/work?id=work-a-1"],
 ];
 
 describe("hash redirects (nav regroup)", () => {
@@ -129,7 +131,7 @@ describe("hash redirects (nav regroup)", () => {
     assert.equal(resolveHash("#/graph", [kb]).kind, "route"); // the Knowledge rows are on in the shipped table
     assert.equal(
       resolveHash(
-        "#/needs-you",
+        "#/usage",
         [kb],
         ALL_ON.map((r) => ({ ...r, active: false })),
       ).kind,

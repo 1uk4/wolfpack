@@ -7,6 +7,7 @@ export const SYSTEM_IDS = [
   "workspace",
   "workspaces",
   "work",
+  "needs-you",
   "pack",
   "thread",
   "messages",
@@ -52,8 +53,8 @@ export interface PaneHeaderDecl {
   secondRow?: ComponentType;
 }
 
-/** The four sidebar groups of the nav regroup (decision 0115). */
-export type NavGroup = "threads" | "work" | "loops" | "knowledge" | "settings";
+/** The sidebar groups of the nav regroup (decision 0115). */
+export type NavGroup = "threads" | "needs-you" | "work" | "loops" | "knowledge" | "settings";
 
 export interface NavEntry {
   label: string;

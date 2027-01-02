@@ -49,7 +49,17 @@ export const HASH_REDIRECTS: readonly HashRedirect[] = [
     active: true,
   },
   { from: "/usage", exact: true, to: (q) => tabbed("/settings", "usage", q), active: true },
-  { from: "/needs-you", exact: true, to: (q) => address("/threads", carry(q)), active: true },
+  // The Approvals tab became the Needs you page (work-wolfpack-lXvaZu4). An address that names an item leads to that item in Work.
+  {
+    from: "/work",
+    exact: true,
+    when: (q) => q.get("tab") === "approvals",
+    to: (q) => {
+      const id = q.get("id") || q.get("item");
+      return id ? address("/work", [["id", id], ...carry(q, ["tab", "id", "item"])]) : address("/needs-you", carry(q, ["tab"]));
+    },
+    active: true,
+  },
 ];
 
 function split(hash: string): { path: string; query: URLSearchParams } {

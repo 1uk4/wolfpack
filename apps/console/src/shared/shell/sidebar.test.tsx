@@ -731,11 +731,10 @@ describe("sidebar nav groups and Needs you", () => {
     next: null,
   };
 
-  it("lists exactly Threads, Work, Knowledge and Settings", async () => {
+  it("lists exactly Threads, Work, Knowledge and Settings when no Needs you system is loaded", async () => {
     const m = await mountView(view, { hash: "#/work", api });
     const links = [...m.host.querySelectorAll("nav[aria-label=Sections] a"), m.host.querySelector('a[href="#/settings"]')!].map((a) => text(a).trim());
     assert.equal(links.join("|"), "Threads|Work|Knowledge|Settings");
-    assert.ok(m.host.querySelector("[data-testid=needs-you-section]") === null);
   });
 
   it("lets the Settings link be dragged to a side, carrying its page", async () => {
@@ -757,17 +756,22 @@ describe("sidebar nav groups and Needs you", () => {
     assert.deepEqual(current(st.host), ["Settings"]);
   });
 
-  it("shows a pinned Needs you section with its count above the wolves, and hides it when nothing waits", async () => {
-    const none = await mountView(view, { hash: "#/threads", api });
-    assert.ok(none.host.querySelector("[data-testid=needs-you-section]") === null);
+  it("has one Needs you entry with the hub's count, and no count when nothing waits", async () => {
+    const needsYouSystem = (await import("../../systems/needs-you/index.ts")).default;
+    const all = [...systems, needsYouSystem] as never;
+    const withNeeds = (
+      <PaneProvider systems={all}>
+        <Sidebar systems={all} />
+      </PaneProvider>
+    );
+    const none = await mountView(withNeeds, { hash: "#/threads", api });
+    assert.ok(none.host.querySelector("[data-testid=needs-you-count]") === null);
     unmountView();
-    const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
-    const sec = m.host.querySelector("[data-testid=needs-you-section]")!;
-    assert.match(text(sec), /Needs you\s*1/);
-    assert.doesNotMatch(text(sec), /Pick a name/);
-    assert.equal(sec.querySelectorAll("button, li").length, 0);
-    assert.equal(sec.getAttribute("href"), "#/work?tab=approvals");
-    assert.equal(sec.nextElementSibling === null || sec.compareDocumentPosition(m.host.querySelector("[data-testid=session-row]")!) === 4, true);
+    const m = await mountView(withNeeds, { hash: "#/threads", api: { ...api, needsYou: { list: async () => ({ ...waiting, counts: { total: 7 } }) } } });
+    const counts = m.host.querySelectorAll("[data-testid=needs-you-count]");
+    assert.equal(counts.length, 1);
+    assert.equal(counts[0]!.textContent, "7");
+    assert.equal(counts[0]!.closest("a")!.getAttribute("href"), "#/needs-you");
   });
 });
 

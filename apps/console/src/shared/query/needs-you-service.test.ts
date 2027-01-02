@@ -13,30 +13,15 @@ describe("needs-you service", () => {
     assert.deepEqual(m.invalidate!({ workId: "work-a" }, {}), [keys.list()]);
   });
 
-  it("an approve sends no body, a reject sends the trimmed reason (or none), and either rereads the list", async () => {
-    const calls: unknown[] = [];
+  it("follows `next` for as many pages as asked, oldest first", async () => {
     const api = {
-      work: {
-        approveRequest: async (a: unknown) => {
-          calls.push(["approve", a]);
-          return {};
-        },
-        rejectRequest: async (a: unknown) => {
-          calls.push(["reject", a]);
-          return {};
-        },
+      needsYou: {
+        list: async (a: { query: { cursor?: string } }) =>
+          a.query.cursor ? { items: ["b"], next: "p3", counts: {}, stale: [] } : { items: ["a"], next: "p2", counts: {}, stale: [] },
       },
     };
-    const m = mutations.decide(api as never);
-    await m.mutationFn({ rid: "r1", decision: "approve" });
-    await m.mutationFn({ rid: "r2", decision: "reject", reason: "  too big " });
-    await m.mutationFn({ rid: "r3", decision: "reject", reason: "   " });
-    assert.deepEqual(calls, [
-      ["approve", { path: { rid: "r1" } }],
-      ["reject", { path: { rid: "r2" }, body: { reason: "too big" } }],
-      ["reject", { path: { rid: "r3" }, body: {} }],
-    ]);
-    assert.deepEqual(m.invalidate!({ rid: "r1", decision: "approve" }, {}), [keys.list()]);
+    const got = await (queries.pages(api as never, 2).queryFn as (c: object) => Promise<{ items: unknown; next: unknown }>)({});
+    assert.deepEqual([got.items, got.next], [["a", "b"], "p3"]);
   });
 
   it("asks for the largest page each time: tool calls, then messages only, then neither, as an older hub refuses", async () => {

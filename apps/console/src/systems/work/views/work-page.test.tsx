@@ -656,61 +656,8 @@ describe("Work item page task graph", () => {
   });
 });
 
-describe("Work approvals on a fake SDK client", () => {
-  it("names each request by its work item's title, linking to the item", async () => {
-    const f = fakeApi();
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await tick();
-    const t = m.host.querySelector('[data-testid="request-title"]') as HTMLAnchorElement | null;
-    assert.equal(t?.textContent, "Ship the console");
-    assert.match(t!.getAttribute("href")!, /work-alpha-Feat001/);
-    assert.equal(t!.getAttribute("title"), ID, "the full id stays on hover");
-  });
-
-  it("shows who asked as the wolf mark and name, and when as a relative age", async () => {
-    const f = fakeApi();
-    f.state.requests = [pending("r1", { requestedAt: new Date(Date.now() - 2 * 3600_000).toISOString() })];
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await tick();
-    const by = m.host.querySelector('[data-testid="request-by"]');
-    assert.ok(by?.querySelector('[data-testid="orchestrator-icon"]'), "the wolf mark");
-    assert.match(text(by!), /wolf1/);
-    assert.doesNotMatch(text(m.host), /from wolf1/);
-    assert.match(text(m.host), /2 h ago/);
-  });
-
-  it("approve sends the request id and the list refreshes", async () => {
-    const f = fakeApi();
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    assert.equal(m.host.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
-    f.state.requests = [];
-    await click(m.host, /^approve$/i);
-    assert.deepEqual(f.calls.approve, ["r1"]);
-    assert.match(text(m.host), /Nothing is waiting for approval/);
-  });
-
-  it("approvals tab: while Approve is in flight it shows a spinner and both buttons are disabled, then they come back", async () => {
-    const f = fakeApi();
-    let release!: () => void;
-    f.state.approveGate = new Promise<void>((r) => {
-      release = r;
-    });
-    f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await click(m.host, /^approve$/i);
-    assert.ok(m.host.querySelector('[data-testid="busy-spinner"]'), "a spinner while in flight");
-    assert.equal(button(m.host, /approve/i)!.disabled, true);
-    assert.equal(button(m.host, /^reject$/i)!.disabled, true);
-    await act(async () => {
-      release();
-      await tick();
-    });
-    assert.ok(m.host.querySelector('[data-testid="busy-spinner"]') === null);
-    assert.equal(button(m.host, /approve/i)!.disabled, false);
-    assert.equal(button(m.host, /^reject$/i)!.disabled, false);
-  });
-
-  it("on the item page, each pending request carries the same coloured kind badge as the approvals tab", async () => {
+describe("Work item approvals on a fake SDK client", () => {
+  it("on the item page, each pending request carries the same coloured kind badge as Needs you", async () => {
     const f = fakeApi();
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
     const row = m.host.querySelector('[data-testid="pending-approval"]');
@@ -730,104 +677,11 @@ describe("Work approvals on a fake SDK client", () => {
     assert.deepEqual(f.calls.approve, ["r1", "r1"]);
     assert.ok(m.host.querySelector('[data-testid="pending-approval"]') === null);
   });
-
-  it("lists a waiting card on the approvals tab as a link to its thread", async () => {
-    const f = fakeApi();
-    const api = {
-      ...f.api,
-      needsYou: {
-        list: async () => ({
-          items: [
-            { key: "card:beta:t9:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "Abandon branch?", wolf: "beta", threadId: "t9", callId: "c1" },
-          ],
-          counts: { total: 1 },
-          stale: [],
-          next: null,
-        }),
-      },
-    };
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: api as never });
-    await act(async () => {
-      await tick();
-    });
-    const a = [...m.host.querySelectorAll("a")].find((x) => /Abandon branch/.test(text(x)));
-    assert.equal(a?.getAttribute("href"), "#/threads?id=t9");
-  });
-
-  it("reject asks twice, then sends the reject", async () => {
-    const f = fakeApi();
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await click(m.host, /^reject$/i);
-    assert.equal(f.calls.reject.length, 0);
-    await click(m.host, /confirm reject/i);
-    assert.deepEqual(f.calls.reject, [{ path: { rid: "r1" }, body: {} }]);
-  });
-
-  it("a non-owner sees the hub's refusal in plain words", async () => {
-    const f = fakeApi();
-    f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await click(m.host, /^approve$/i);
-    assert.match(text(m.host), /owner only/);
-  });
-
-  it("a 409 reads as already settled and the list refreshes", async () => {
-    const f = fakeApi();
-    f.state.approveError = new V1ClientError("conflict", "already decided", undefined, undefined, 409);
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    f.state.requests = [];
-    await click(m.host, /^approve$/i);
-    assert.match(text(m.host), /Nothing is waiting for approval/);
-    assert.match(text(m.host), /Already settled/);
-  });
-
-  it("a 409 on a request that is still pending shows the hub's conflict text, not already settled", async () => {
-    const f = fakeApi();
-    f.state.approveError = new V1ClientError("conflict", "the target moved", undefined, undefined, 409);
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    await click(m.host, /^approve$/i);
-    assert.match(text(m.host), /the target moved/);
-    assert.doesNotMatch(text(m.host), /Already settled/);
-  });
-
-  it("a request event adds a new request without a reload", async () => {
-    const f = fakeApi();
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    f.state.requests = [pending("r1"), pending("r2", { kind: "graduate" })];
-    await act(async () => {
-      m.hub.emit("work.items", "request.created");
-      await tick(350);
-    });
-    assert.equal(m.host.querySelector('[data-kind="graduate"]')?.getAttribute("aria-label"), "Graduate into the KB");
-  });
-
-  it("each approval kind shows an icon-only badge labelled for readers, and an unknown kind a neutral one", async () => {
-    const f = fakeApi();
-    const kinds: Array<[string, string]> = [
-      ["graduate", "Graduate into the KB"],
-      ["archive", "Archive"],
-      ["reassign", "Reassign"],
-      ["conflict", "Resolve a conflict"],
-      ["mystery", "mystery"],
-    ];
-    f.state.requests = kinds.map(([k], i) => pending(`r${i}`, { kind: k }));
-    const m = await mountView(<WorkPage />, { hash: "#/work?tab=approvals", api: f.api });
-    for (const [k, label] of kinds) {
-      const b = m.host.querySelector(`[data-kind="${k}"]`);
-      assert.equal(b?.getAttribute("role"), "img");
-      assert.equal(b?.getAttribute("aria-label"), label);
-      assert.equal(b?.getAttribute("title"), label);
-      assert.equal(b?.querySelectorAll("svg").length, 1);
-      assert.equal(b?.textContent, "");
-    }
-    assert.doesNotMatch(text(m.host), /Graduate into the KB|Resolve a conflict|Reassign/);
-  });
 });
 
 describe("Work links", () => {
   it("item(id) builds the hash address other systems link to", () => {
     assert.equal(work.links.item(ID), `#/work?id=${ID}`);
     assert.equal(work.links.list("alpha"), "#/work?workspace=alpha");
-    assert.equal(work.links.approvals(), "#/work?tab=approvals");
   });
 });

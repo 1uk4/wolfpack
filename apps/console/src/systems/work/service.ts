@@ -37,6 +37,10 @@ export interface WorkDetail {
 }
 
 /** Every key starts with "work", so `keys.all` invalidates the whole system. */
+import { requestKeys, requestMutations, requestQueries, type DecideManyResult } from "../../shared/query/requests-service";
+
+export type { DecideManyResult };
+
 export const keys = {
   all: ["work"] as const,
   workspaces: (): QueryKey => ["work", "workspaces"],
@@ -49,7 +53,7 @@ export const keys = {
   allMoves: (): QueryKey => ["work", "moves"],
   allItems: (): QueryKey => ["work", "item"],
   item: (id: string): QueryKey => ["work", "item", id],
-  requests: (): QueryKey => ["work", "requests"],
+  requests: requestKeys.requests,
   graduation: (id: string): QueryKey => ["work", "graduation", id],
   wolves: (): QueryKey => ["work", "wolves"],
 };
@@ -134,14 +138,7 @@ export const queries = {
     queryKey: keys.moves(workspace),
     queryFn: ({ signal }) => listAll(api, { workspace }, signal),
   }),
-  /** The pending approval requests (archive, graduate, reassign, conflict). */
-  requests: (api: Api): QueryDef<ApprovalRow[]> => ({
-    queryKey: keys.requests(),
-    queryFn: async () =>
-      (await api.work.listRequests({ query: { include: "message" } })).requests.filter(
-        (r): r is ApprovalRow => r.kind !== "tool_call" && r.status === "pending",
-      ),
-  }),
+  requests: requestQueries.requests,
   /** Where an item's graduation stands. Not kept on the device: a stored preview would look current offline. */
   graduation: (api: Api, id: string): QueryDef<GraduationView> => ({
     queryKey: keys.graduation(id),
@@ -230,22 +227,8 @@ export const mutations = {
     invalidate: (v) => itemAndLists(v.id),
     invalidateOnError: (v, e) => staleKeys(v.id, e),
   }),
-  /** Approve or reject a pending request. A 409 reads "Already settled" only when the request is no longer pending; any other conflict keeps the hub's text. */
-  decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject" }, unknown> => ({
-    mutationFn: (v) =>
-      settle(api, v.rid, () =>
-        v.decision === "approve" ? api.work.approveRequest({ path: { rid: v.rid } }) : api.work.rejectRequest({ path: { rid: v.rid }, body: {} }),
-      ),
-    // The request itself, and what an approval may have done to any item (archive, reassign, graduate).
-    invalidate: () => [keys.requests(), keys.allItems(), keys.allLists()],
-    invalidateOnError: () => [keys.requests()],
-  }),
-  /** Approve or reject many pending requests in one call; each id answers on its own, so a failed one never blocks the rest. */
-  decideMany: (api: Api): MutationDef<{ decisions: { id: string; action: "approve" | "reject" }[] }, DecideManyResult> => ({
-    mutationFn: (v) => api.work.decideRequests({ body: v }),
-    invalidate: () => [keys.requests(), keys.allItems(), keys.allLists()],
-    invalidateOnError: () => [keys.requests()],
-  }),
+  decide: requestMutations.decide,
+  decideMany: requestMutations.decideMany,
   previewGraduation: (api: Api): MutationDef<{ id: string }, unknown> => ({
     mutationFn: (v) => api.work.previewGraduation({ path: { id: v.id }, body: {} }),
     invalidate: (v) => [keys.graduation(v.id)],
@@ -260,24 +243,6 @@ export const mutations = {
     invalidate: (v) => [keys.graduation(v.id), ...itemAndLists(v.id), keys.requests()],
   }),
 };
-
-/** One id's answer in a batch decision. */
-export type DecideManyResult = { results: ({ id: string; ok: true } | { id: string; ok: false; error: { code: string; message: string } })[] };
-
-async function settle(api: Api, rid: string, fn: () => Promise<unknown>): Promise<unknown> {
-  try {
-    return await fn();
-  } catch (e) {
-    if ((e as { code?: string } | null)?.code === "conflict") {
-      const still = await api.work.listRequests({ query: { include: "message" } }).then(
-        (l) => l.requests.some((r) => r.id === rid && r.status === "pending"),
-        () => true,
-      );
-      if (!still) throw new Error("Already settled by someone else.");
-    }
-    throw e;
-  }
-}
 
 /** The ids an event names: `itemId` in its data (v1 envelope) or at the top level. */
 const itemIdOf = (ev: { [k: string]: unknown }): string | undefined => {

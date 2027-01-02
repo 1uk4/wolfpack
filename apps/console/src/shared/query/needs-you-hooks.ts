@@ -1,7 +1,7 @@
 "use client";
-// The needs-you hooks: what the shell's bell calls for data.
+// The needs-you hooks: what the shell and the Needs you page call for data.
 import { useRuntime } from "../app/app";
-import { unwrap, useNoticed, useServiceMutation, useServiceQuery, type QueryShape } from "./hooks";
+import { unwrap, useServiceMutation, useServiceQuery, type QueryShape } from "./hooks";
 import { mutations, queries, type NeedsYouList } from "./needs-you-service";
 
 export type { NeedsYouList };
@@ -11,14 +11,15 @@ export function useNeedsYou(): QueryShape<NeedsYouList> {
   return useServiceQuery(queries.list(useRuntime().client.api));
 }
 
-/** Approve or reject one approval row; `run({ rid, decision, reason }, "Approved")` shows the note on success and the hub's refusal on failure. */
-export function useNeedsYouDecision() {
-  return useNoticed(useServiceMutation(mutations.decide(useRuntime().client.api)));
+/** The first `pages` pages of the list; null: nothing asked. */
+export function useNeedsYouPages(pages: number | null): QueryShape<NeedsYouList> {
+  const api = useRuntime().client.api;
+  return useServiceQuery(pages === null ? null : queries.pages(api, pages));
 }
 
-/** Clear a loop's needs-you item; `run({ workId }, "Cleared")`. */
-export function useNeedsYouClearLoop() {
-  return useNoticed(useServiceMutation(mutations.clearLoop(useRuntime().client.api)));
+/** Clear a loop's needs-you item. */
+export function useClearLoop() {
+  return useServiceMutation(mutations.clearLoop(useRuntime().client.api));
 }
 
 /** Send or decline one wolf message; resolves with the hub's answer and throws its refusal, for a row that keeps its own state. */

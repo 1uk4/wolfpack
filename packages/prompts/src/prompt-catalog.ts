@@ -267,8 +267,8 @@ function pipelineEntries(): CatalogEntry[] {
     pipeline(
       "clarity-block",
       "Shared writing rules",
-      "Clarity block (full in distill and KB produce; certainty line alone in tidy, work distill and work log)",
-      "Distill and KB produce prompts",
+      "Clarity block (shared)",
+      "Distill and KB produce prompts; tidy, work distill and work log get only its certainty line",
       "packages/work/src/clarity.ts",
       CLARITY_BLOCK,
       { constants: ["CLARITY_BLOCK", "CLARITY_CERTAINTY"] },

@@ -207,7 +207,8 @@ export class CardTracker {
       }
       return closed;
     }
-    if (msg?.toolCallId && card) this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString(), entry: Number(entry.id) });
+    if (msg?.toolCallId && card)
+      this.raised.set(msg.toolCallId, { card, raisedAt: new Date(msg.timestamp ?? Date.now()).toISOString(), entry: Number(entry.id) });
     return closed;
   }
 
@@ -216,7 +217,6 @@ export class CardTracker {
     if (entry === undefined || entry === this.entryOf(callId)) this.drop(callId);
   }
 
-  /** The entry that raised the card now under `callId`: some providers reuse call ids. */
   entryOf(callId: string): number | undefined {
     return this.raised.get(callId)?.entry;
   }

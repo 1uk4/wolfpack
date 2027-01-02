@@ -305,7 +305,6 @@ describe("ask card (tool-raised, two-turn)", () => {
       const before = stored();
       release();
       await vi.waitFor(async () => expect(await open()).toEqual(["call_0"]));
-      // Nothing is written when the new card is raised, so a stop at any point after its entry leaves this state.
       expect(stored()).toBe(before);
       await tw.stop();
       tw = await start([ok]);

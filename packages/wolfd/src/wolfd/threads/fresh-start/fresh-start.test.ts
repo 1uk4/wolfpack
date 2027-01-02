@@ -406,6 +406,39 @@ describe("fresh start: the page request and the notes", () => {
     expect(await requests()).toHaveLength(1);
   }, 30_000);
 
+  it("stays refused when the owner types past an open question, also after a restart, until it is withdrawn or skipped", async () => {
+    const root = restartable();
+    const reply: FauxResponseStep = (context) => {
+      const last = JSON.stringify(context.messages.at(-1));
+      if (last.includes("ASK-NOW")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      const callId = /WITHDRAW (\S+) NOW/.exec(last)?.[1];
+      return callId ? fauxAssistantMessage(fauxToolCall("ask_withdraw", { callId }), { stopReason: "toolUse" }) : fauxAssistantMessage("ok");
+    };
+    const refusal = { code: "busy", message: expect.stringContaining("Answer or skip the open question first.") };
+    const pending = async () => (await tw!.client.getThread(tw!.home)).pendingCards ?? [];
+    const closing = {
+      withdrawn: async (callId: string) => say(`WITHDRAW ${callId} NOW`),
+      skipped: async (callId: string) => void (await tw!.client.cards.skip(tw!.home, callId)),
+    };
+    await boot({ root, script: script([], reply) });
+    for (const [name, close] of Object.entries(closing)) {
+      await say("ASK-NOW");
+      await say("something else");
+      await tw!.stop();
+      await boot({ root, script: script([], reply) });
+      await expect(askPage(name)).rejects.toMatchObject(refusal);
+      await expect(fresh(`fresh-${name}`)).rejects.toMatchObject(refusal);
+      const [card] = await pending();
+      await close(card!.callId);
+      await until(async () => expect(await pending()).toEqual([]));
+      await idle();
+      await askPage(name);
+      await idle();
+      await fresh(`fresh-${name}`);
+    }
+    await until(async () => expect(dividers(await chat())).toHaveLength(2));
+  }, 60_000);
+
   it("adds the wolf's notes once, on a clear that happens, and names the file on the page", async () => {
     await boot({ script: script([], pageWriter()) });
     await askPage("p1");

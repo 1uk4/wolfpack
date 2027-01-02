@@ -104,7 +104,8 @@ describe("local key routes", () => {
     const { url, file } = await boot();
     const json = { "Content-Type": "application/json" };
     expect((await put(url, GOOD, { ...json, Origin: "https://evil.example" })).status).toBe(403);
-    expect((await put(url, GOOD, { ...json, Origin: "http://localhost:3000" })).status).toBe(200);
+    expect((await put(url, GOOD, { ...json, Origin: "http://localhost:3000" })).status).toBe(403);
+    expect((await put(url, GOOD, { ...json, Origin: url })).status).toBe(200);
     expect((await put(url, GOOD, { "Content-Type": "text/plain" })).status).toBe(400);
     expect(
       (

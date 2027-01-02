@@ -54,7 +54,7 @@ describe("console relay through the hub", () => {
     const { get } = await rig();
     const post = await get("/v1/threads", undefined, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "https://hub.example" },
+      headers: { "Content-Type": "application/json", Origin: "https://hub.example", "Sec-Fetch-Site": "cross-site" },
       body: JSON.stringify({ kind: "feature", workItemId: "w1", firstPrompt: "hi", wolf: "alpha" }),
     });
     expect(post.status).toBe(201);

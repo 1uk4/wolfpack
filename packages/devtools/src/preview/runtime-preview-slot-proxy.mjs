@@ -2,7 +2,7 @@
  * Front for a static-shell slot: one port that serves the console UI from `next dev static-shell` (internal port, HMR websocket included)
  * and sends the hub's API paths (/v1, /healthz) to the hub, adding the slot's token only when the browser sent no Authorization of its own.
  * Node builtins only. The token is read from the argument and goes nowhere but the upstream header. An https hub is asked under its own Host: TLS takes the certificate name from it.
- * The port is bound on loopback: a request (upgrades too) under another Host name, or from a page that is not on loopback, gets 403 first.
+ * The port is bound on loopback: a request (upgrades too) under another Host name, or from another page, gets 403 first.
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -27,13 +27,19 @@ const TYPES = {
 
 /**
  * The rule of localRequestRefusal (packages/client/src/runtime/local-request.ts) for a loopback bind. Repeated here because the
- * preview also runs this file as a bare copy outside the checkout, where no package can be imported.
+ * preview also runs this file as a bare copy, where no package can be imported. Added here: a link on any page may open the console.
  */
 const LOCAL = "(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?";
 const LOCAL_HOST = new RegExp(`^${LOCAL}$`, "i");
-const LOCAL_ORIGIN = new RegExp(`^https?://${LOCAL}$`, "i");
-const isLocal = ({ headers }) => LOCAL_HOST.test(headers.host ?? "") && (headers.origin === undefined || LOCAL_ORIGIN.test(headers.origin));
-const REFUSAL = JSON.stringify({ error: { code: "forbidden", message: "this server only answers this machine's own names and pages" } });
+const opensPage = ({ method, url, headers }) =>
+  method === "GET" && headers["sec-fetch-mode"] === "navigate" && headers["sec-fetch-dest"] === "document" && !isApiPath(url ?? "/");
+const isLocal = (req) => {
+  const { host = "", origin, "sec-fetch-site": site } = req.headers;
+  if (!LOCAL_HOST.test(host)) return false;
+  if (site !== undefined) return site === "same-origin" || site === "none" || opensPage(req);
+  return origin === undefined || origin.toLowerCase().replace(/^https?:\/\//, "") === host.toLowerCase();
+};
+const REFUSAL = JSON.stringify({ error: { code: "forbidden", message: "this server only answers its own names and pages" } });
 
 /** Serve a file of the static export (index.html for a directory or an unknown navigation path). False when it cannot answer. */
 function serveStatic(dir, req, res) {

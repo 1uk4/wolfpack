@@ -16,9 +16,11 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 workerd and wolfd check both on every request, `/healthz` and event streams included, and answer 403 before a route runs (`localRequestRefusal` in `@wolfpack/client/node`).
 
 - **Host** (TCP) must be `localhost`, `127.0.0.1`, `[::1]`, workerd's `--host`, or the address the request connected to. Over a unix socket it is not checked.
-- **Origin** must be absent, or `http` or `https` on one of those names. `null` is refused. Any port on those names counts as local.
+- **Sec-Fetch-Site**, when the browser sends it, must be `same-origin` or `none`. It then decides alone, because a local preview proxy changes Host but not Origin.
+- **Origin**, when there is no Sec-Fetch-Site, must be absent or equal Host, port included. `null` is refused.
+- A preview slot applies the same rule, and also lets a link on any page open its console (a top-level page load outside the API).
 - Another name for the machine (a DNS name for the `--host` address) is refused, and so is a proxy that puts its own name in front.
-- The hub relay drops the browser's Origin, and workerd drops it before forwarding to wolfd.
+- The hub relay drops the browser's Origin and Sec-Fetch-Site, and workerd drops the Origin before forwarding to wolfd.
 - The local console proxy (`wolfpack up`, the preview) binds loopback and accepts loopback names only.
 
 ### Presence

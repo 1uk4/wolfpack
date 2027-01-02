@@ -159,6 +159,7 @@ const EXPECTED = [
   "GET /v1/threads/:id/context",
   "GET /v1/threads/:id/git",
   "GET /v1/threads/:id/cost",
+  "GET /v1/threads/:id/cost-split",
   // Presence
   "GET /v1/presence",
   "PUT /v1/presence/consoles/:id",

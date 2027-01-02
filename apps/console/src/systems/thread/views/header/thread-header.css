@@ -1,0 +1,359 @@
+/* The thread header's figures. Its glow is an exception of the design guide, rule 14a. Widths follow the pane (pane-header's container). */
+.th-stats {
+  position: relative;
+  --hud-mark: 9px;
+  --hud-r: 10px;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.th-cell {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  justify-content: center;
+  padding: 0 14px;
+}
+.th-cell + .th-cell {
+  border-left: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.th-lab {
+  line-height: 16px;
+  white-space: nowrap;
+}
+.th-val {
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 22px;
+  color: var(--foreground);
+  white-space: nowrap;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.th-small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  text-shadow: none;
+}
+.th-warn {
+  color: var(--status-attention);
+}
+.th-sub {
+  color: var(--hud-sub);
+}
+.th-seg {
+  display: flex;
+  gap: 2px;
+  max-width: 96px;
+}
+.th-seg i {
+  width: 12px;
+  min-width: 1px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.th-seg i[data-status="done"] {
+  background: var(--primary);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.th-seg i[data-status="doing"] {
+  background: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.th-cell-context {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.th-ring {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: visible;
+  color: var(--primary);
+}
+.th-ring.th-amber {
+  color: var(--status-attention);
+}
+.th-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.th-rail {
+  stroke: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.th-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.th-mark {
+  stroke: var(--foreground);
+  stroke-width: 1.6;
+}
+/* Figures are never cut: cells are left out instead. From 800px one row, and the feature row (Tasks) drops first. */
+@container pane (800px <= width < 1120px) {
+  .th-stats:not(.th-stats-helper) .th-cell-tokens {
+    display: none;
+  }
+}
+@container pane (800px <= width < 1000px) {
+  .th-stats-feature .th-ring,
+  .th-stats-feature .th-ctx-sub,
+  .th-stats-feature .th-word {
+    display: none;
+  }
+}
+@container pane (800px <= width < 940px) {
+  .th-stats-home .th-ring,
+  .th-stats-home .th-ctx-sub,
+  .th-stats-home .th-word {
+    display: none;
+  }
+}
+@container pane (800px <= width < 860px) {
+  .th-stats-feature .th-cell-context {
+    display: none;
+  }
+}
+@container pane (width < 800px) {
+  .th-stats {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .th-cell {
+    padding: 0 8px;
+  }
+}
+@container pane (width < 760px) {
+  .th-ring,
+  .th-ctx-sub,
+  .th-word {
+    display: none;
+  }
+}
+@container pane (width < 650px) {
+  .th-stats:not(.th-stats-helper) .th-cell-tokens {
+    display: none;
+  }
+}
+@container pane (width < 440px) {
+  .th-cell {
+    padding: 0 6px;
+  }
+  .th-lab {
+    letter-spacing: 0.08em;
+  }
+  .th-seg {
+    max-width: 40px;
+  }
+  .th-seg-long {
+    display: none;
+  }
+}
+@container pane (width < 370px) {
+  .th-cell-context {
+    display: none;
+  }
+}
+
+.th-open {
+  cursor: pointer;
+  text-align: left;
+}
+.th-open:hover,
+.th-open[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.th-open:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+.th-details {
+  --hud-r: 6px;
+  position: relative;
+  container-type: inline-size;
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.th-body,
+.th-col,
+.th-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.th-body {
+  gap: 18px;
+  padding: 14px;
+}
+.th-col {
+  gap: 18px;
+}
+.th-sec {
+  gap: 6px;
+}
+.th-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+@container (width >= 36rem) {
+  .th-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.th-big {
+  font-size: 40px;
+  font-weight: 200;
+  line-height: 1.1;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.th-lines {
+  display: block;
+  font-size: 22px;
+}
+.th-meter {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.th-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+}
+.th-meter.th-amber i {
+  background: var(--status-attention);
+}
+.th-meter u {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--foreground);
+}
+.th-go {
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.th-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--primary);
+}
+.th-key-sub {
+  background: var(--hud-sub);
+}
+.th-split {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+.th-split i {
+  flex-basis: 0;
+  background: var(--primary);
+}
+.th-split i.th-key-sub {
+  background: var(--hud-sub);
+}
+.th-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.th-table th,
+.th-table td {
+  padding: 4px 0 4px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 14%, transparent);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+}
+.th-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.th-table thead th {
+  color: var(--muted-foreground);
+}
+.th-table .th-sub-row th {
+  padding-left: 12px;
+  color: var(--hud-sub);
+}
+.th-table .th-sum > * {
+  font-weight: 600;
+}
+.th-list,
+.th-tasks {
+  font-size: 12px;
+}
+.th-list li,
+.th-tasks p {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+.th-tasks i {
+  display: block;
+  height: 2px;
+  background: var(--primary);
+}
+.th-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.th-days li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.th-days li {
+  container-type: inline-size;
+}
+.th-amount {
+  white-space: nowrap;
+  color: var(--foreground);
+}
+@container (width < 3ch) {
+  .th-amount[data-len="3"] {
+    display: none;
+  }
+}
+@container (width < 4ch) {
+  .th-amount[data-len="4"] {
+    display: none;
+  }
+}
+@container (width < 5ch) {
+  .th-amount[data-len="5"] {
+    display: none;
+  }
+}
+@container (width < 6ch) {
+  .th-amount[data-len="6"] {
+    display: none;
+  }
+}
+@container (width < 7ch) {
+  .th-amount[data-len="7"] {
+    display: none;
+  }
+}
+.th-days i {
+  width: 100%;
+  max-width: 18px;
+  background: var(--primary);
+}

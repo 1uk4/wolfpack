@@ -19,7 +19,16 @@ import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl,
 import type { KeyHandler } from "../ports/key-handler.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/client/runtime";
-import { insecureHubWarning, loadHubConfig, withHubEnv, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";
+import {
+  insecureHubWarning,
+  loadHubConfig,
+  withHubEnv,
+  withMachineId,
+  withOwnerTimezone,
+  withUsagePrices,
+  workerdConfigDir,
+  type HubConfig,
+} from "../adapters/hub-config.js";
 import { feedActivity } from "../services/activity-feed.js";
 import { feedContributions, feedDisabledReason } from "../services/feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "../services/outbox.js";
@@ -262,7 +271,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token }).pack.get(),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timed out")), 5_000).unref()),
       ]);
-      spawnEnv = withUsagePrices(spawnEnv, doc.pack);
+      spawnEnv = withOwnerTimezone(withUsagePrices(spawnEnv, doc.pack), doc.pack);
     } catch (e) {
       log(`[workerd] usage: no pack price override: ${e instanceof Error ? e.message : String(e)}`);
     }

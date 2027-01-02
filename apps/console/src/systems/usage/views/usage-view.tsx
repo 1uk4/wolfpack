@@ -71,7 +71,7 @@ function Total({ range, measure, split }: { range: ReturnType<typeof rangeOf>; m
   return (
     <div className="us-total us-wide">
       <div>
-        <p className="us-lab">{range.when}</p>
+        <p className="hud-lab us-lab">{range.when}</p>
         <p>
           <span className="us-big">{measure.text(value)}</span>
           {measure.unit === "cost" ? <span className="us-est">est.</span> : null}
@@ -155,8 +155,8 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
             </Loaded>
           </Panel>
         )}
-        <details className="us-panel us-wide us-details" onToggle={(e) => setDetails(e.currentTarget.open)}>
-          <summary className="us-lab">Details</summary>
+        <details className="hud-corners us-panel us-wide us-details" onToggle={(e) => setDetails(e.currentTarget.open)}>
+          <summary className="hud-lab us-lab">Details</summary>
           <Loaded q={models} what="models">
             {(d) => <Models groups={d.groups} measure={measure} />}
           </Loaded>

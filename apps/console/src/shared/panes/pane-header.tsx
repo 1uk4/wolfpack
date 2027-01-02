@@ -52,6 +52,7 @@ export interface PaneHeaderSlots {
   /** Structured actions, drawn before `actions`. When set, `actions` is the inline-only form and is left out of the menu. */
   items?: readonly PaneAction[];
   secondRow?: ReactNode;
+  stats?: ReactNode;
   /** Replaces the route title (a thread's name, a work item's title). */
   title?: string;
   /** Replaces the view icon before the title (a wolf mark). `null` draws nothing. */
@@ -258,13 +259,21 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
   const hasActions = nodeActions || items.length > 0;
   const menuActions = hasActions && !inlineActions;
   const menuControls = count > 1;
+  const hasStats = has(set.stats);
   const onSwitch = () => {
     setOpen(false);
     ctl.focus((pane.index + 1) % count);
   };
   return (
-    <header ref={hdr} aria-label={`${title} pane`} className="sticky top-0 z-10 min-w-0 shrink-0 overflow-hidden border-b border-border bg-background">
-      <div data-lights-inset={inset ? "true" : undefined} className={`flex min-h-14 items-center gap-2 px-2${inset ? " wp-drag wp-lights-gutter" : ""}`}>
+    <header
+      ref={hdr}
+      aria-label={`${title} pane`}
+      className="@container/pane sticky top-0 z-10 min-w-0 shrink-0 overflow-hidden border-b border-border bg-background"
+    >
+      <div
+        data-lights-inset={inset ? "true" : undefined}
+        className={`flex min-h-14 items-center gap-2 px-2${hasStats ? " @max-[800px]/pane:flex-wrap @max-[800px]/pane:pb-1.5" : ""}${inset ? " wp-drag wp-lights-gutter" : ""}`}
+      >
         <button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
           <ArrowLeft className="size-4" />
         </button>
@@ -274,19 +283,28 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
           </button>
         ) : null}
         {"leading" in set ? set.leading : <Icon className="size-4 shrink-0 text-muted-foreground" />}
-        <h1 title={title} className="min-w-0 max-w-[40%] truncate font-title text-lg tracking-tight">
+        {/* With stats the title is what gives way: on one row it shrinks first, on two it takes what the state leaves. */}
+        <h1
+          title={title}
+          className={`max-w-[40%] truncate font-title text-lg tracking-tight${hasStats ? " min-w-8 shrink-[100] @max-[800px]/pane:max-w-max @max-[800px]/pane:grow-[999] @max-[800px]/pane:basis-0" : " min-w-0"}`}
+        >
           {title}
         </h1>
         {has(status) ? (
           <div
             data-slot="status"
-            className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${wide && inlineActions ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}
+            className={`flex min-w-0 items-center gap-2 text-sm text-muted-foreground ${hasStats ? "flex-[0_0_auto] @max-[800px]/pane:flex-[1_0_auto]" : wide && inlineActions ? "flex-[1_0_auto] px-2 [&>*]:shrink-0" : "flex-1 overflow-hidden [&>*:not(:first-child)]:hidden"}`}
           >
             {status}
           </div>
         ) : (
           <div className="flex-1" />
         )}
+        {hasStats ? (
+          <div data-slot="stats" className="flex flex-[1_0_auto] @max-[800px]/pane:order-last @max-[800px]/pane:min-w-0 @max-[800px]/pane:basis-full">
+            {set.stats}
+          </div>
+        ) : null}
         {inlineActions && hasActions ? (
           <div data-slot="actions" className="flex shrink-0 items-center gap-1">
             {items

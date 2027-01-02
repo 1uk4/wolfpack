@@ -13,8 +13,8 @@ export function Loaded<T>({ q, what, children }: { q: QueryShape<T>; what: strin
 
 export function Panel({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }): ReactNode {
   return (
-    <section className={`us-panel${wide ? " us-wide" : ""}`} aria-label={title}>
-      <h2 className="us-lab us-h">{title}</h2>
+    <section className={`hud-corners us-panel${wide ? " us-wide" : ""}`} aria-label={title}>
+      <h2 className="hud-lab us-lab us-h">{title}</h2>
       {children}
     </section>
   );

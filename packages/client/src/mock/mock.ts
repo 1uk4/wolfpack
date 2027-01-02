@@ -127,6 +127,12 @@ export function createMockV1Client(): MockV1Client {
         if (!threads.some((x) => x.id === path.id)) throw fail("not_found", "no such thread");
         return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false };
       },
+      costSplit: async ({ path }) => {
+        if (!threads.some((x) => x.id === path.id)) throw fail("not_found", "no such thread");
+        const zero = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 };
+        const today = new Date().toISOString().slice(0, 10);
+        return { total: zero, own: zero, helperCount: 0, byAgent: [], byTask: [], today, byDay: [], topHelpers: [], partial: false };
+      },
       /** The mock has no git: every thread is without a worktree. */
       git: async ({ path }) => {
         if (!threads.some((x) => x.id === path.id)) throw fail("not_found", "no such thread");

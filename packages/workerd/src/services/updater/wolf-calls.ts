@@ -1,6 +1,6 @@
 import type { DrainRequest, DrainStatus } from "@wolfpack/protocol";
-import { getJson, postJson } from "../adapters/socket.js";
-import type { RunningWork } from "./updater/fleet-drain.js";
+import { getJson, postJson } from "../../adapters/socket.js";
+import type { RunningWork } from "./fleet-drain.js";
 
 export interface WolfMemo {
   running?: RunningWork[];

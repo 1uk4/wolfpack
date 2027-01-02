@@ -19,7 +19,7 @@ import {
 } from "@wolfpack/protocol";
 import { UNIX_PREFIX, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
-import { drainAt, runningAt, undrainAt } from "./wolf-calls.js";
+import { drainAt, runningAt, undrainAt } from "./updater/wolf-calls.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
 import { sendToWolf } from "../adapters/send-wolf.js";
 import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";

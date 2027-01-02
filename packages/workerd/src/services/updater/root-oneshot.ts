@@ -15,7 +15,7 @@ import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./ada
 import { UpdateError, allowedManifestOverride, inspectTar, sha256File, unpack } from "./bundle.js";
 import { bundleVersionOf, safeVersion, switchTo, versionsDir } from "./layout.js";
 import { DRAINING_ONESHOT, takeForceRestart, takeUpdateRequest } from "./request.js";
-import { drainAt, runningAt, undrainAt, type WolfMemo } from "../wolf-calls.js";
+import { drainAt, runningAt, undrainAt, type WolfMemo } from "./wolf-calls.js";
 import type { Wolves } from "./fleet-drain.js";
 import { UNIX_PREFIX } from "../../adapters/socket.js";
 import { readStatus, writeStatus } from "./status.js";

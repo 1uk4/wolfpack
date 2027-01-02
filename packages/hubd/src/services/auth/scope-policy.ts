@@ -143,6 +143,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   consolidateMemory: DEVICE_UP,
   promoteMemory: DEVICE_UP,
   flushWorkObservations: OWNER,
+  wolfDrain: OWNER,
+  wolfDrainCancel: OWNER,
   graduationBusy: DEVICE_UP,
   wolfLoopRun: DEVICE_UP,
   wolfLoopDraft: DEVICE_UP,
@@ -239,6 +241,8 @@ export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set([
   "previewGraduation",
   "confirmGraduation",
   "flushWorkObservations",
+  "wolfDrain",
+  "wolfDrainCancel",
 ]);
 
 /**

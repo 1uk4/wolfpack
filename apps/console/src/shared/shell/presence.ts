@@ -22,7 +22,7 @@ export const DEBOUNCE_MS = 250;
 const STORAGE_KEY = "wolfpack.console-id";
 
 /** crypto.randomUUID(); where it is missing (an insecure origin, an old browser) a UUID-shaped id from getRandomValues, else Math.random. */
-function randomUuid(): string {
+export function randomUuid(): string {
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();
   const b = new Uint8Array(16);

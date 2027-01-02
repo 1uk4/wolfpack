@@ -88,6 +88,7 @@ for (const r of [
   "PUT /v1/threads/:id/focus",
   "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/fresh-start",
+  "POST /v1/threads/:id/fresh-start/page",
   "POST /v1/threads/:id/abort",
   "POST /v1/threads/:id/submit",
   "DELETE /v1/threads/:id/submissions/:messageId",

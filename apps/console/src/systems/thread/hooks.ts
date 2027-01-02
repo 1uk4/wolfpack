@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ThreadCost, ThreadCostSplit, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useRuntime } from "../../shared/app/app";
+import type { PrefKey } from "../../shared/prefs/keys";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
 import type { ThreadApi } from "./api";
@@ -118,9 +119,9 @@ export function useThreadTurnEnd(threadId: string, working: boolean): void {
 }
 
 /** Just the draft store (no dictation), for views that hand text to a thread's draft. */
-export function useDraftPort(): ComposerDeps["draftPort"] {
+export function useDraftPort(key?: PrefKey): ComposerDeps["draftPort"] {
   const rt = useRuntime();
-  return useMemo(() => draftPortFor(rt.client.prefs), [rt]);
+  return useMemo(() => draftPortFor(rt.client.prefs, key), [rt, key]);
 }
 
 /** The composer's ports: the draft store, the settings write and the dictation environment. */

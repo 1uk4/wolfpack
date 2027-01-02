@@ -61,6 +61,8 @@ export interface ThreadApi {
   remove?(id: string): Promise<unknown>;
   /** Starts a compaction. Rejects with the server's message. Absent on a read-only source. */
   compact?(id: string): Promise<unknown>;
+  freshStartPage?(id: string, pressId: string): Promise<unknown>;
+  freshStart?(id: string, body: { handoff: string; requestId: string }): Promise<unknown>;
   /** The context size against the window. Absent on a source that cannot read it. */
   getContext?(id: string): Promise<ThreadContext>;
   /** Answers a pending card. The ack says what became of the answer; an older server may answer without one. */

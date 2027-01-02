@@ -24,6 +24,7 @@ import { parseSubagentMessage, type ChildThread } from "../model/subagent-messag
 import { parseHandoffNotice, parseThreadMessage, parseToolOutcome, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
+import { freshStartPressId } from "../model/fresh-start/fresh-start";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
@@ -300,6 +301,12 @@ const TranscriptRow = memo(function TranscriptRow({
     "data-flash": flash || undefined,
     className: `scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${extraClass}`,
   };
+  if (freshStartPressId(m))
+    return (
+      <p {...frame} className={`${frame.className} text-xs text-muted-foreground`}>
+        Fresh start: the handoff page was requested
+      </p>
+    );
   if (own !== null)
     return (
       <Message from={m.role} {...frame}>

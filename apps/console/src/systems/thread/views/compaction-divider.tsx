@@ -9,7 +9,7 @@ export function CompactionDivider({ summary, reason }: { summary: string; reason
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
         <span className="h-px flex-1 bg-border" />
         <span className="flex items-center gap-1">
-          Earlier conversation was summarised{reason ? ` (${reason})` : ""}
+          {reason === "fresh-start" ? "Fresh start from your handoff page" : `Earlier conversation was summarised${reason ? ` (${reason})` : ""}`}
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
         </span>
         <span className="h-px flex-1 bg-border" />

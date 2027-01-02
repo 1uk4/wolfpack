@@ -19,6 +19,7 @@ export const STUB_ROUTE_NAMES = {
   "GET /v1/threads/:id/context": "getThreadContext",
   "POST /v1/threads/:id/compact": "compactThread",
   "POST /v1/threads/:id/fresh-start": "freshStartThread",
+  "POST /v1/threads/:id/fresh-start/page": "freshStartPage",
   "POST /v1/threads/:id/archive": "archiveThread",
   "GET /v1/wolves/:name/session-sizes": "getSessionSizes",
   "GET /v1/wolves/:name/usage": "getWolfUsage",

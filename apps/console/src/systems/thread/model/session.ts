@@ -414,6 +414,7 @@ export class ThreadSession {
     }
     if (event.type === "context-changed") {
       this.contextRev++;
+      if (!event.compacting) this.scheduleRefetch();
       this.change();
       return;
     }

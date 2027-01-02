@@ -44,6 +44,7 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/threads/:id/context": { name: "getThreadContext", hub: false },
   "POST /v1/threads/:id/compact": { name: "compactThread", hub: false },
   "POST /v1/threads/:id/fresh-start": { name: "freshStartThread", hub: false },
+  "POST /v1/threads/:id/fresh-start/page": { name: "freshStartPage", hub: false },
   "DELETE /v1/threads/:id": { name: "removeThread", hub: false },
   "GET /v1/threads/:id/model": { name: "getThreadModel", hub: false },
   "PUT /v1/threads/:id/model": { name: "putThreadModel", hub: false },

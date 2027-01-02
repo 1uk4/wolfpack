@@ -45,9 +45,10 @@ describe("latestCard", () => {
 });
 
 describe("messagesSince", () => {
-  it("leaves a fresh start's page out: the wolf wrote it, the owner did not say it", async () => {
+  it("leaves a fresh start's page and the request for it out: the owner said neither", async () => {
     const entry = (id: number, kind: string, content: string) => ({ conversationId: 1, id, kind, model: [{ role: "user", content }] });
-    const conversation = { entries: async () => ({ items: [entry(1, "pi.reset", "THE-PAGE"), entry(2, "pi.user", "owner words")] }) };
+    const request = entry(3, "pi.user", "Never write keys.\n\n[fresh-start id=abc-1]");
+    const conversation = { entries: async () => ({ items: [entry(1, "pi.reset", "THE-PAGE"), entry(2, "pi.user", "owner words"), request] }) };
     const reader = createConversationReader({ conversation: async () => conversation } as unknown as Harness);
     expect((await reader.messagesSince(1)).map((m) => (m.message as { content: string }).content)).toEqual(["owner words"]);
   });

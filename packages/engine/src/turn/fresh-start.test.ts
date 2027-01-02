@@ -253,4 +253,23 @@ describe("fresh start", () => {
     await expect(conv.freshStart(request())).rejects.toMatchObject({ reason: "memory", message: "Your wolf's memory couldn't be saved yet. Try again." });
     expect(await resets(engine, conv)).toBe(0);
   });
+
+  it("refuses and writes nothing when the provider session is not dropped within 30 s", async () => {
+    const { models, model } = scripted();
+    const engine = await open("hung", models);
+    const conv = await engine.conversations.root({ model });
+    await say(engine, conv, "hello");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let asked = false;
+    const dropSession = () => new Promise<void>(() => void (asked = true));
+    let outcome: unknown;
+    void conv.freshStart({ ...request(), dropSession }).then(
+      () => (outcome = "cleared"),
+      (e) => (outcome = e),
+    );
+    while (!asked) await new Promise((r) => setImmediate(r));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(outcome).toMatchObject({ reason: "session", message: "The old conversation couldn't be removed. Try again." });
+    expect(await resets(engine, conv)).toBe(0);
+  });
 });

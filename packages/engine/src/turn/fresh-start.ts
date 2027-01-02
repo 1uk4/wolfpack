@@ -23,7 +23,8 @@ export class FreshStartRefused extends Error {
 }
 
 export const FRESH_START_WORKING = "The wolf is still working, so nothing was cleared. Try again when it has finished.";
-const COMPACTING = "The context is being compacted, so nothing was cleared. Try again when it has finished.";
+const DROP_SESSION_MS = 30_000;
+export const FRESH_START_COMPACTING = "The context is being compacted, so nothing was cleared. Try again when it has finished.";
 const MOVED_ON = "The conversation moved on while this was prepared, so nothing was cleared. Try again.";
 const NOT_SAVED = "Your wolf's memory couldn't be saved yet. Try again.";
 const NOT_REMOVED = "The old conversation couldn't be removed. Try again.";
@@ -48,7 +49,7 @@ function refuseUnlessIdle(
   blocked: () => string | undefined,
 ): void {
   if (live?.run !== undefined || inbox?.items.length) throw new FreshStartRefused("busy", FRESH_START_WORKING);
-  if (live?.compactions?.length) throw new FreshStartRefused("busy", COMPACTING);
+  if (live?.compactions?.length) throw new FreshStartRefused("busy", FRESH_START_COMPACTING);
   const why = blocked();
   if (why) throw new FreshStartRefused("busy", why);
 }
@@ -66,11 +67,15 @@ export async function freshStart(harness: Harness, id: ConversationId, flushes: 
   refuseUnlessIdle(await harness.snapshot(LiveDoc, id, ctx), await harness.snapshot(InboxDoc, id, ctx), request.blocked);
   if ((await newest()) !== before) throw new FreshStartRefused("busy", MOVED_ON);
   // Before the commit: a stop in between must not leave a cleared conversation with the old session behind it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await request.dropSession?.();
+    const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("no answer in time")), DROP_SESSION_MS)));
+    await Promise.race([request.dropSession?.(), late]);
   } catch (error) {
     console.error("[engine] fresh start: provider session not removed:", error instanceof Error ? error.message : error);
     throw new FreshStartRefused("session", NOT_REMOVED);
+  } finally {
+    clearTimeout(timer);
   }
   await harness.commit(async (tx) => {
     if (await tx.submissionByRequest(id, requestId)) return;

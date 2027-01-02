@@ -19,6 +19,8 @@ import { useAskDemo } from "../../../../shared/chat-bar/ask-demo";
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged && !isHandoffCard(c));
 
+export const isOwnCard = (c: PendingCard, threadId: string): boolean => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
+
 /**
  * The paged cards that can still be answered. The wolf asks one questionnaire at a time, so when it sends a new one on this thread
  * the older ones of the thread itself are replaced (the server only tells us later, and their answers would be refused as gone).
@@ -26,7 +28,7 @@ export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefin
  */
 export function livePaged(cards: readonly PendingCard[], threadId: string, wanted?: string | null): PendingCard[] {
   const paged = cards.filter((c) => c.card.paged && !isHandoffCard(c));
-  const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
+  const own = (c: PendingCard) => isOwnCard(c, threadId);
   const newest = paged.filter(own).at(-1);
   return paged.filter((c) => !own(c) || c === newest || c.callId === wanted);
 }

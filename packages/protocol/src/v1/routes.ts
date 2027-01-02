@@ -64,6 +64,7 @@ import {
   CompactBodySchema,
   FreshStartAckSchema,
   FreshStartBodySchema,
+  FreshStartPageBodySchema,
   MemoryTreeSchema,
   MemoryNodeObservationsSchema,
   ConsolidateResponseSchema,
@@ -767,6 +768,11 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: FreshStartAckSchema,
     extra: [...machineErrs, "busy", "thread_closed", "memory_unavailable"],
     note: "Home thread only: the model context becomes `handoff` plus the fixed part; history and statistics stay. The same `requestId` clears once. A refusal clears nothing.",
+  }),
+  r("POST", "/v1/threads/:id/fresh-start/page", {
+    body: FreshStartPageBodySchema,
+    response: FreshStartAckSchema,
+    extra: [...machineErrs, "busy", "thread_closed", "memory_unavailable", "engine_error"],
   }),
   r("POST", "/v1/threads/:id/abort", { body: AbortRequestSchema.omit({ threadId: true }), response: Ok, extra: machineErrs, minimal: true }),
   r("POST", "/v1/threads/:id/submit", {

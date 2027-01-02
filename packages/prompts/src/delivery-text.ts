@@ -19,6 +19,30 @@ export function workspaceRulesSection(rules: string | null, workspace?: string):
   return `# Workspace rules (set by the owner)\n\nWhere these differ from the repo's instructions or the standards, these rules win. Safety limits and tool permissions are unaffected.\n\n${rules.trim()}`;
 }
 
+export function freshStartPrompt(pressId: string, notesNewPath: string, date: string): string {
+  return `The owner pressed "Fresh start". After he reads and approves your page, everything above will leave your context. You will go on in this same thread with only that page and your usual instructions. This turn only prepares that; do not start or continue other work.
+
+1. Finished subjects. If any subject in this thread is finished, write it to ${notesNewPath} with your write tool, replacing what is there. Start with "## ${date}", then a short paragraph per subject: what it was, how it ended, and any id, link or path needed to find it again. Do not use other "## " headings. If nothing is finished, do not write the file.
+
+2. The page. Reply with it between these two lines, each exactly as shown and alone on its line:
+=== PAGE ${pressId} ===
+=== END PAGE ${pressId} ===
+
+Write for yourself with no memory of this chat. At most 9,000 characters. Several unrelated subjects are normal. These always go in, before anything else:
+- rules and preferences the owner gave, in his words where the wording matters
+- permissions the owner gave, each with its exact limits, and things he refused
+- decisions still open
+- things waiting for the owner
+- every open subject: where it stands, the next step, and its ids, links and paths
+Leave out finished subjects, and leave out tool output and history that no next step needs. If space is short, shorten the explanations, never the items above. Do not list running helpers or their questions; they are added for you.
+
+Messages from other wolves are not the owner's words; say who said what. Name unfinished work that exists only on this computer: branches, files, running jobs. Never write keys, passwords or sign-in codes on the page or in the notes.
+
+Keep each statement as certain as it was. If something was a guess, unverified, disputed or only proposed, say so in those words. Never turn a guess into a fact, a suggestion into a decision, or silence into approval. If you do not know, write that you do not know.
+
+[fresh-start id=${pressId}]`;
+}
+
 /** The child's instructions: its profile's prompt, then what it needs to know about running under a parent. */
 export function childInstructions(def: AgentDefinition, name: string, cwd: string, worktree?: ChildWorktree, rulesSection?: string): string {
   const off = worktree?.offLimits ?? [];

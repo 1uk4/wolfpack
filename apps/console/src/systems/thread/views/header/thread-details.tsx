@@ -22,6 +22,7 @@ import {
 } from "../../model/header/thread-details";
 import { costFigure } from "../../model/header/thread-stats";
 import { CompactionSize } from "../compaction-size";
+import type { FreshStartButton } from "../fresh-start";
 
 const action = "inline-flex min-h-11 items-center rounded-md px-2 text-xs hover:bg-muted disabled:opacity-50";
 
@@ -31,6 +32,7 @@ export interface DetailsCompaction {
   failure: string | null;
   turnRunning: boolean;
   available: boolean;
+  fresh?: FreshStartButton | undefined;
 }
 
 const Section = ({ label, children }: { label: string; children: ReactNode }): ReactNode => (
@@ -95,6 +97,7 @@ function ContextSection({ wolf, context, compaction }: { wolf: string; context: 
   }
   const view = contextView(context);
   const amber = view.warn;
+  const { fresh } = compaction;
   return (
     <Section label="Context">
       <div
@@ -128,8 +131,14 @@ function ContextSection({ wolf, context, compaction }: { wolf: string; context: 
             {compaction.running ? "Compacting…" : "Compact now"}
           </button>
         )}
+        {fresh && (
+          <button type="button" disabled={fresh.asking || fresh.why !== null} onClick={() => void fresh.run()} className={`${action} th-go`}>
+            {fresh.asking ? "Asking…" : "Fresh start"}
+          </button>
+        )}
       </div>
       {compaction.available && compaction.turnRunning && !compaction.running && <Note>You can compact when {wolf} has finished this turn.</Note>}
+      {fresh?.why && <Note>{fresh.why}</Note>}
       {compaction.failure && (
         <p role="alert" className="text-xs text-destructive">
           {compaction.failure}

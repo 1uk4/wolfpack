@@ -11,6 +11,7 @@ export const PREF_KEYS = {
   graphPositions: "console.graph-positions",
   /** Unsent composer drafts per thread. Replaces the drafts in src/store/chats. */
   composerDrafts: "console.composer-drafts",
+  freshStartDrafts: "console.fresh-start-drafts",
   /** Sidebar open/collapsed state and sections. */
   sidebar: "console.sidebar",
   /** Systems switched off on this account (13-console.md §2); all on by default. */

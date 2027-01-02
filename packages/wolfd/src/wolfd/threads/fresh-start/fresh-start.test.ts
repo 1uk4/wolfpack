@@ -1,11 +1,12 @@
 /** POST /v1/threads/:id/fresh-start on a real engine with a scripted model: what stays, what is refused, what is added. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Card, ThreadMessage } from "@wolfpack/protocol";
 import { aggregate, readLedger } from "@wolfpack/usage";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "../../http-error.js";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
 import { answerPaged, askCall } from "../../testing/test-ask-call.js";
 import { startTestWolf, type TestWolf, type TestWolfOptions } from "../../testing/test-wolf.js";
@@ -350,6 +351,145 @@ describe("fresh start route", () => {
     await new Promise((r) => setTimeout(r, 500));
     await expect(fresh()).rejects.toMatchObject({ code: "busy", message: expect.stringContaining("open question") });
     behind.mockRestore();
+  }, 30_000);
+});
+
+describe("fresh start: the page request and the notes", () => {
+  const askPage = (pressId: string, id = tw!.home) => tw!.client.v1.threads.freshStartPage({ path: { id }, body: { pressId } });
+  const idle = () => until(async () => expect((await tw!.client.getThread(tw!.home)).busy).toBe(false));
+  const requests = async () => (await chat()).filter((m) => m.role === "user" && m.text.includes("[fresh-start id="));
+
+  function pageWriter(): FauxResponseStep {
+    return (context) => {
+      const message = context.messages.at(-1)!;
+      const text = JSON.stringify(message);
+      const path = /write it to (\S+) with your write tool/.exec(text)?.[1];
+      if (message.role !== "user" || !path) return fauxAssistantMessage("ok");
+      return fauxAssistantMessage(fauxToolCall("write", { path, content: "## 2027-01-02\n\nTHE-NOTE" }), { stopReason: "toolUse" });
+    };
+  }
+
+  const notesFiles = () => {
+    const dir = join(tw!.wolf.config.den, "notes", tw!.home, "..");
+    const main = join(tw!.wolf.config.den, "notes", `${tw!.home}.md`);
+    return { dir, main, read: () => readFileSync(main, "utf8") };
+  };
+
+  it("asks once per press, and refuses a feature thread, a running turn and an open question, which stays open", async () => {
+    const held = gate();
+    const seen: string[] = [];
+    const reply: FauxResponseStep = async (context) => {
+      const last = JSON.stringify(context.messages.at(-1));
+      if (last.includes("long")) await held;
+      if (last.includes("ASK-NOW")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      return fauxAssistantMessage("ok");
+    };
+    await boot({ script: script(seen, reply) });
+    const feature = await tw!.client.createThread("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
+    await expect(askPage("p1", feature.id)).rejects.toMatchObject({ code: "invalid_request" });
+
+    await askPage("p1");
+    await idle();
+    await askPage("p1");
+    expect(await requests()).toHaveLength(1);
+    expect((await requests())[0]!.text).toContain(`${tw!.home}.p1.new.md`);
+    expect((await requests())[0]!.text.endsWith("[fresh-start id=p1]")).toBe(true);
+
+    await tw!.client.submit(tw!.home, "long", { whenBusy: "reject" });
+    await expect(askPage("p2")).rejects.toMatchObject({ code: "busy", message: expect.stringContaining("still working") });
+    release!();
+    await idle();
+
+    await say("ASK-NOW");
+    await expect(askPage("p3")).rejects.toMatchObject({ code: "busy", message: expect.stringContaining("Answer or skip the open question first.") });
+    expect((await tw!.client.getThread(tw!.home)).pendingCards).toHaveLength(1);
+    expect(await requests()).toHaveLength(1);
+  }, 30_000);
+
+  it("adds the wolf's notes once, on a clear that happens, and names the file on the page", async () => {
+    await boot({ script: script([], pageWriter()) });
+    await askPage("p1");
+    await idle();
+    const { main, read } = notesFiles();
+    const conv = tw!.wolf.conversation;
+    const lost = vi.spyOn(tw!.wolf.engine.conversations, "providerSessionId").mockRejectedValueOnce(new Error("storage unreadable"));
+    await expect(fresh("fresh-p1")).rejects.toMatchObject({ message: expect.stringContaining("couldn't be removed") });
+    lost.mockRestore();
+    expect(() => read()).toThrow(/ENOENT/);
+
+    const real = conv.freshStart.bind(conv);
+    const fails = vi.spyOn(conv, "freshStart").mockImplementationOnce((r) =>
+      real({
+        ...r,
+        page: () => {
+          r.page();
+          throw new Error("disk gone");
+        },
+      }),
+    );
+    await expect(fresh("fresh-p1")).rejects.toMatchObject({ message: "disk gone" });
+    fails.mockRestore();
+    await fresh("fresh-p1");
+    await fresh("fresh-p1");
+
+    expect(read()).toBe("<!-- fresh-start p1 -->\n## 2027-01-02\n\nTHE-NOTE\n\n");
+    await until(async () => expect(dividers(await chat())).toHaveLength(1));
+    expect(dividers(await chat())[0]!.compaction!.summary).toBe(`THE-PAGE\n\nNotes on finished subjects: ${main}`);
+    expect(() => readFileSync(`${main.slice(0, -3)}.p1.new.md`)).toThrow(/ENOENT/);
+  }, 30_000);
+
+  it("clears nothing when the notes cannot be saved", async () => {
+    await boot({ script: script([], pageWriter()) });
+    await askPage("p1");
+    await idle();
+    const { main, read } = notesFiles();
+    writeFileSync(main, "OLD-NOTES");
+    chmodSync(main, 0o000);
+    await expect(fresh("fresh-p1")).rejects.toMatchObject({
+      code: "engine_error",
+      message: expect.stringContaining("The notes on finished subjects couldn't be saved, so nothing was cleared. Try again."),
+    });
+    expect(dividers(await chat())).toHaveLength(0);
+    chmodSync(main, 0o600);
+    expect(read()).toBe("OLD-NOTES");
+  }, 30_000);
+
+  it("keeps the written page's notes on a refused press, and drops other presses' side files only at an accepted one", async () => {
+    await boot({ script: script([], pageWriter()) });
+    const { main, read } = notesFiles();
+    const side = (pressId: string) => `${main.slice(0, -3)}.${pressId}.new.md`;
+    await askPage("p1");
+    await idle();
+    const refused = vi.spyOn(ThreadRuntime.prototype, "submit").mockRejectedValueOnce(new HttpError("busy", "raced"));
+    await expect(askPage("p2")).rejects.toMatchObject({ code: "busy" });
+    refused.mockRestore();
+    await fresh("fresh-p1");
+    expect(read()).toContain("THE-NOTE");
+
+    writeFileSync(side("cancelled"), "x");
+    await askPage("p3");
+    await idle();
+    expect([side("cancelled"), side("p1"), side("p3")].map((p) => existsSync(p))).toEqual([false, false, true]);
+
+    writeFileSync(side("newer"), "x");
+    await fresh("fresh-p3");
+    expect([side("p3"), side("newer")].map((p) => existsSync(p))).toEqual([false, true]);
+  }, 30_000);
+
+  it("refuses the page request while the context is being compacted", async () => {
+    const held = gate();
+    let summary = false;
+    const reply: FauxResponseStep = async () => {
+      if (summary) await held;
+      return fauxAssistantMessage("ok");
+    };
+    await boot({ script: script([], reply), yaml: "compaction:\n  keepRecentTokens: 1\n" });
+    await say("hello");
+    await say("again");
+    summary = true;
+    await tw!.client.v1.threads.compact({ path: { id: tw!.home }, body: {} });
+    await expect(askPage("p1")).rejects.toMatchObject({ code: "busy", message: expect.stringContaining("being compacted") });
+    expect(await requests()).toHaveLength(0);
   }, 30_000);
 });
 

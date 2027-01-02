@@ -7,7 +7,7 @@
  * Revocation lags until `exp` offline (docs/architecture/console.md); the hub itself also checks a revocation list.
  * The `wpt1.` prefix tells a signed token from an opaque one: opaque tokens are 43 base64url chars with no dots, so they never collide.
  */
-import { MAX_TOKEN_LIFETIME_SECONDS, TokenClaimsSchema, type TokenClaims, type TokenScope } from "@wolfpack/protocol";
+import { MAX_TOKEN_LIFETIME_SECONDS, TokenClaimsSchema, type TokenClaims } from "@wolfpack/protocol";
 import { createHash, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 
 /** The 72-hour lifetime from docs/architecture/console.md. */
@@ -16,11 +16,6 @@ const PREFIX = "wpt1";
 
 /** The claims are F1c's `TokenClaimsSchema` (`@wolfpack/protocol`): `iss` (the pack id), `jti`, `sub` (the paired token id), `scope`, `kid`, `iat`, `exp`. */
 export type SignedTokenClaims = TokenClaims;
-
-/** The scope a paired token kind signs for: a worker token is bound to its machine, every other kind is a device. */
-export function scopeOfKind(kind: "console" | "browser" | "worker", hostId?: string): TokenScope {
-  return kind === "worker" && hostId ? `machine:${hostId}` : "device";
-}
 
 export interface HubKeyPair {
   kid: string;

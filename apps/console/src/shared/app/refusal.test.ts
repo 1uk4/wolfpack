@@ -14,7 +14,7 @@ describe("refusalText", () => {
     );
   });
   it("says the device isn't marked as the owner's, and the fix, for the hub's owner-only refusals only", () => {
-    const fix = "This device isn't marked as yours. On the hub's computer, run wolfpack device ls, then wolfpack device owner <its id>, and reload.";
+    const fix = "This device isn't marked as yours. On the hub's computer, run wolfpack device owner <id>. Its id is in Settings, Connections.";
     for (const message of ["a device-scoped token cannot do this", "only an owner device can do this", "only an owner device can change the pack"]) {
       assert.equal(refusalText(hubError("forbidden", message)), fix);
       // views that read `error.message` themselves get the same words, with the code and status kept

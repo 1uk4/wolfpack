@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb-store/shared";
 import { loadWorkState } from "@wolfpack/kb-store/client";
-import { DEFAULT_WORKSPACE_SHAPE, roleCan, type Actor, type WorkspacePermission } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, OWNER_DEVICE_ONLY, OWNER_DEVICE_PACK_ONLY, roleCan, type Actor, type WorkspacePermission } from "@wolfpack/protocol";
 import type { AuthIdentity, TokenStore } from "../services/auth/auth.js";
 import { HubError, requestForbidden } from "./errors.js";
 import { gateAssignee, gateRole } from "../services/work/work-write-gate.js";
@@ -122,14 +122,13 @@ export function createGates(deps: GateDeps) {
   /** Owner-only calls: the caller must be a console/browser token flagged isOwner (set on the host CLI). Else 403. */
   function ownerCaller(identity: AuthIdentity | undefined): AuthIdentity & { tokenId: string } {
     const caller = deviceCaller(identity);
-    if (!callerIsOwner(deps.tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
+    if (!callerIsOwner(deps.tokens.list(), caller.tokenId)) throw new HubError("forbidden", OWNER_DEVICE_ONLY);
     return caller;
   }
   /** Pack writes (pack, machine and wolf routes): an owner-flagged console or browser token, acting as the operator. Everything else is 403. */
   function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
     const device = identity?.kind === "console" || identity?.kind === "browser";
-    if (!device || !identity.tokenId || !callerIsOwner(deps.tokens.list(), identity.tokenId))
-      throw new HubError("forbidden", "only an owner device can change the pack");
+    if (!device || !identity.tokenId || !callerIsOwner(deps.tokens.list(), identity.tokenId)) throw new HubError("forbidden", OWNER_DEVICE_PACK_ONLY);
     const actor = writeActor(req);
     if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
     return actor;

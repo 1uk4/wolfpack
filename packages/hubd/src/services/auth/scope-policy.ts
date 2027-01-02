@@ -6,7 +6,7 @@
  * Scopes: owner (an owner-flagged console/browser token), device (any other console/browser token), wolf:<name>@<machine>,
  * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
  */
-import { type ParsedTokenScope } from "@wolfpack/protocol";
+import { scopeRefusal, type ParsedTokenScope } from "@wolfpack/protocol";
 import { HUB_ROUTE_NAMES, hubServes } from "../../server/route-names.js";
 import { HubError } from "../../server/errors.js";
 
@@ -511,7 +511,7 @@ const GATE_DENIED: ReadonlySet<string> = new Set([
 
 /** 403 unless the identity's scope kind is in `allowed`. */
 function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {
-  if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", `a ${identity.scope.kind}-scoped token cannot do this`);
+  if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", scopeRefusal(identity.scope.kind));
 }
 
 /**

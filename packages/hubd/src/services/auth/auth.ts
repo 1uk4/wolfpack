@@ -9,14 +9,14 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { dirname, join } from "node:path";
-import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind } from "@wolfpack/protocol";
+import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind, type TokenScope } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { tokensFile } from "../../ports/layout.js";
 import { createSecretFilesPort, type SecretFilesPort } from "../../ports/secret-files.js";
 
 const DEFAULT_FILES = createSecretFilesPort();
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "../../adapters/signing-key.js";
-import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken } from "./signed-token.js";
+import { SIGNED_TOKEN_TTL_MS, looksSigned, signToken } from "./signed-token.js";
 import { verifySignedToken } from "@wolfpack/client/node";
 
 /** Who a request is (always a verified device token). */
@@ -188,10 +188,9 @@ export function actorOf(t: Pick<TokenRecord, "kind" | "hostId" | "owner">): Acto
   return t.kind === "worker" ? { id: t.hostId ?? "unknown-host", kind: "wolf" } : { id: t.owner, kind: "operator" };
 }
 
-/** The scope string of a record: its explicit scope ("owner" only with the owner flag), else a legacy worker token is machine:<hostId>, an owner-flagged token owner, anything else device. */
+/** The scope string of a record: a stored wolf or machine scope as it is, else a legacy worker token is machine:<hostId>, else the owner flag alone decides between owner and device (a stored "owner" or "device" does not). */
 export function scopeOfRecord(t: Pick<TokenRecord, "kind" | "hostId" | "scope" | "isOwner">): string {
-  if (t.scope === "owner" && !t.isOwner) return "device"; // the owner flag was cleared: the stored scope no longer counts
-  if (t.scope) return t.scope;
+  if (t.scope && t.scope !== "owner" && t.scope !== "device") return t.scope;
   if (t.kind === "worker") return `machine:${t.hostId ?? "unknown-host"}`;
   return t.isOwner ? "owner" : "device"; // matches ownerCaller: only the owner FLAG makes an owner
 }
@@ -407,7 +406,7 @@ export function createTokenStore(
           }
         }
         s.pairings = live.filter((p) => p !== hit);
-        s.tokens.push({
+        const rec: TokenRecord = {
           id: tokenId,
           hash: sha256(token),
           label: hit.label ?? label,
@@ -418,7 +417,8 @@ export function createTokenStore(
           ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}),
           ...(hit.isOwner ? { isOwner: true } : {}),
           ...(hit.scope !== undefined ? { scope: hit.scope } : {}),
-        });
+        };
+        s.tokens.push(rec);
         return {
           token,
           tokenId,
@@ -432,7 +432,7 @@ export function createTokenStore(
                 signedToken: signToken(hubKey(), {
                   iss: issuer,
                   sub: tokenId,
-                  scope: hit.scope ?? scopeOfKind(hit.kind, hit.hostId),
+                  scope: scopeOfRecord(rec) as TokenScope,
                   jti: randomBytes(8).toString("hex"),
                   now: now(),
                 }).token,

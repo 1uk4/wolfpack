@@ -3,7 +3,7 @@
  */
 import type { PriceTable } from "../ports/usage.js";
 import { type ThreadTier } from "@wolfpack/protocol";
-import { type EngineConversation } from "@wolfpack/engine/turn";
+import { type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
 import type { MemoryReadConfig } from "../ports/memory.js";
@@ -34,6 +34,7 @@ export interface WolfServerOptions {
   /** @internal test seam: runs just before a handoff records the opener on a thread; a throw fails that save (and only that save). */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
   host?: string;
+  drain?: import("@wolfpack/engine/turn").DrainGate;
   /** The home conversation. */
   conversation: EngineConversation;
   /** Creates and reopens the conversations behind feature threads. Unset: this wolf refuses to host feature threads. */
@@ -139,6 +140,7 @@ export interface WolfServerOptions {
 export interface ThreadConversations {
   create(kind?: "loop"): Promise<EngineConversation>;
   get(id: string): Promise<EngineConversation | undefined>;
+  halt?: WolfEngine["conversations"]["halt"];
   /** Switch a conversation to a model tier (configure with the tier's resolved model). Unset: no tier switching. */
   setTier?(conv: EngineConversation, tier: ThreadTier, stored?: { provider: string; id: string } | null): Promise<void>;
 }

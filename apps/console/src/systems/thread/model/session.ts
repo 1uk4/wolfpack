@@ -178,6 +178,19 @@ function keepLive(view: ThreadView, detail: ThreadDetail): ThreadView {
   return { ...viewFromDetail({ ...detail, messages }), live: view.live, lastEventId: view.lastEventId };
 }
 
+const callsOf = (m: ThreadMessage): string => (m.tools ?? []).map((t) => t.callId).join();
+
+function finishedBefore(row: ThreadMessage, loaded: ThreadMessage[], live: LiveTurn | null): boolean {
+  const before = loaded.find((m) => m.id === row.id);
+  return row.text !== "" && before?.text === row.text && callsOf(before) === callsOf(row) && !live?.text.includes(row.text);
+}
+
+function keptWhole(view: ThreadView, row: ThreadMessage): ThreadView {
+  const own = new Set(row.tools?.map((t) => t.callId));
+  const live = view.live && { ...view.live, tools: view.live.tools.filter((t) => !own.has(t.callId)) };
+  return { ...view, messages: [...view.messages, row], live };
+}
+
 /** The closed cards of the loaded messages. A call whose card is still pending is not settled. */
 function settledOf(messages: ThreadMessage[], pending: ThreadView["cards"]): Record<string, CardCall> {
   const out: Record<string, CardCall> = {};
@@ -419,7 +432,17 @@ export class ThreadSession {
     if (event.type === "snapshot") {
       const loaded = [...this.older, ...this.view.messages];
       this.view = this.withoutClosed(reduceThread(this.view, event));
-      this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
+      const tail = event.thread.messages.at(-1);
+      let movedToLive = this.view.messages.at(-1)?.id === tail?.id ? undefined : tail?.id;
+      if (movedToLive !== undefined && finishedBefore(tail!, loaded, this.view.live)) {
+        this.view = keptWhole(this.view, tail!);
+        movedToLive = undefined;
+      }
+      this.swapBase(
+        loaded.filter((m) => m.id !== movedToLive),
+        this.view.messages,
+        hasMoreOf(event.thread),
+      );
       this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
       this.change();
       return;

@@ -5,12 +5,13 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
+import { InventoryUpdateStateSchema, type DrainWait } from "@wolfpack/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCommandRunner } from "../../router/commands.js";
 import { type ServiceAdapter } from "./adapters.js";
 import { markVerified } from "./layout.js";
-import { readStatus, writeStatus } from "./status.js";
-import { createUpdater, type Updater, type UpdaterDeps } from "./updater.js";
+import { readStatus, toUpdateState, writeStatus, type UpdateStatus } from "./status.js";
+import { createUpdater, type Updater, type UpdaterDeps, type Wolves } from "./updater.js";
 import type { WatchdogConfig } from "./watchdog.js";
 
 let dir = "";
@@ -557,5 +558,332 @@ describe("updater waiting for busy wolves", () => {
     u.run({ trigger: "button" });
     await u.done();
     expect(readStatus(root)).toMatchObject({ state: "restarting", trigger: "channel", channel: "main" });
+  });
+});
+
+const MIN = 60_000;
+
+interface FakeSpec {
+  drains?: boolean;
+  work?: (t: number) => DrainWait[];
+  silent?: (t: number) => boolean;
+  undrainFails?: number;
+}
+
+function fleet(specs: Record<string, FakeSpec>) {
+  const clock = { t: 0 };
+  const puts: { wolf: string; id: string; hold: string; lease: number; limit?: number; t: number }[] = [];
+  const undrained: { wolf: string; id: string; t: number }[] = [];
+  const work = (n: string) => specs[n]!.work?.(clock.t) ?? [];
+  const seen: Record<string, DrainWait[]> = {};
+  const wolves: Wolves = {
+    names: () => Object.keys(specs),
+    busy: async (n) => {
+      if (specs[n]!.silent?.(clock.t)) return seen[n]?.length ? seen[n]!.map((w) => ({ ...(w.title ? { title: w.title } : {}) })) : true;
+      seen[n] = work(n);
+      return work(n).length > 0 ? work(n).map((w) => ({ ...(w.title ? { title: w.title } : {}) })) : false;
+    },
+    drain: async (n, r) => {
+      puts.push({ wolf: n, id: r.id, hold: r.hold, lease: r.leaseSeconds, limit: r.limitSeconds, t: clock.t });
+      if (specs[n]!.silent?.(clock.t)) throw new Error("timeout");
+      if (!specs[n]!.drains) return "unsupported";
+      const waiting = (seen[n] = work(n));
+      const state = r.hold === "all" && waiting.length === 0 ? "drained" : "waiting";
+      return { draining: true, id: r.id, hold: r.hold, state, deadline: 0, waiting, held: 0 };
+    },
+    undrain: async (n, id) => {
+      if (specs[n]!.undrainFails && specs[n]!.undrainFails-- > 0) throw new Error("timeout");
+      undrained.push({ wolf: n, id, t: clock.t });
+    },
+  };
+  const deps = {
+    wolves,
+    now: () => clock.t,
+    sleep: async (ms: number) => {
+      clock.t += ms;
+      await new Promise((r) => setImmediate(r));
+    },
+  };
+  const holds = (wolf: string) =>
+    puts.filter((p) => p.wolf === wolf).reduce<[string, number][]>((all, p) => (all.at(-1)?.[0] === p.hold ? all : [...all, [p.hold, p.t]]), []);
+  return { clock, puts, undrained, deps, holds };
+}
+
+const until =
+  (end: number, ...waits: DrainWait[]) =>
+  (t: number) =>
+    t < end ? waits : [];
+const loop: DrainWait = { kind: "loop", title: "nightly" };
+const command: DrainWait = { kind: "command", what: "bash", title: "fix the build" };
+
+async function update(o: Partial<UpdaterDeps>) {
+  publish("1.1.0");
+  const m = mk(o);
+  m.u.run();
+  await m.u.done();
+  return m;
+}
+
+describe("updater draining wolves", () => {
+  it("holds loop runs while one is left, then everything, and restarts once every wolf is drained", async () => {
+    const f = fleet({ a: { drains: true, work: until(20_000, loop) }, b: { drains: true, work: until(50_000, command) } });
+    await update(f.deps);
+    expect(f.holds("a")).toEqual([
+      ["loops", 0],
+      ["all", 20_000],
+    ]);
+    expect(f.holds("b")).toEqual(f.holds("a"));
+    expect(f.clock.t).toBe(50_000);
+    expect(launched).toHaveLength(1);
+    expect(f.puts.filter((p) => p.wolf === "a").map((p) => [p.t, p.lease])).toEqual([
+      [0, 60],
+      [10_000, 60],
+      [20_000, 60],
+      [20_000, 60],
+      [30_000, 60],
+      [40_000, 60],
+      [50_000, 60],
+      [50_000, 900],
+    ]);
+    expect(new Set(f.puts.map((p) => p.id)).size).toBe(1);
+    expect(f.puts[0]!.limit).toBe(1800);
+    expect(f.undrained).toEqual([]);
+  });
+
+  it("restarts at once when nothing runs, after holding every wolf", async () => {
+    const f = fleet({ a: { drains: true } });
+    await update(f.deps);
+    expect(f.clock.t).toBe(0);
+    expect(f.puts.map((p) => [p.hold, p.lease])).toEqual([
+      ["loops", 60],
+      ["all", 60],
+      ["all", 900],
+    ]);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("keeps chats going while a wolf without drain support is busy", async () => {
+    const f = fleet({ old: { work: until(40_000, command) }, new: { drains: true } });
+    await update(f.deps);
+    expect(f.holds("new")).toEqual([
+      ["loops", 0],
+      ["all", 40_000],
+    ]);
+    expect(f.clock.t).toBe(40_000);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("stops holding everything again when an old wolf turns busy", async () => {
+    const f = fleet({
+      old: { work: (t) => (t >= 10_000 && t < 30_000 ? [command] : []) },
+      new: { drains: true, work: until(20_000, command) },
+    });
+    await update(f.deps);
+    expect(f.holds("new")).toEqual([
+      ["loops", 0],
+      ["all", 0],
+      ["loops", 10_000],
+      ["all", 30_000],
+    ]);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("holds everything for the last 5 minutes, then restarts over what is left", async () => {
+    const f = fleet({ a: { drains: true, work: () => [loop] } });
+    await update(f.deps);
+    expect(f.holds("a")).toEqual([
+      ["loops", 0],
+      ["all", 25 * MIN],
+    ]);
+    expect(f.clock.t).toBe(30 * MIN);
+    expect(launched).toHaveLength(1);
+    expect(f.puts.at(-1)).toMatchObject({ hold: "all", lease: 900 });
+    expect(f.undrained).toEqual([]);
+  });
+
+  it("never interrupts a busy old wolf: at the limit it releases the others and stays pending", async () => {
+    const f = fleet({ old: { work: () => [command] }, new: { drains: true } });
+    const { root } = await update(f.deps);
+    expect(f.holds("new")).toEqual([
+      ["loops", 0],
+      ["all", 25 * MIN],
+    ]);
+    expect(launched).toHaveLength(0);
+    expect(f.undrained).toEqual([{ wolf: "new", id: f.puts[0]!.id, t: 30 * MIN }]);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", pendingIdle: true, blocked: "retries" });
+  });
+
+  it("interrupts a wolf that drains but stopped answering once the limit is reached", async () => {
+    const f = fleet({ a: { drains: true, work: () => [command], silent: (t) => t > 0 } });
+    await update(f.deps);
+    expect(f.clock.t).toBe(30 * MIN);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("leaves the update pending when a wolf that never answered counts as busy", async () => {
+    const f = fleet({ a: { drains: true, silent: () => true } });
+    const { root } = await update(f.deps);
+    expect(launched).toHaveLength(0);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked: "retries", waitingOn: [{ wolf: "a" }] });
+  });
+
+  it("goes back to waiting when a wolf is not drained at the last check", async () => {
+    const f = fleet({ a: { drains: true } });
+    const drain = f.deps.wolves.drain!;
+    let late = true;
+    f.deps.wolves.drain = async (n, r) => {
+      const s = await drain(n, r);
+      if (r.leaseSeconds !== 900 || !late || s === "unsupported" || !s.draining) return s;
+      late = false;
+      return { ...s, state: "waiting", waiting: [command] };
+    };
+    await update(f.deps);
+    expect(f.clock.t).toBe(10_000);
+    expect(f.puts.filter((p) => p.lease === 900)).toHaveLength(2);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("releases the wolves when the update fails", async () => {
+    launchResult = { ok: false, error: "no systemd-run" };
+    const f = fleet({ a: { drains: true }, b: { drains: true }, old: {} });
+    const { root } = await update(f.deps);
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "spawn" });
+    expect(f.undrained.map((u) => u.wolf).sort()).toEqual(["a", "b"]);
+  });
+
+  it("releases the wolves when the switch itself fails", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true } });
+    const { u, root } = mk(f.deps);
+    mkdirSync(path.join(root, "previous", "in-the-way"), { recursive: true });
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "install" });
+    expect(launched).toHaveLength(0);
+    expect(f.undrained.map((x) => x.wolf)).toEqual(["a"]);
+  });
+
+  it("releases the wolves when workerd closes during the wait, and never restarts", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true, work: () => [command] } });
+    const { u, root } = mk({ ...f.deps, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(readStatus(root)?.state).toBe("waiting-idle"));
+    await u.close();
+    expect(f.undrained.map((x) => x.wolf)).toEqual(["a"]);
+    await u.done();
+    expect(f.puts).toHaveLength(2);
+    expect(launched).toHaveLength(0);
+  });
+
+  it("keeps the hold when workerd is closed by the update's own restart", async () => {
+    const f = fleet({ a: { drains: true } });
+    const { u } = await update(f.deps);
+    await u.close();
+    expect(f.undrained).toEqual([]);
+  });
+
+  it("Restart now skips the wait without releasing the wolves", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true, work: () => [command] } });
+    const { u, root } = mk({ ...f.deps, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(readStatus(root)?.state).toBe("waiting-idle"));
+    expect(u.run({ force: true })).toMatchObject({ ok: true });
+    await u.done();
+    expect(launched).toHaveLength(1);
+    expect(f.undrained).toEqual([]);
+  });
+
+  it("Restart now renews the hold so held work does not start while the machine restarts", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true, work: () => [loop] } });
+    const { u } = mk({ ...f.deps, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(f.puts).toHaveLength(1));
+    u.run({ force: true });
+    await u.done();
+    expect(f.puts.at(-1)).toMatchObject({ hold: "all", lease: 900 });
+    expect(launched).toHaveLength(1);
+  });
+
+  it("gives the wolves a fresh chance to drain when the machine slept past the limit", async () => {
+    const f = fleet({ a: { drains: true, work: () => [command] } });
+    const sleep = f.deps.sleep;
+    let slept = false;
+    f.deps.sleep = async (ms) => {
+      await sleep(slept ? ms : 40 * MIN);
+      slept = true;
+    };
+    await update(f.deps);
+    expect(f.clock.t).toBe(41 * MIN);
+    expect(launched).toHaveLength(1);
+  });
+
+  it("keeps trying to release a wolf held for the restart when the restart fails to start", async () => {
+    launchResult = { ok: false, error: "no systemd-run" };
+    const f = fleet({ a: { drains: true, undrainFails: 3 } });
+    await update(f.deps);
+    expect(f.undrained.map((x) => x.wolf)).toEqual(["a"]);
+    expect(f.clock.t).toBeLessThanOrEqual(MIN);
+  });
+
+  it("Restart now pressed before the wait began asks no wolf to drain", async () => {
+    publish("1.1.0");
+    const f = fleet({ a: { drains: true, work: () => [command] } });
+    const { u } = mk(f.deps);
+    u.run();
+    expect(u.run({ force: true })).toMatchObject({ ok: true });
+    await u.done();
+    expect(launched).toHaveLength(1);
+    expect(f.puts).toEqual([]);
+  });
+
+  it("keeps the hold while it installs a newer release found during the wait", async () => {
+    const f = fleet({ a: { drains: true, work: until(10_000, command) } });
+    const sleep = f.deps.sleep;
+    f.deps.sleep = async (ms) => {
+      await sleep(ms);
+      publish("1.2.0");
+    };
+    const { root } = await update(f.deps);
+    expect(cur(root)).toBe("1.2.0");
+    expect(f.undrained).toEqual([]);
+    expect(new Set(f.puts.map((p) => p.id)).size).toBe(1);
+    expect(f.puts.filter((p) => p.lease === 900)).toHaveLength(2);
+  });
+
+  it("says what each wolf is finishing and when it will be interrupted, without a command's text", async () => {
+    const f = fleet({
+      a: { drains: true, work: () => [{ kind: "command", what: "rm -rf build", title: "x".repeat(200), subagent: true }, loop] },
+    });
+    let seen: UpdateStatus | undefined;
+    const root = path.join(dir, "root");
+    const sleep = f.deps.sleep;
+    f.deps.sleep = async (ms) => {
+      seen ??= readStatus(root);
+      await sleep(ms);
+    };
+    await update(f.deps);
+    expect(seen!.waitingOn).toEqual([
+      { wolf: "a", kind: "command", title: `${"x".repeat(59)}…`, subagent: true },
+      { wolf: "a", kind: "loop", title: "nightly" },
+    ]);
+    expect(seen!.waitingUntil).toBe("1970-01-01T00:30:00.000Z");
+    const state = toUpdateState(seen, { host: "h", current: "1.0.0", channel: "stable", auto: false });
+    const reported = InventoryUpdateStateSchema.parse(state);
+    expect(reported).toMatchObject({ phase: "waiting-idle", waitingUntil: "1970-01-01T00:30:00.000Z", waitingOn: seen!.waitingOn });
+  });
+
+  it("names no interrupt time while a busy old wolf would keep the update pending", async () => {
+    const f = fleet({ old: { work: () => [command] } });
+    const seen: (string | undefined)[] = [];
+    const sleep = f.deps.sleep;
+    f.deps.sleep = async (ms) => {
+      seen.push(readStatus(path.join(dir, "root"))?.waitingUntil);
+      await sleep(ms);
+    };
+    await update({ ...f.deps, idleTimeoutMs: 10_000 });
+    expect(seen).toEqual([undefined]);
   });
 });

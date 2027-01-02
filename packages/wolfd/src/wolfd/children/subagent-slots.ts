@@ -115,10 +115,10 @@ export class SlotPool {
   }
 
   /** Take a slot for `child` unless the host is full, the lock is busy, or the directory fails (reported): then false. */
-  async tryAcquire(child: string): Promise<boolean> {
+  async tryAcquire(child: string, parked = 0): Promise<boolean> {
     try {
       const r = await this.locked(() => {
-        if (this.live().length >= this.hostMax) return false;
+        if (this.live().length - parked >= this.hostMax) return false;
         this.write(child);
         return true;
       });

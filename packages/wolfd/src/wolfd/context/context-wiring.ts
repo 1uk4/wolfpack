@@ -45,6 +45,7 @@ export interface ContextModules {
   grad: GraduationHost;
   handoff: FeatureHandoff;
   loops: LoopThreads;
+  drain?: import("../lifecycle/wolf-drain.js").WolfDrain;
   cls: ClassifierOps;
   mem: MemoryHost;
   ws: WorkspaceWiring;
@@ -68,6 +69,7 @@ export function buildContext(m: ContextModules): WolfdContext {
     focusStore: m.focusStore,
     settingsStore,
     subagentCaps: () => m.subagents?.caps(),
+    drain: m.drain,
     // The wolf's chosen color is read live from wolf.yaml, so a Settings change shows without a restart.
     wolfSummary: (): WolfSummary => {
       const color = settingsStore()?.color() as ThreadColor | undefined;

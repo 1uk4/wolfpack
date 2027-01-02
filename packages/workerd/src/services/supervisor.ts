@@ -7,6 +7,8 @@ import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
 import {
+  type DrainRequest,
+  type DrainStatus,
   SIGN_IN_PIPE_ENV,
   SIGN_IN_SAVED,
   SIGN_IN_SAVING,
@@ -15,8 +17,9 @@ import {
   type WolfSendArgs,
   type WolfSendResult,
 } from "@wolfpack/protocol";
-import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
+import { UNIX_PREFIX, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
+import { drainAt, runningAt, undrainAt } from "./updater/wolf-calls.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
 import { sendToWolf } from "../adapters/send-wolf.js";
 import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";
@@ -58,7 +61,7 @@ export interface SupervisorOptions {
   systemctl?: (args: string[]) => Promise<string>;
   /** Consecutive failed restarts tolerated before a wolf is marked failed. Default 10. */
   maxRestarts?: number;
-  /** SIGTERM → SIGKILL grace on shutdown. Default 5000. */
+  /** SIGTERM → SIGKILL grace on shutdown. Default 15000: every outer stop limit (unit, plist, desktop) stays above it. */
   graceMs?: number;
   savingGraceMs?: number;
   env?: NodeJS.ProcessEnv;
@@ -72,6 +75,8 @@ export interface SupervisorOptions {
   /** Surfaced lines, already prefixed with `[name]`. Default: process.stderr. */
   log?: (line: string) => void;
 }
+
+type RestartResult = { invocation?: string; unconfirmed?: true };
 
 export interface ChildStatus {
   name: string;
@@ -123,10 +128,13 @@ class Child {
   restarts = 0;
   failures = 0;
   nextRestartAt: number | null = null;
+  launches = 0;
+  lastRestart: Promise<RestartResult> | undefined;
+  joinable: Promise<RestartResult> | undefined;
   startedAt = 0;
   saving = false;
   savedAt = 0;
-  answered?: { at: number; running: false | RunningWork[] };
+  running?: RunningWork[];
   stop: { proc: ChildProcess; done: Promise<void> } | null = null;
   rearm: (() => void) | null = null;
   timer: NodeJS.Timeout | null = null;
@@ -161,8 +169,8 @@ export class Supervisor implements WolfRegistry {
   constructor(private readonly opts: SupervisorOptions) {
     this.backoff = { baseMs: 500, capMs: 30_000, healthyResetMs: 60_000, ...opts.backoff };
     this.maxRestarts = opts.maxRestarts ?? 10;
-    this.graceMs = opts.graceMs ?? 5000;
-    this.savingGraceMs = opts.savingGraceMs ?? 15_000;
+    this.graceMs = opts.graceMs ?? 15_000;
+    this.savingGraceMs = opts.savingGraceMs ?? 17_000;
     this.command = opts.command ?? defaultWolfdCommand();
     this.transport = opts.transport ?? (opts.command ? "tcp" : "socket");
     this.wolfdUnits = opts.wolfdUnits ?? this.command.some((a) => basename(a) === "wolfd-unit.sh");
@@ -317,10 +325,11 @@ export class Supervisor implements WolfRegistry {
     c.adopted = false;
     c.nextRestartAt = null;
     c.startedAt = Date.now();
+    const launch = ++c.launches;
     if (this.transport === "socket") {
-      void this.adoptOrSpawn(c).catch((e: unknown) => {
+      void this.adoptOrSpawn(c, launch).catch((e: unknown) => {
         this.line(c, `supervisor: launch failed: ${e instanceof Error ? e.message : String(e)}`);
-        if (!this.stopping && c.state === "starting" && !c.proc) this.scheduleRestart(c);
+        if (!this.stopping && c.launches === launch && c.state === "starting" && !c.proc) this.scheduleRestart(c);
       });
       return;
     }
@@ -331,10 +340,11 @@ export class Supervisor implements WolfRegistry {
    * Socket mode: a live wolfd already answering on the wolf's socket is an orphan of a previous workerd — adopt it
    * (never a second wolfd on the same den). A socket file nobody answers on is stale: remove it, then spawn.
    */
-  private async adoptOrSpawn(c: Child): Promise<void> {
+  private async adoptOrSpawn(c: Child, launch: number): Promise<void> {
     const sock = c.config.serve.socket;
-    if (await probeSocket(sock)) {
-      if (this.stopping || c.state !== "starting") return;
+    const live = await probeSocket(sock);
+    if (this.stopping || c.launches !== launch || c.state !== "starting") return;
+    if (live) {
       c.adopted = true;
       c.url = UNIX_PREFIX + sock;
       c.state = "online";
@@ -342,7 +352,6 @@ export class Supervisor implements WolfRegistry {
       this.watchAdopted(c, sock);
       return;
     }
-    if (this.stopping) return;
     if (existsSync(sock)) {
       try {
         rmSync(sock, { force: true });
@@ -396,7 +405,7 @@ export class Supervisor implements WolfRegistry {
     c.proc = proc;
     c.saving = false;
     c.savedAt = 0;
-    c.answered = undefined;
+    c.running = undefined;
     this.listenForSignIn(c, proc, proc.stdio[3] as Socket);
     this.line(c, `supervisor: spawned pid ${proc.pid ?? "?"}`);
     this.pipeLines(c, proc.stdout!, "");
@@ -457,7 +466,18 @@ export class Supervisor implements WolfRegistry {
    * wolfd@<name>` and count as restarted only if the unit's InvocationID changed; the wrapper is re-run afterwards. Plain children are stopped
    * and spawned once: the crash restart their exit schedules is dropped. An adopted wolfd outside a unit cannot be restarted from here.
    */
-  async restartWolf(name: string): Promise<{ invocation?: string; unconfirmed?: true }> {
+  restartWolf(name: string): Promise<RestartResult> {
+    const c = this.children.get(name);
+    if (c?.joinable && !this.stopping) return c.joinable;
+    const again = () => this.restartNow(name, () => (c!.joinable = undefined));
+    const run: Promise<RestartResult> = (c?.lastRestart ? c.lastRestart.then(again, again) : again()).finally(() => {
+      if (c?.joinable === run) c.joinable = undefined;
+    });
+    if (c) c.joinable = c.lastRestart = run;
+    return run;
+  }
+
+  private async restartNow(name: string, starting: () => void): Promise<RestartResult> {
     const c = this.children.get(name);
     if (!c) throw new Error(`no such wolf ${name}`);
     if (this.stopping) throw new Error("workerd is shutting down");
@@ -470,6 +490,7 @@ export class Supervisor implements WolfRegistry {
     c.nextRestartAt = null;
     c.failures = 0;
     if (!this.wolfdUnits) {
+      starting();
       this.spawnChild(c);
       return {};
     }
@@ -480,6 +501,7 @@ export class Supervisor implements WolfRegistry {
     // The window is a couple of systemctl calls long, and the unit itself is restarted by systemd meanwhile.
     try {
       const before = await invocation(); // a failing first read throws here, before anything is restarted
+      starting();
       await sc(["restart", unit]);
       let after: string;
       try {
@@ -518,20 +540,19 @@ export class Supervisor implements WolfRegistry {
 
   async wolfRunning(name: string): Promise<false | RunningWork[]> {
     const c = this.children.get(name);
-    if (!c?.url) return false;
-    try {
-      const b = (await getJson(c.url, "/v1/wolves", 2000, Infinity, { "x-wolfpack-running": "1" })) as {
-        wolves?: { name?: string; status?: string }[];
-        running?: RunningWork[];
-      };
-      const busy = (b.wolves ?? []).some((w) => w.name === name && w.status === "busy");
-      const running = busy && (b.running ?? []).map((r) => ({ ...(r.title ? { title: r.title } : {}), ...(r.subagent ? { subagent: true } : {}) }));
-      c.answered = { at: Date.now(), running };
-      return running;
-    } catch (e) {
-      const slow = /timeout|abort/i.test(`${(e as Error).name} ${(e as Error).message}`);
-      return slow && c.answered && Date.now() - c.answered.at < 30 * 60_000 ? c.answered.running : false;
-    }
+    return c?.url ? runningAt(c.url, name, c) : false;
+  }
+
+  async wolfDrain(name: string, request: DrainRequest): Promise<DrainStatus | "unsupported"> {
+    const c = this.children.get(name);
+    if (c?.adopted && !this.wolfdUnits) return "unsupported";
+    if (!c?.url) throw new Error(`wolf ${name} is not online`);
+    return drainAt(c.url, name, request, c);
+  }
+
+  async wolfUndrain(name: string, id: string): Promise<void> {
+    const url = this.children.get(name)?.url;
+    if (url) await undrainAt(url, name, id);
   }
 
   /** F7-8: ask this wolf's wolfd to push its pooled observations for `workId` to the hub (its flushWorkObservations route). Rejects when the wolf is not online or wolfd refuses. */

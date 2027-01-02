@@ -144,6 +144,7 @@ export interface WolfdContext {
   focusStore: FocusStore;
   /** Closures over private WolfdServer state (the settings store is shared with the color field and the memory settings routes). */
   settingsStore(): WolfSettingsStore | undefined;
+  drain?: import("./lifecycle/wolf-drain.js").WolfDrain;
   subagentCaps(): { perWolf: number; perHost: number } | undefined;
   wolfSummary(): WolfSummary;
   runningThreads(): { title?: string; subagent?: true }[];

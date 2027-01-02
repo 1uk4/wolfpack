@@ -1,3 +1,4 @@
+import { DrainWaitSchema } from "../work/drain.js";
 import { z } from "zod";
 import {
   PRESENCE_CONSOLE_REPORT_EVERY_MS,
@@ -38,10 +39,19 @@ export const InventoryUpdateStateSchema = z.object({
   phase: z.enum(["waiting-idle", "restarting", "checking-health"]).optional(),
   pendingIdle: z.boolean().optional(),
   waitingOn: z
-    .array(z.object({ wolf: z.string().max(64), what: z.string().max(120).optional(), subagent: z.boolean().optional() }))
+    .array(
+      z.object({
+        wolf: z.string().max(64),
+        what: z.string().max(120).optional(),
+        subagent: z.boolean().optional(),
+        kind: DrainWaitSchema.shape.kind.optional(),
+        title: z.string().max(120).optional(),
+      }),
+    )
     .max(3)
     .optional(),
   waitingMore: z.number().int().nonnegative().optional(),
+  waitingUntil: z.string().max(64).optional(),
   blocked: z.enum(["retries", "stays"]).optional(),
   previous: z.string().max(64).nullable().optional(),
 });

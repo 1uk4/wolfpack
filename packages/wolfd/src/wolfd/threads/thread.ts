@@ -43,13 +43,15 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
+import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
+import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
 import { OwnerStops, StallWatchdog, OwnerCutFlag, ownerSteer } from "./stall-watchdog.js";
 import { textOf, unreadMessage } from "./thread-text.js";
 import { ThreadTimes } from "./thread-times.js";
-import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
+import { AttachmentError, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
   ATTACHMENT_MAX_PER_SUBMIT,
@@ -152,7 +154,7 @@ export class ThreadRuntime {
       threadId: summary.id,
       host,
       running: () => this.running,
-      lastActivity: () => this.lastActivity,
+      lastActivity: () => Math.max(this.lastActivity, conv.heldAt?.() ?? 0),
       toolsInFlight: () => this.toolsInFlight,
       toolStarts: () => this.toolStarts,
       longToolReported: () => this.longToolReported,
@@ -421,6 +423,7 @@ export class ThreadRuntime {
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
       this.lastActivity = Date.now();
     for (const ev of batch) {
+      if (this.running && replacesCut(this.messages, ev)) this.restateTurn(this.running.turnId);
       this.compaction.event(ev);
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
@@ -505,6 +508,19 @@ export class ThreadRuntime {
     return this.ownerQueue.withdraw(messageId);
   }
 
+  private restateTurn(turnId: string): void {
+    this.replay.restate({
+      type: "text-delta",
+      turnId,
+      text: turnText(this.messages),
+      id: 0,
+      threadId: this.summary.id,
+      at: new Date().toISOString(),
+      actor: { id: this.host.name, kind: "wolf" },
+    });
+    this.replay.resnapshot();
+  }
+
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
     this.resetMessages(snap.entries);
@@ -517,8 +533,7 @@ export class ThreadRuntime {
     // turn's timer restarts at the resume (the first rebase), not at the original start.
     if (initial) {
       this.emit({ type: "turn-start", turnId });
-      const partial = textOf(snap.generation?.message);
-      if (partial) this.emit({ type: "text-delta", turnId, text: partial });
+      for (const text of [turnText(withoutCut(this.messages)), textOf(snap.generation?.message)]) if (text) this.emit({ type: "text-delta", turnId, text });
     } else {
       if (this.running?.turnId !== turnId) this.times.newTurn();
       this.running = { turnId, startedAt: this.running?.turnId === turnId ? this.running.startedAt : new Date().toISOString() };
@@ -591,7 +606,7 @@ export class ThreadRuntime {
       if (ev.type === "resync") {
         if (ev.snapshot) this.rebase(ev.snapshot, false);
         if (ev.correction) this.replay.correct(ev.correction, (d) => this.emit(d));
-        this.replay.broadcast(this.replay.snapshot());
+        this.replay.resnapshot();
         this.notify();
       } else this.emit(ev);
     }
@@ -715,32 +730,14 @@ export class ThreadRuntime {
 
   /** `opts.limit` absent = the whole transcript; see `pageRange` for the paging rules. Only the page is copied/serialised. */
   detail(opts: { limit?: number; before?: string; since?: string; strip?: boolean } = {}): ThreadDetail {
-    const den = this.host.den;
-    const attachmentsOf = (m: ThreadMessage) => {
-      const list = den && m.role === "user" ? attachmentsInText(den, this.summary.id, m.text) : [];
-      return list.length ? { attachments: list } : {};
-    };
     const ownCards = this.cards.pending();
     const pendingCards = [...this.cards.pendingAll(), ...this.descendantCards()]
       .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
-    const page = pageRange(this.messages, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
-    const messages = this.messages.slice(page.start, page.end).map((m) => ({
-      ...m,
-      // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
-      ...(m.tools
-        ? {
-            tools: m.tools.map((c) => {
-              if (c.answer && this.cardOps.superseded().delete(c.callId)) this.cardOps.persistSuperseded();
-              const pr = c.answer ? undefined : this.cardOps.superseded().get(c.callId);
-              return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) };
-            }),
-          }
-        : {}),
-      ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
-      ...attachmentsOf(m),
-    }));
+    const all = this.running ? withoutCut(this.messages) : this.messages;
+    const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
+    const messages = presented(all.slice(page.start, page.end), { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
     const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
     return {
       ...this.threadSummary(),

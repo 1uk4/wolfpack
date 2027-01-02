@@ -21,8 +21,9 @@ ExecStart=/usr/bin/flock -n -E 75 /opt/wolfpack/update/oneshot.lock /usr/bin/nod
 # Worst case, one CPU, 1 hubd + up to 3 wolfd@ + workerd-wolves: a unit restart takes at most its stop (30 s) plus its start timeout (hubd 300 s,
 # the others 90 s): 330 + 3*120 + 120 = 810 s of restarts; health is one deadline of 60 s plus two settles of 6 s = 72 s; so a leg is 882 s.
 # The worst path is three legs: the update, the watchdog's own rollback, and (if the watchdog is lost after that) one more leg back: 3*882 s.
-# Download + verify + unpack: 300 s. Total 882*3 + 300 = 2946 s (49.1 min); 60 min is the margin.
-TimeoutStartSec=60min
+# Download + verify + unpack: 300 s, up to three times when a newer release appears during the wait: 900 s.
+# Before all of it the wait for working wolves: at most 1800 s. Total 1800 + 900 + 882*3 = 5346 s (89.1 min); 100 min is the margin.
+TimeoutStartSec=100min
 # Needs root (it restarts system units and writes /opt/wolfpack), so keep what hardening fits.
 NoNewPrivileges=yes
 ProtectSystem=strict

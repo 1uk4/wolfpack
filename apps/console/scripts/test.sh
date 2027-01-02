@@ -26,4 +26,4 @@ if [ -n "${CONSOLE_TEST_TIMINGS:-}" ]; then
   REPORTERS=(--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/slowest-reporter.mjs --test-reporter-destination=stdout)
 fi
 # Per-file limit; keep the default equal to CONSOLE_FILE_TIMEOUT_MS in packages/devtools/src/test-runner.ts.
-NODE_ENV=test exec "$TSX" --test --test-timeout="${CONSOLE_TEST_TIMEOUT_MS:-120000}" ${REPORTERS[@]+"${REPORTERS[@]}"} "$@"
+NODE_ENV=test exec "$TSX" --test --test-force-exit --test-timeout="${CONSOLE_TEST_TIMEOUT_MS:-120000}" ${REPORTERS[@]+"${REPORTERS[@]}"} "$@"

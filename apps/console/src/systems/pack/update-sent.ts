@@ -11,6 +11,7 @@ export interface SentEntry {
   /** Names the claim, so a late answer to an expired one cannot touch a newer send. */
   claim: number;
   error?: string;
+  waited?: boolean;
   /** Components that had already failed when this was sent: their old failure is not an answer to it. */
   oldFailed: readonly string[];
 }
@@ -21,6 +22,7 @@ export interface SentRow {
   state: string | null;
 }
 
+const WAIT_LIMIT_MS = 30 * 60_000;
 /** How long a finished machine keeps its Done chip before its entry is cleared. */
 const DONE_SHOW_MS = 30_000;
 let sent: Record<string, SentEntry> = {};
@@ -44,7 +46,7 @@ export function sentRun(e: SentEntry, rows: readonly SentRow[]): RunState {
   // Until the machine has had time to report, a failure that was there before the send still reads as running.
   const own =
     age < PENDING_UPDATE_TIMEOUT_MS ? rows.map((r) => (r.state === "failed" && e.oldFailed.includes(r.name) ? { ...r, state: "installing" } : r)) : rows;
-  return runState(e.state, own, age);
+  return runState(e.state, own, e.waited ? age - WAIT_LIMIT_MS : age);
 }
 
 const isRunning = (e: SentEntry, rows: readonly SentRow[]): boolean => ["queued", "running"].includes(sentRun(e, rows));
@@ -58,6 +60,11 @@ export function claimMachine(machine: string, rows: readonly SentRow[]): number 
   const claim = ++claims;
   publish({ ...sent, [machine]: { state: "pending", at: Date.now(), claim, oldFailed: own.filter((r) => r.state === "failed").map((r) => r.name) } });
   return claim;
+}
+
+export function noteWaiting(machine: string): void {
+  const e = sent[machine];
+  if (e && !e.waited) publish({ ...sent, [machine]: { ...e, waited: true } });
 }
 
 /** Whether a claim whose command has not gone out yet may still send it: not expired and not replaced. */
@@ -97,7 +104,7 @@ export function useSentLocks(rows: readonly SentRow[], ready: boolean): Readonly
       if (run === "failed") return [];
       // An old failure counts again from PENDING_UPDATE_TIMEOUT_MS on, with nothing else changing.
       const oldEnds = e.at + PENDING_UPDATE_TIMEOUT_MS;
-      return [wake(e.at + UPDATE_RUN_TIMEOUT_MS), ...(e.oldFailed.length > 0 && oldEnds > Date.now() ? [wake(oldEnds)] : [])];
+      return [wake(e.at + UPDATE_RUN_TIMEOUT_MS + (e.waited ? WAIT_LIMIT_MS : 0)), ...(e.oldFailed.length > 0 && oldEnds > Date.now() ? [wake(oldEnds)] : [])];
     });
     return () => timers.forEach(clearTimeout);
   }, [entries, rows, ready]);

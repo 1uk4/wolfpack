@@ -410,7 +410,7 @@ export function Sidebar({
       </>
     );
   }
-  // Phone Threads page: <main> scrolls it, so the aside grows with its content and keeps the tab bar clear itself.
+  // Phone Threads page: <main> scrolls the aside past its pane, so it keeps the tab bar clear itself; the negative margin keeps a short list from counting it twice.
   const phonePage = page && !wide;
   const wolvesOnline = wolves.filter((w) => w.online).length;
   const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0 && !byMachine?.length;
@@ -419,10 +419,11 @@ export function Sidebar({
       aria-label="Sessions"
       data-testid={page ? "sidebar-page" : "sidebar"}
       data-open="true"
+      data-bar-room={phonePage ? "" : undefined}
       style={phonePage ? { paddingBottom: "max(var(--tab-bar-h), var(--chat-bar-reserve, 0px))" } : undefined}
       className={
         page
-          ? cn("flex min-h-full w-full min-w-0 flex-col", phonePage ? "flex-none" : "flex-1")
+          ? cn("flex w-full min-w-0 flex-col", phonePage ? "-mb-(--tab-bar-h) shrink-0 grow" : "min-h-full flex-1")
           : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
       }
     >
@@ -495,7 +496,7 @@ export function Sidebar({
       <div
         ref={listBox}
         id="session-list"
-        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto")}
+        className={cn("flex grow flex-col p-2", !page && "overflow-y-auto", phonePage && "pb-[calc(var(--bar-icon-room,0px)+0.5rem)]")}
         onDragStart={(e) => {
           // A layout change inside dragstart can cancel the drag, so the Den appears a tick later.
           if (!dragsWolf(e)) return;

@@ -13,6 +13,7 @@ import { setLabel, useBackend, useRead, useWolfChanges } from "../hooks";
 import { useDemo } from "./demo";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
+import { SCROLL_ROOM } from "../../../shared/chat-bar/bar-reserve";
 
 const IconBtn = "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
 
@@ -89,7 +90,7 @@ export function ThreadWorkspacePanel({ wolf, threadId, onClose, sheet }: SlotPro
     );
   else
     body = (
-      <div className="min-h-0 flex-1 overflow-auto" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}>
+      <div className="min-h-0 flex-1 overflow-auto" data-bar-room="" style={{ paddingBottom: SCROLL_ROOM }}>
         {rows.length > 1 ? (
           <ul aria-label="Change sets" className="border-b">
             {rows.map(({ set: s, depth }) => {

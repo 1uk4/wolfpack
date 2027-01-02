@@ -8,6 +8,7 @@ import { PageLoader } from "../../../shared/ui/page-loader";
 import { StateBlock } from "../../../shared/ui/page";
 import { useRead } from "../hooks";
 import { isDenied, isOffline, type Backend } from "../hooks";
+import { SCROLL_ROOM } from "../../../shared/chat-bar/bar-reserve";
 
 const TONE = {
   add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -121,7 +122,7 @@ export function DiffView({
           <Pin className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}>
+      <div className="min-h-0 flex-1 overflow-auto" data-bar-room="" style={{ paddingBottom: SCROLL_ROOM }}>
         {body}
       </div>
     </div>

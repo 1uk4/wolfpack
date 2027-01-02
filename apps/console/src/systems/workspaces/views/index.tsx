@@ -25,6 +25,7 @@ import { BranchHealth, attentionCount } from "./branch-health";
 import { ChangesPane, Counts } from "./changes-pane";
 import { DiffView } from "./diff-view";
 import { CleanupDialog, RebuildDialog } from "./ops";
+import { SCROLL_ROOM } from "../../../shared/chat-bar/bar-reserve";
 
 type Scope = { kind: "base" } | { kind: "thread"; id: string };
 /** Writes the selection into the hash query so a reload, shared link or Back keeps it. */
@@ -157,7 +158,7 @@ function Workbench({
         <StateBlock kind="error" text={baseTree.offline ? "This machine is offline." : "The branch tree could not be loaded."} onRetry={baseTree.refresh} />
       )
     ) : baseTree.data ? (
-      <div style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }} className="min-h-0 flex-1 overflow-auto">
+      <div data-bar-room="" style={{ paddingBottom: SCROLL_ROOM }} className="min-h-0 flex-1 overflow-auto">
         <WorkspaceScope tree={scopeTree!} bare root={repoPath} fetchFile={fetchFile} listDir={listDir} onPin={(p) => pinToComposer(pinBadge(p))} />
       </div>
     ) : (
@@ -169,7 +170,8 @@ function Workbench({
     body = (
       <div data-testid="ws-changes" className="@container flex min-h-0 min-w-0 flex-1 flex-col @4xl:flex-row">
         <div
-          style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}
+          data-bar-room=""
+          style={{ paddingBottom: SCROLL_ROOM }}
           className={`min-h-0 min-w-0 overflow-auto border-b @4xl:w-[440px] @4xl:shrink-0 @4xl:border-b-0 @4xl:border-r ${path ? "@max-4xl:hidden" : ""}`}
         >
           <div className={live ? "border-b px-3 py-2" : "hidden"}>

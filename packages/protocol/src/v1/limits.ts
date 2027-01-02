@@ -20,6 +20,8 @@ export const LimitReadingSchema = z.object({
         usedPercent: z.number().min(0).max(100).nullable(),
         startsAt: Iso.nullable(),
         resetsAt: Iso.nullable(),
+        justReset: z.boolean().optional(),
+        resetAt: Iso.optional(),
       }),
     )
     .max(32),

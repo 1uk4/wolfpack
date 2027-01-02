@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LinkCmd, type LinkCmdResult } from "@wolfpack/protocol";
 import type { KeyHandler } from "../ports/key-handler.js";
 import type { Updater } from "../services/updater/updater.js";
+import { idleStatus, type UpdateStatus } from "../services/updater/status.js";
 import { canRestartSelf, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
@@ -647,6 +648,8 @@ describe("update.run / update.rollback with the bundle updater", () => {
         stateDir: dir,
         channel: () => "stable",
         wolvesIdle: async () => idle,
+        drains: () => false,
+        status: () => undefined,
       },
     });
     expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: false, code: "update_busy" });
@@ -656,6 +659,35 @@ describe("update.run / update.rollback with the bundle updater", () => {
     expect(JSON.parse(readFileSync(join(dir, "update-request.json"), "utf8"))).toEqual({ channel: "main", force: false, clearFailed: false });
     expect(calls.at(-1)).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-update@run.service"]);
     expect(await r.handle(cmd("update.run", { channel: "nightly" }))).toMatchObject({ ok: false, code: "invalid_args" });
+  });
+
+  it("root host: a draining oneshot is started while a wolf runs, and Restart now reaches the one that is waiting", async () => {
+    const dir = tmp();
+    const calls: string[][] = [];
+    let unit = "inactive";
+    let status: UpdateStatus | undefined;
+    const r = createCommandRunner({
+      rootUpdate: {
+        systemctl: async (a) => (calls.push(a), { code: 0, stdout: `${unit}\n` }),
+        stateDir: dir,
+        channel: () => "stable",
+        wolvesIdle: async () => false,
+        drains: () => true,
+        status: () => status,
+      },
+    });
+    expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: true });
+    expect(calls.at(-1)).toContain("start");
+    unit = "activating";
+    const force = join(dir, "force-restart");
+    expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: false, code: "update_busy" });
+    status = { ...idleStatus(0), state: "waiting-idle", channel: "stable", waitJob: "job-1" };
+    expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: false, code: "update_busy" });
+    expect(await r.handle(cmd("update.run", { force: true, channel: "main" }))).toMatchObject({ ok: false, code: "update_busy" });
+    expect(existsSync(force)).toBe(false);
+    expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: true });
+    expect(readFileSync(force, "utf8")).toBe("job-1");
+    expect(calls.filter((a) => a.includes("start"))).toHaveLength(1);
   });
 
   it("the polkit rule lets workerd-wolves start only the run and rollback oneshot instances", () => {

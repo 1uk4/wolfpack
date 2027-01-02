@@ -18,6 +18,7 @@ import {
   type Conversation,
   type Extension,
   type Submission,
+  type TaskId,
   type UserInput,
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -38,6 +39,7 @@ import type { EngineEvent, EngineSnapshot } from "./events.js";
 import { engineVersion } from "./version.js";
 import { steerConversation, stopConversation } from "./interrupt.js";
 import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
+import { createDrainGate, type DrainGate } from "./drain-gate.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
 import { requestMarkExtension } from "./request-mark.js";
 import { anthropicWithAddedModels } from "../providers/anthropic.js";
@@ -45,7 +47,7 @@ import { anthropicWithAddedModels } from "../providers/anthropic.js";
 const ctx = BACKGROUND_CONTEXT;
 /** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
 export { CUT_NOTE_KIND, STOP_FINAL_KIND };
-function fallbackEntry(line: string) {
+function fallbackEntry(line: string, model = "stop-fallback") {
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
   return {
     kind: "pi.assistant",
@@ -55,7 +57,7 @@ function fallbackEntry(line: string) {
         content: [{ type: "text", text: line }],
         api: "wolfpack",
         provider: "wolfpack",
-        model: "stop-fallback",
+        model,
         usage: zero,
         stopReason: "stop",
         timestamp: Date.now(),
@@ -138,6 +140,7 @@ export interface EngineConversation {
    * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
    */
   withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
+  heldAt?(): number | undefined;
   /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
   abort(opts?: { stop?: boolean }): Promise<void>;
   configure(opts: ConfigureOptions): Promise<void>;
@@ -169,6 +172,7 @@ export interface WolfEngine {
     createOwned(ownerId: string, init?: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
     /** Terminate a subagent's owner task (it is abort-marked and ends `aborted`); the owned conversation's work is aborted with it. */
     releaseOwner(taskId: string): Promise<void>;
+    halt(ids: readonly string[], unsent?: (id: string, dropped: readonly string[]) => string | undefined): Promise<void>;
     /** The id the model provider sees as the conversation's stream `sessionId` (undefined until its first request). */
     providerSessionId(id: string): Promise<string | undefined>;
   };
@@ -180,8 +184,9 @@ export interface WolfEngine {
   /** Names of every tool the installed extensions register (what a conversation with no `tools` selection is offered). */
   toolNames(): string[];
   setCompactionStartAt(startAt: number | undefined): void;
+  readonly drain: DrainGate;
   /** Continue interrupted work. Call on every start. */
-  resume(): void;
+  resume(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -193,6 +198,12 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const registry = createRegistry();
   for (const ext of opts.extensions ?? []) registry.install(ext);
   registry.install(subagentOwnerExtension);
+  let written: (tasks: readonly TaskId[]) => void = () => {};
+  const drain = createDrainGate({
+    settled: (task) => harness.waitForTask(task, ctx),
+    onCommit: (listener) => (written = listener),
+  });
+  registry.install(drain.extension);
   registry.install(requestMarkExtension);
   const cutLog = createCutLog();
   registry.install(cutLog.extension);
@@ -241,6 +252,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const defaultCwd = opts.cwd ?? process.cwd();
   let compaction = opts.compaction;
   let compactionNow = compactionSettings(models, compaction);
+  const notices: (() => Promise<void>)[] = [];
   const harness = await Harness.open(
     storage,
     {
@@ -252,6 +264,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
     },
     ctx,
   );
+
+  harness.subscribeCommits((commit) => written(commit.changes.flatMap((c) => (c.type === "task" ? [c.value.id] : []))));
 
   const detachReader = attachConversationReader(harness, dirname(storagePath));
 
@@ -296,6 +310,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
     let steerChain: Promise<unknown> = Promise.resolve();
     return {
       id: String(conv.id),
+      heldAt: () => drain.heldAt(String(conv.id)),
 
       async compact(instructions) {
         const id = String(conv.id);
@@ -494,11 +509,34 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async releaseOwner(taskId) {
         await harness.abortTask(Number(taskId) as never, ctx);
       },
+      async halt(ids, unsent) {
+        if (!ids.length) return;
+        const { tasks, submissions } = await harness.inspect(ctx);
+        for (const id of ids) {
+          const conversationId = Number(id) as never;
+          const dropped: string[] = [];
+          for (const s of submissions) {
+            if (s.conversationId !== conversationId || s.status !== "queued") continue;
+            await harness.abortSubmission(s.id, ctx, conversationId);
+            dropped.push(String(s.id));
+          }
+          for (const { record } of tasks) if (record.conversationId === conversationId) await harness.abortTask(record.id, ctx);
+          const line = unsent?.(id, dropped);
+          if (!line) continue;
+          const halted = tasks.filter(({ record }) => record.conversationId === conversationId).map(({ record }) => record.id);
+          notices.push(async () => {
+            await Promise.all(halted.map((task) => harness.waitForTask(task, ctx)));
+            const conv = await harness.conversation(conversationId, ctx);
+            await conv?.submit({ type: "write", entry: fallbackEntry(line, "notice") }, ctx);
+          });
+        }
+      },
       async providerSessionId(id) {
         return (await harness.snapshot(ProviderDoc, Number(id) as never, ctx))?.sessionId;
       },
     },
     harness,
+    drain,
     toolNames: () =>
       registry
         .snapshot()
@@ -509,7 +547,10 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       compaction = { ...rest, ...(startAt !== undefined ? { startAt } : {}) };
       compactionNow = compactionSettings(models, compaction);
     },
-    resume: () => harness.resume(),
+    resume: async () => {
+      harness.resume();
+      await Promise.all(notices.splice(0).map((say) => say()));
+    },
     close: async () => {
       detachReader();
       await harness.close(ctx);

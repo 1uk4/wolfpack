@@ -108,6 +108,7 @@ for (const r of [
 // The loose routes (v1/routes.ts `loose`): each needs a real id so a 404 means a missing route.
 for (const r of [
   "GET /v1/wolves/:name/settings",
+  "GET /v1/wolves/:name/drain",
   "GET /v1/wolves/:name/system-maps",
   "GET /v1/wolves/:name/prompts/:id",
   "GET /v1/wolves/:name/session-sizes",

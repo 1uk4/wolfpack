@@ -30,6 +30,7 @@ import {
 } from "@wolfpack/engine/turn";
 import { answerValue, survivesMessage } from "../cards/cards.js";
 import { stripSkillBlock } from "@wolfpack/engine/notices/skill-block.js";
+import { blocksOf, markCut, settleCut } from "./transcript/cut-reply.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
@@ -152,11 +153,6 @@ function capArgs(args: unknown): unknown {
   return cut ? { ...obj, _truncated: true } : obj;
 }
 
-function blocksOf(entry: Entry): Array<{ type: string; text?: string; id?: string; name?: string; arguments?: unknown }> {
-  const msg = entry.model?.[0] as { content?: unknown } | undefined;
-  return Array.isArray(msg?.content) ? (msg!.content as never) : [];
-}
-
 /**
  * Round identity of each folded call (the assistant entry's own timestamp). A call repeats only when the SAME round
  * is delivered again under another entry id; providers that reuse ids across rounds (DeepSeek's per-response
@@ -168,6 +164,7 @@ const callFullArgs = new WeakMap<object, unknown>();
 
 /** Fold one engine entry into the list: user/assistant messages (rounds merged), tool results onto their call. */
 export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date = () => new Date()): void {
+  settleCut(list, entry);
   if (entry.kind === COMPACTION_KIND) {
     // A compaction marker: its own row (assistant role, empty text) so paging and ordering need no new machinery.
     const msg = entry.model?.[0] as { timestamp?: number } | undefined;
@@ -182,7 +179,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     return;
   }
   if (entry.kind === "pi.assistant") {
-    const msg = entry.model?.[0] as { timestamp?: number } | undefined;
+    const msg = entry.model?.[0] as { timestamp?: number; stopReason?: string; model?: string } | undefined;
     if (!msg) return;
     const blocks = blocksOf(entry);
     const roundText = blocks
@@ -199,10 +196,11 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     if (roundText === "" && calls.length === 0) return;
     const last = list.at(-1);
     const target: ThreadMessage =
-      last && last.role === "assistant" && !last.compaction
+      last && last.role === "assistant" && !last.compaction && msg.model !== "notice"
         ? last
         : { id: `entry-${entry.id}`, role: "assistant", text: "", at: (typeof msg.timestamp === "number" ? new Date(msg.timestamp) : now()).toISOString() };
     if (target !== last) list.push(target);
+    if (msg.stopReason === "aborted") markCut(list, target, target !== last);
     const base = roundText === "" ? target.text.length : target.text === "" ? 0 : target.text.length + 2;
     let before = 0;
     for (const b of blocks) {

@@ -197,6 +197,9 @@ const EXPECTED = [
   // Memory
   "POST /v1/contributions",
   "GET /v1/contributions",
+  "PUT /v1/wolves/:name/drain",
+  "GET /v1/wolves/:name/drain",
+  "DELETE /v1/wolves/:name/drain",
   "GET /v1/wolves/:name/memory/status",
   "GET /v1/wolves/:name/memory/topics",
   "GET /v1/wolves/:name/memory/observations",

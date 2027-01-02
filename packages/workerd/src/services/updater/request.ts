@@ -3,7 +3,7 @@
  * writes this file in its own state dir and starts `wolfpack-update@run.service` (polkit). The oneshot PARSES it, never executes it, and rejects
  * anything but exactly these fields: the bundle URL and sha come from the manifest, never from the request.
  */
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export interface UpdateRequest {
@@ -30,31 +30,47 @@ export function parseUpdateRequest(text: string): { ok: true; request: UpdateReq
   return { ok: true, request: { channel: o.channel, force: o.force, clearFailed: o.clearFailed } };
 }
 
-/** Atomic write (temp file + rename) so the oneshot never reads half a request. */
-export function writeUpdateRequest(stateDir: string, r: UpdateRequest): string {
+export const DRAINING_ONESHOT = "wolfpack-oneshot-drains-wolves";
+
+export function oneshotDrains(root: string): boolean {
+  try {
+    return readFileSync(path.join(root, "update", "core.mjs"), "utf8").includes(DRAINING_ONESHOT);
+  } catch {
+    return false;
+  }
+}
+
+function writeAtomic(stateDir: string, name: string, text: string): string {
   mkdirSync(stateDir, { recursive: true });
-  const file = path.join(stateDir, REQUEST_FILE);
+  const file = path.join(stateDir, name);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ channel: r.channel, force: r.force, clearFailed: r.clearFailed }) + "\n", { mode: 0o600 });
+  writeFileSync(tmp, text, { mode: 0o600 });
   renameSync(tmp, file);
   return file;
 }
+
+/** Atomic write (temp file + rename) so the oneshot never reads half a request. */
+export function writeUpdateRequest(stateDir: string, r: UpdateRequest): string {
+  return writeAtomic(stateDir, REQUEST_FILE, JSON.stringify({ channel: r.channel, force: r.force, clearFailed: r.clearFailed }) + "\n");
+}
+
+const FORCE_FILE = "force-restart";
+export const writeForceRestart = (stateDir: string, job: string): void => void writeAtomic(stateDir, FORCE_FILE, job);
+export function takeForceRestart(stateDir: string, ownerUid?: number): string | undefined {
+  const r = takeFile(path.join(stateDir, FORCE_FILE), ownerUid);
+  return r.ok ? r.text : undefined;
+}
 const MAX_REQUEST_BYTES = 1024;
 
-/**
- * Root side: reads the request from a directory the workerd user can write. Opens without following a link and without blocking (a FIFO would hang
- * a plain open), requires a regular file of at most 1 KiB owned by `ownerUid` (when given), reads it, and UNLINKS it before anyone acts on it: a
- * replayed start finds no file and gets the plain defaults (no force, no clearFailed). Nothing from a refused file is echoed.
- * `missing` = no request file (a replay or a hand start); that is a plain run.
- */
-export function takeUpdateRequest(stateDir: string, ownerUid?: number): { ok: true; request: UpdateRequest; missing: boolean } | { ok: false; error: string } {
-  const file = path.join(stateDir, REQUEST_FILE);
+type Taken = { ok: true; text: string } | { ok: false; missing?: true; error: string };
+
+function takeFile(file: string, ownerUid?: number): Taken {
   let fd: number;
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return { ok: true, request: { channel: "stable", force: false, clearFailed: false }, missing: true };
+    if (code === "ENOENT") return { ok: false, missing: true, error: "there is no request" };
     return { ok: false, error: "the request file cannot be opened (a link?)" };
   }
   try {
@@ -64,8 +80,7 @@ export function takeUpdateRequest(stateDir: string, ownerUid?: number): { ok: tr
     if (ownerUid !== undefined && st.uid !== ownerUid) return { ok: false, error: "the request is not owned by the workerd user" };
     const buf = Buffer.alloc(MAX_REQUEST_BYTES + 1);
     const n = readSync(fd, buf, 0, buf.length, 0);
-    const r = parseUpdateRequest(buf.subarray(0, n).toString("utf8"));
-    return r.ok ? { ...r, missing: false } : r;
+    return { ok: true, text: buf.subarray(0, n).toString("utf8") };
   } finally {
     closeSync(fd);
     try {
@@ -74,4 +89,20 @@ export function takeUpdateRequest(stateDir: string, ownerUid?: number): { ok: tr
       /* gone */
     }
   }
+}
+
+/**
+ * Root side: reads the request from a directory the workerd user can write. Opens without following a link and without blocking (a FIFO would hang
+ * a plain open), requires a regular file of at most 1 KiB owned by `ownerUid` (when given), reads it, and UNLINKS it before anyone acts on it: a
+ * replayed start finds no file and gets the plain defaults (no force, no clearFailed). Nothing from a refused file is echoed.
+ * `missing` = no request file (a replay or a hand start); that is a plain run.
+ */
+export function takeUpdateRequest(stateDir: string, ownerUid?: number): { ok: true; request: UpdateRequest; missing: boolean } | { ok: false; error: string } {
+  const taken = takeFile(path.join(stateDir, REQUEST_FILE), ownerUid);
+  if (!taken.ok) {
+    if (taken.missing) return { ok: true, request: { channel: "stable", force: false, clearFailed: false }, missing: true };
+    return { ok: false, error: taken.error };
+  }
+  const r = parseUpdateRequest(taken.text);
+  return r.ok ? { ...r, missing: false } : r;
 }

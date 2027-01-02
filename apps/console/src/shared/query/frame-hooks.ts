@@ -26,6 +26,17 @@ export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
   return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
 }
 
+export interface ThreadLookup {
+  thread: AnyThreadSummary | undefined;
+  gone: boolean;
+  pending: boolean;
+}
+export function useThreadLookup(threadId: string | null): ThreadLookup {
+  const api = useRuntime().client.api;
+  const q = useServiceQuery(threadId ? queries.loopThread(api, threadId) : null);
+  return { thread: q.data ?? undefined, gone: q.data === null, pending: q.isLoading && q.isFetching };
+}
+
 export function useSaveWolfSettings() {
   return useServiceMutation(mutations.putWolfSettings(useRuntime().client.api));
 }

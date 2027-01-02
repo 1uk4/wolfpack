@@ -36,6 +36,7 @@ import { MemoryHost } from "./memory/memory-ops.js";
 import { FocusOps } from "./focus/focus-ops.js";
 import { SettingsOps } from "./lifecycle/settings-ops.js";
 import { LoopThreads } from "./loops/loop-thread.js";
+import { WolfDrain } from "./lifecycle/wolf-drain.js";
 import { FeatureHandoff } from "./threads/feature-handoff.js";
 import { ClassifierOps } from "./focus/classifier-ops.js";
 import { wireChildren } from "./children/child-host.js";
@@ -129,7 +130,17 @@ export class WolfServer {
       dropChangeSets: (ids) => ws.dropChangeSets(ids),
     });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
-    const loops = new LoopThreads({
+    const drain: WolfDrain | undefined = opts.drain
+      ? new WolfDrain({
+          gate: opts.drain,
+          threads,
+          children: () => registry.childSet,
+          loops: () => loops,
+          merging: () => this.subagents?.merging() ?? [],
+        })
+      : undefined;
+    const loops: LoopThreads = new LoopThreads({
+      draining: () => !!drain?.draining,
       name,
       opts,
       threads,
@@ -141,7 +152,20 @@ export class WolfServer {
       effectiveModel: (t, stored) => settings.effectiveModelView(t, stored),
     });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
-    this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
+    this.subagents = wireChildren({
+      name,
+      opts,
+      settleMs,
+      focusStore,
+      threads,
+      emit,
+      registry,
+      classifier: () => cls.classifier,
+      ws,
+      handoff,
+      holdsStart: (id) => !!drain?.holdsStart(id),
+      parked: (id) => !!drain?.parked(id),
+    });
     handoff.installBridges();
     registry.makeThread(
       { id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) },
@@ -185,6 +209,7 @@ export class WolfServer {
       grad,
       handoff,
       loops,
+      drain,
       cls,
       mem,
       ws,
@@ -238,6 +263,7 @@ export class WolfServer {
         handoffRows.close();
         messageRows.close();
       },
+      cutOffChildren: (id) => this.subagents?.cutOff(id) ?? [],
       recoverChildren: async () => {
         registry.markRestored();
         await this.subagents?.recover();

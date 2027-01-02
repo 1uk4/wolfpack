@@ -85,6 +85,8 @@ const states = (): Connection[] => [
   connection("cn-unreachable", "unreachable.example.com", { state: "key_failed", failure: failed("unreachable") }),
   connection("cn-private", "tools.internal.example", { url: "http://tools.internal.example/mcp", state: "key_failed", failure: failed("private_network") }),
   connection("cn-replace", "replace.example.com", { failure: failed("rejected_key") }),
+  connection("cn-lost", "lost.example.com", { state: "key_failed", failure: failed("bad_seal") }),
+  connection("cn-lost-new", "lost-new.example.com", { failure: failed("bad_seal") }),
   connection("cn-leaving", "leaving.example.com", { state: "disconnecting" }),
 ];
 

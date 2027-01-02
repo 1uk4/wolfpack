@@ -5,6 +5,7 @@
  * Order and health: adapters.ts systemdSystemAdapter, watchdog.ts. Everything is one after another (one CPU).
  */
 import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,7 +14,10 @@ import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/clien
 import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
 import { UpdateError, allowedManifestOverride, inspectTar, sha256File, unpack } from "./bundle.js";
 import { bundleVersionOf, safeVersion, switchTo, versionsDir } from "./layout.js";
-import { takeUpdateRequest } from "./request.js";
+import { DRAINING_ONESHOT, takeForceRestart, takeUpdateRequest } from "./request.js";
+import { drainAt, runningAt, undrainAt, type WolfMemo } from "./wolf-calls.js";
+import type { Wolves } from "./fleet-drain.js";
+import { UNIX_PREFIX } from "../../adapters/socket.js";
 import { readStatus, writeStatus } from "./status.js";
 import { createUpdater, type Channel } from "./updater.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
@@ -38,6 +42,10 @@ export interface RootUpdateOptions {
   unitWasActive?: (unit: string) => Promise<boolean>;
   /** Runs the watchdog (tests). Default: the watchdog script as a child of this oneshot. */
   watchdog?: (cfg: WatchdogConfig) => Promise<{ code: number | null; signal: string | null; error?: string }>;
+  runDir?: string;
+  idleTimeoutMs?: number;
+  idlePollMs?: number;
+  forcePollMs?: number;
   settleMs?: number;
   healthTimeoutMs?: number;
   log?: (m: string) => void;
@@ -51,10 +59,32 @@ const defaultWasActive = (unit: string): Promise<boolean> =>
     }),
   );
 
-/** 0 = healthy (or a finished dry run), 2 = rolled back, 1 = anything else. */
+const wolfName = (unit: string): string | undefined => /^wolfd@(.+)\.service$/.exec(unit)?.[1];
+const wolfSocket = (runDir: string, name: string): string => path.join(runDir, `wolfd-${name}`, "serve.sock");
+
+function socketWolves(runDir: string, units: () => string[]): Wolves {
+  const memos = new Map<string, WolfMemo>();
+  const url = (name: string) => `${UNIX_PREFIX}${wolfSocket(runDir, name)}`;
+  const memo = (name: string) => memos.get(name) ?? memos.set(name, {}).get(name)!;
+  return {
+    names: () => units().flatMap((u) => wolfName(u) ?? []),
+    busy: (name) => runningAt(url(name), name, memo(name)),
+    drain: (name, request) => drainAt(url(name), name, request, memo(name)),
+    undrain: (name, id) => undrainAt(url(name), name, id),
+  };
+}
+
+/** 0 = healthy, a finished dry run or an update left pending, 2 = rolled back, 1 = anything else. */
 export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   const log = o.log ?? ((m: string) => console.log(m));
   const adapter = o.adapter ?? systemdSystemAdapter();
+  const runDir = o.runDir ?? "/run";
+  let owner: { uid: number; gid: number } | undefined;
+  try {
+    owner = statSync(o.stateDir);
+  } catch {
+    /* no state dir: nothing to check against */
+  }
   let channel: Channel = "stable";
   let source = "request";
   let force = false;
@@ -75,13 +105,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     if (!fromSubscription()) return 1;
   } else if (o.instance === "run") {
     // workerd's request: read once, never followed through a link, unlinked at once. No file = a replayed start = a plain run.
-    let uid: number | undefined;
-    try {
-      uid = statSync(o.stateDir).uid;
-    } catch {
-      /* no state dir: nothing to check against */
-    }
-    const r = takeUpdateRequest(o.stateDir, uid);
+    const r = takeUpdateRequest(o.stateDir, owner?.uid);
     if (!r.ok) {
       log(`refusing the update request: ${r.error}`);
       return 1;
@@ -122,7 +146,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
           { host: o.hubd.host, port: o.hubd.port, path: "/healthz" },
           { host: o.hubd.host, port: o.hubd.port, path: "/", contains: "<" }, // the console index is served
         ],
-        sockets: units.filter((u) => u.startsWith("wolfd@")).map((u) => `/run/wolfd-${u.slice(6, -".service".length)}/serve.sock`),
+        sockets: units.flatMap((u) => wolfName(u) ?? []).map((n) => wolfSocket(runDir, n)),
       },
     };
     const res = o.watchdog ? await o.watchdog(full) : await spawnWatchdog(full);
@@ -163,11 +187,18 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
       });
     return { ok: true };
   };
+  log(DRAINING_ONESHOT);
+  const waitJob = randomBytes(8).toString("hex");
   const updater = createUpdater({
     root: o.root,
     adapter,
     manifestUrl: (c) => o.manifestUrlOverride ?? (c === "main" ? DEFAULT_MAIN_MANIFEST_URL : DEFAULT_MANIFEST_URL),
-    subscription: () => ({ channel, mode: "button", runtime: "bundle" }),
+    subscription: () => ({ channel, mode: "off", runtime: "bundle" }), // "off": nothing on a root host retries a pending update
+    wolves: socketWolves(runDir, () => adapter.unitsFor(o.root)),
+    waitJob,
+    ...(owner ? { statusReader: owner.gid } : {}),
+    ...(o.idleTimeoutMs !== undefined ? { idleTimeoutMs: o.idleTimeoutMs } : {}),
+    ...(o.idlePollMs !== undefined ? { idlePollMs: o.idlePollMs } : {}),
     ownDir: existsSync(path.join(o.root, "wolfpack")) ? path.join(o.root, "wolfpack") : versionsDir(o.root), // a first install has no link yet
     host: "127.0.0.1",
     port: o.workerdPort,
@@ -175,20 +206,26 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     dryRun: o.dryRun,
     ...(o.settleMs !== undefined ? { settleMs: o.settleMs } : {}),
     ...(o.healthTimeoutMs !== undefined ? { healthTimeoutMs: o.healthTimeoutMs } : {}),
-    // workerd checked every wolf was idle (or force) before it wrote the request; the oneshot only switches, restarts and checks health.
     log,
   });
   mkdirSync(versionsDir(o.root), { recursive: true });
   updater.init();
+  const forced = () => takeForceRestart(o.stateDir, owner?.uid);
+  forced();
   const r = o.instance === "rollback" ? updater.rollback() : updater.run({ force, clearFailed, trigger: "button" }); // no channel arg: the oneshot never takes an explicit channel switch (a downgrade);
   if (!r.ok) {
     log(`${rootUpdateUnit(o.instance)}: ${r.message}`);
     return 1;
   }
+  const poll = setInterval(() => {
+    if (forced() === waitJob) updater.run({ force: true });
+  }, o.forcePollMs ?? 1_000);
   await updater.done();
+  clearInterval(poll);
+  forced();
   const st = readStatus(o.root);
   log(`update: ${st?.state ?? "unknown"}${st?.error ? ` (${st.error})` : ""}`);
-  return st?.state === "healthy" || st?.state === "idle" ? 0 : st?.state === "rolled-back" ? 2 : 1;
+  return st?.state === "healthy" || st?.state === "idle" || st?.state === "waiting-idle" ? 0 : st?.state === "rolled-back" ? 2 : 1;
 }
 
 /**

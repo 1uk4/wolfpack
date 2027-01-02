@@ -3,6 +3,8 @@ import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { memory } from "../adapters/memory.js";
 import { HttpError } from "../http-error.js";
+import type { CutOffChild } from "../children/child-recover.js";
+import { QueuedInputs } from "../threads/queue/held-store.js";
 import type { ThreadRuntime, WolfEventDraft } from "../threads/thread.js";
 import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
@@ -39,6 +41,7 @@ export interface LoopThreadDeps {
   /** Mark a thread closed read-only history (keeps the record). */
   close(t: ThreadRuntime, reason: string): void;
   effectiveModel?: EffectiveModel;
+  draining?: () => boolean;
   /** Closed run threads kept per loop (default 50). */
   keep?: number;
   /** Read the loop item; undefined reason-less = unreadable. Default: the Work API. */
@@ -96,6 +99,8 @@ async function defaultReadItem(work: WolfServerOptions["work"], workId: string):
   };
 }
 
+const isCutOff = (r: SavedThread): boolean => r.kind === "loop" && !r.closedReason;
+
 interface ActiveRun {
   runId: string;
   threadId: string;
@@ -106,10 +111,24 @@ export class LoopThreads {
   /** Runs in flight, by work item: one run per loop at a time. */
   private readonly active = new Map<string, ActiveRun>();
 
+  private readonly reporting = new Set<string>();
+
   /** Saved run threads being opened again, by thread id: concurrent requests share one load. */
   private readonly restoring = new Map<string, Promise<void>>();
 
   constructor(private readonly d: LoopThreadDeps) {}
+
+  isRunning(threadId: string): boolean {
+    return [...this.active.values()].some((a) => a.threadId === threadId);
+  }
+
+  waiting(): { kind: "loop"; title?: string }[] {
+    const ids = [...[...this.active.values()].map((a) => a.threadId), ...this.reporting];
+    return ids.map((id) => {
+      const title = this.d.threads.get(id)?.summary.title;
+      return { kind: "loop", ...(title ? { title } : {}) };
+    });
+  }
 
   /**
    * A saved run thread is not attached at startup (up to 50 per loop): the first request for it opens it as read-only history.
@@ -190,9 +209,10 @@ export class LoopThreads {
     if (!den || !conversations) return { status: "unavailable", reason: "this wolf cannot host loop threads" };
     if (!memory().isWorkId(workId)) return { status: "unavailable", reason: "malformed work item id" };
     if (this.active.has(workId)) return { status: "already_running" };
-    if (a.whenBusy === "wait" && this.d.threads.get(this.d.homeId)?.isRunning) return { status: "busy" };
     const id = loopThreadId(this.d.name, workId, runId);
     if (this.d.threads.has(id)) return { status: "already_running" };
+    if (this.d.draining?.()) return { status: "busy" };
+    if (a.whenBusy === "wait" && this.d.threads.get(this.d.homeId)?.isRunning) return { status: "busy" };
     // Reserve before the first await: a second dispatch for this loop must see it.
     const slot: ActiveRun = { runId, threadId: id, finish: () => {} };
     this.active.set(workId, slot);
@@ -258,6 +278,7 @@ export class LoopThreads {
         clearTimeout(timer);
         clearTimeout(recheck);
         unobserve();
+        this.reporting.add(id);
         release();
         const { ran } = model; // Read now: a model still being switched to has run nothing, so don't report it.
         void (async () => {
@@ -269,6 +290,7 @@ export class LoopThreads {
           } finally {
             await this.report(workId, runId, { status, summary: clip(text), ...(needsYou ? { needsYou } : {}), ...ran }).catch(onError);
             await this.prune(workId).catch(onError);
+            this.reporting.delete(id);
           }
         })();
       };
@@ -377,13 +399,32 @@ export class LoopThreads {
     return ids;
   }
 
+  async halt(rows: SavedThread[], cutOffChildren: (threadId: string) => CutOffChild[]): Promise<void> {
+    const threadOf = new Map<string, string>();
+    for (const r of rows.filter(isCutOff)) {
+      threadOf.set(String(r.conversationId), r.id);
+      for (const c of cutOffChildren(r.id)) threadOf.set(c.conversationId, c.threadId);
+    }
+    await this.d.opts.conversations?.halt?.([...threadOf.keys()], (id, dropped) => this.unsent(threadOf.get(id)!, dropped));
+  }
+
+  private unsent(threadId: string, dropped: readonly string[]): string | undefined {
+    const queued = new QueuedInputs(this.d.opts.den, threadId);
+    queued.load();
+    const typed = dropped.flatMap((id) => {
+      const item = queued.get(Number(id));
+      queued.delete(Number(id));
+      return item?.typed?.filter(Boolean) ?? [];
+    });
+    return typed.length ? `Not sent, because wolfd restarted and the loop run ended: ${JSON.stringify(typed.join("\n\n"))}` : undefined;
+  }
+
   /** Boot: a saved loop thread without a closing reason lost its run to a wolfd restart. Runs in the background: report failed first, then mark it closed (marked closed even if the report failed; the hub's cap safety net covers that). */
   recoverSaved(rows: SavedThread[]): void {
     const den = this.d.opts.den;
     if (!den) return;
     const onError = (e: unknown) => this.d.opts.onError?.(e);
-    for (const r of rows) {
-      if (r.kind !== "loop" || r.closedReason) continue;
+    for (const r of rows.filter(isCutOff)) {
       void (async () => {
         try {
           if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED, ...r.ran });

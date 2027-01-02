@@ -22,6 +22,7 @@ const meta = (name: string, revision: number, t: string, by = "owner") => ({
 function fakeApi(opts: { owner?: boolean; putFails?: { code: "conflict" | "engine_error"; status: number } } = {}) {
   const s = {
     doc: meta("instructions", 2, "rules v2"),
+    rules: null as ReturnType<typeof meta> | null,
     standards: [meta("git", 1, "git rules")],
     puts: [] as { name: string; text: string; basedOnRevision: number }[],
     deletes: [] as unknown[],
@@ -32,17 +33,20 @@ function fakeApi(opts: { owner?: boolean; putFails?: { code: "conflict" | "engin
       get: async () => ({ id: "wolfpack", name: "wolfpack", instructionsSource: "hub", shape: null }),
       instructionsList: async () => {
         s.lists++;
-        return { instructions: s.doc, standards: s.standards };
+        return { instructions: s.doc, standards: s.rules ? [...s.standards, s.rules] : s.standards };
       },
-      instructionsGet: async () => s.doc,
+      instructionsGet: async (a: { path: { name: string } }) => (a.path.name === "rules" ? s.rules : s.doc),
       instructionsRevisions: async () => ({ items: [meta("instructions", 1, "rules v1"), s.doc], next: null }),
       instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
         if (opts.owner === false) throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
         if (opts.putFails) throw new V1ClientError(opts.putFails.code, "boom", undefined, undefined, opts.putFails.status);
         s.puts.push({ name: a.path.name, ...a.body });
-        if (a.body.basedOnRevision !== s.doc.revision) throw new V1ClientError("conflict", "stale", undefined, undefined, 409);
-        s.doc = meta("instructions", s.doc.revision + 1, a.body.text);
-        return { revision: s.doc.revision };
+        const rules = a.path.name === "rules";
+        if (a.body.basedOnRevision !== ((rules ? s.rules : s.doc)?.revision ?? 0)) throw new V1ClientError("conflict", "stale", undefined, undefined, 409);
+        const next = meta(a.path.name, a.body.basedOnRevision + 1, a.body.text);
+        if (rules) s.rules = next;
+        else s.doc = next;
+        return { revision: next.revision };
       },
       instructionsDelete: async (a: unknown) => {
         s.deletes.push(a);
@@ -69,15 +73,60 @@ const click = async (b: HTMLButtonElement | undefined, host?: Element) => {
   });
 };
 
+const editor = (host: Element, name: string) => host.querySelector(`[role="group"][aria-label="${name}"]`) as HTMLElement;
+const box = (host: Element, name = "Instructions") => editor(host, name).querySelector("textarea") as HTMLTextAreaElement;
+const save = (host: Element, name = "Instructions") => button(editor(host, name), /^save$/i);
+
+describe("workspace rules editor (work-wolfpack-QezgbNu)", () => {
+  it("sits above the instructions, starts empty, and a stale save shows what the hub holds", async () => {
+    const f = fakeApi();
+    const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
+    assert.ok(m.host.querySelector("textarea") === box(m.host, "Workspace rules"));
+    assert.match(text(editor(m.host, "Workspace rules")), /Added to the project's own rules\. Every wolf working here follows them\./);
+    assert.match(text(editor(m.host, "Workspace rules")), /No workspace rules yet/);
+    await type(box(m.host, "Workspace rules"), "mine");
+    f.s.rules = meta("rules", 1, "theirs", "alice");
+    await click(save(m.host, "Workspace rules"));
+    assert.match(text(editor(m.host, "Workspace rules")), /Changed elsewhere[\s\S]*theirs/);
+    await click(button(m.host, /overwrite with mine/i));
+    assert.deepEqual(f.s.puts[1], { name: "rules", text: "mine", basedOnRevision: 1 });
+  });
+
+  it("keeps the revision an edit started from when a newer one arrives, so Save does not replace it", async () => {
+    const f = fakeApi();
+    f.s.rules = meta("rules", 1, "first");
+    const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
+    await type(box(m.host, "Workspace rules"), "mine");
+    f.s.rules = meta("rules", 2, "theirs", "alice");
+    await act(async () => {
+      m.hub.emit("workspace.instructions", "workspace.instructions-changed", { data: { workspace: "wolfpack" } });
+      await tick(350);
+    });
+    assert.equal(box(m.host, "Workspace rules").value, "mine");
+    await click(save(m.host, "Workspace rules"));
+    assert.deepEqual(f.s.puts, [{ name: "rules", text: "mine", basedOnRevision: 1 }]);
+    assert.match(text(editor(m.host, "Workspace rules")), /Changed elsewhere[\s\S]*theirs/);
+  });
+
+  it("does not list the rules as a standard, and refuses a standard of that name", async () => {
+    const f = fakeApi();
+    f.s.rules = meta("rules", 1, "one change each");
+    const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
+    assert.equal(button(m.host, /^delete rules$/i), undefined);
+    await type(m.host.querySelector('input[aria-label="Standard name"]')!, "rules");
+    assert.equal(button(m.host, /add standard/i)!.disabled, true);
+  });
+});
+
 describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
   it("a stale save shows what the hub holds, and Overwrite writes again on the new revision", async () => {
     const f = fakeApi();
     const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
-    const area = m.host.querySelector("textarea") as HTMLTextAreaElement;
+    const area = box(m.host);
     assert.equal(area.value, "rules v2");
     await type(area, "my edit");
     f.s.doc = meta("instructions", 3, "their edit", "alice"); // another device saved first
-    await click(button(m.host, /^save$/i));
+    await click(save(m.host));
     assert.deepEqual(f.s.puts, [{ name: "instructions", text: "my edit", basedOnRevision: 2 }]);
     assert.match(text(m.host), /Changed elsewhere/);
     assert.match(text(m.host), /their edit/);
@@ -90,8 +139,8 @@ describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
   it("blocks Save over 64 KB and rejects a capitalised standard name", async () => {
     const f = fakeApi();
     const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
-    await type(m.host.querySelector("textarea")!, "é".repeat(32769));
-    assert.equal(button(m.host, /^save$/i)!.disabled, true);
+    await type(box(m.host), "é".repeat(32769));
+    assert.equal(save(m.host)!.disabled, true);
     assert.match(text(m.host), /too long to save/);
     await type(m.host.querySelector('input[aria-label="Standard name"]')!, "Testing");
     assert.equal(button(m.host, /add standard/i)!.disabled, true);
@@ -101,10 +150,10 @@ describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
   it("a refused write (not the owner) makes the panel read-only", async () => {
     const f = fakeApi({ owner: false });
     const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
-    await type(m.host.querySelector("textarea")!, "edit");
-    await click(button(m.host, /^save$/i));
+    await type(box(m.host), "edit");
+    await click(save(m.host));
     assert.match(text(m.host), /Only the owner/);
-    assert.equal(button(m.host, /^save$/i)!.disabled, true);
+    assert.equal(save(m.host)!.disabled, true);
     assert.equal(button(m.host, /add standard/i)!.disabled, true);
   });
 
@@ -123,8 +172,8 @@ describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
       });
       assert.match(text(m.host), /boom/);
       assert.doesNotMatch(text(m.host), /Only the owner/);
-      await type(m.host.querySelector("textarea")!, "edit");
-      assert.equal(button(m.host, /^save$/i)!.disabled, false);
+      await type(box(m.host), "edit");
+      assert.equal(save(m.host)!.disabled, false);
       await unmountView();
     }
   });
@@ -142,13 +191,13 @@ describe("workspace instructions editor (work-wolfpack-orDZqda)", () => {
       await tick(350);
     });
     assert.ok(f.s.lists > before);
-    assert.equal((m.host.querySelector("textarea") as HTMLTextAreaElement).value, "from elsewhere");
+    assert.equal(box(m.host).value, "from elsewhere");
   });
 
   it("lists past revisions and shows the text of one", async () => {
     const f = fakeApi();
     const m = await mountView(<InstructionsPanel workspace="wolfpack" />, { hash: "#/pack?section=domains", api: f.api });
-    await click(button(m.host, /^history$/i), m.host);
+    await click(button(editor(m.host, "Instructions"), /^history$/i), m.host);
     await click(button(m.host, /^view$/i));
     assert.match(m.host.querySelector('[aria-label="Text of r1"]')!.textContent ?? "", /rules v1/);
   });

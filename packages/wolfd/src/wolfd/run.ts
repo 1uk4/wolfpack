@@ -55,6 +55,7 @@ import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
 import { composeProjectContext, listedSkills } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
+import { createRulesScope } from "./workspace/rules-scope.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
 import { createFocusStore } from "./adapters/focus-store.js";
@@ -90,9 +91,12 @@ import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
 import type { RunningHubKb } from "./ports/kb.js";
 import { prepareSocketPath } from "./socket.js";
+import { reconcile } from "./lifecycle/reconcile.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
+import { recordCommandsIn } from "@wolfpack/engine/tools/command-record.js";
+import { endDeadCommands } from "@wolfpack/engine/tools/dead-commands.js";
 import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
@@ -475,6 +479,16 @@ async function startConfigured(
     rootCache.set(at, root);
     return root;
   };
+  const rules = createRulesScope({
+    hostId: wsId,
+    hostDir: cwd,
+    root: wsSettings.root,
+    wolfHome: dirname(config.file),
+    den: config.den,
+    wolfName: config.identity.name,
+    wi,
+    watch: hubRefresh.watch,
+  });
   const workspaceFor = (at: string) => {
     const snap = wi?.snapshot(wsId);
     // Where the instructions live: what the hub says; else a folder workspace is hub-held and a git workspace may use repo files.
@@ -483,6 +497,7 @@ async function startConfigured(
       root: rootFor(at),
       source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo",
       ...(snap?.instructions ? { instructions: snap.instructions } : {}),
+      ...rules.of(at),
       ...(snap?.stale ? { stale: true } : {}),
     };
   };
@@ -503,8 +518,10 @@ async function startConfigured(
   const promptKey = () => {
     const snap = wi?.snapshot(wsId);
     const skills = listedSkills(config.den).map((s) => [s.name, s.description, s.path]);
-    return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
+    return JSON.stringify([snap?.instructions, rules.key(hubRefresh.ids()), snap?.instructionsSource, skills]);
   };
+  await rules.prepare(cwd);
+  const composeAt = async (at: string) => (await rules.prepare(at), contextFor(at).instructions);
   const bootKey = promptKey();
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
@@ -579,10 +596,7 @@ async function startConfigured(
       }
     };
     await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
-    const prompts = new PromptRefresh(
-      { key: promptKey, compose: (at) => contextFor(at).instructions, desired, onChanged: (conv) => dropProviderSession(conv)() },
-      bootKey,
-    );
+    const prompts = new PromptRefresh({ key: promptKey, compose: composeAt, desired, onChanged: (conv) => dropProviderSession(conv)() }, bootKey);
     prompts.mark(conversation, bootKey);
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
@@ -622,8 +636,9 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
+      halt: (ids, unsent) => engine.conversations.halt(ids, unsent),
       create: async (kind) => {
-        const key = prompts.sync();
+        const key = await prompts.sync();
         const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });
         prompts.mark(conv, key);
         return conv;
@@ -640,7 +655,8 @@ async function startConfigured(
           setThreadWorkspace(config.den, saved.id, undefined);
           workspace = undefined;
         }
-        const key = prompts.sync(); // read with no await between it and the composing of `want`
+        if (workspace) await rules.prepare(workspace.path);
+        const key = await prompts.sync(); // a key older than what `want` is composed from only costs one recompose
         const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
         if (conv) {
           const tiered = withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model);
@@ -655,6 +671,7 @@ async function startConfigured(
     const activityBag = activityOpt(env, config.identity.name, config.file, log);
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
+      drain: engine.drain,
       threadCosts,
       usageLedger: {
         dir: usageLedgerDir,
@@ -699,10 +716,11 @@ async function startConfigured(
         bridge: subagentBridge,
         wolfHome: dirname(config.file),
         workspace: cwd,
-        instructionsFor: (at) => contextFor(at).instructions,
+        instructionsFor: composeAt,
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
+              workspaceRules: rules.section,
               beforeSpawn: hubRefresh.forSpawn,
             }
           : {}),
@@ -750,10 +768,15 @@ async function startConfigured(
       onHubAlive: hubRefresh.onAlive,
       // Also without a hub: the wolf's own skills change while it runs.
       beforeSubmit: async (threadId: string) => {
+        const conv = server.threads.get(threadId)?.conv.id;
+        await rules.prepare(cwd, loadThreads(config.den).find((t) => t.conversationId === conv)?.workspace?.path);
         await hubRefresh.forTurn();
         const thread = server.threads.get(threadId);
         // A running turn keeps its prompt; the next idle one picks the change up.
-        if (thread && !thread.isRunning) await prompts.apply(thread.conv);
+        if (thread && !thread.isRunning) {
+          hubRefresh.keep(loadThreads(config.den).map((t) => rules.idAt(t.workspace?.path ?? cwd)));
+          await prompts.apply(thread.conv);
+        }
       },
       ...activityBag,
       onError: (e) => log(`server error: ${String(e)}`),
@@ -770,7 +793,10 @@ async function startConfigured(
     });
     await server.attach();
     opened.threads = server.threads;
-    engine.resume();
+    const commandRecords = join(config.den, "running-commands");
+    await endDeadCommands(commandRecords, log);
+    recordCommandsIn(commandRecords);
+    await engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
@@ -922,26 +948,6 @@ function memoryExtensionInstalled(installed: readonly Extension[]): boolean {
  */
 function withExtensionTools(configured: readonly string[], registered: readonly string[]): string[] {
   return [...new Set([...configured, ...registered])].sort();
-}
-
-/** `root(init)` only applies at creation; on later starts configure when stored state differs from desired. */
-async function reconcile(conv: EngineConversation, want: ConfigureOptions, onInstructionsChanged?: () => Promise<void>): Promise<void> {
-  const w = await conv.watch();
-  const have = w.snapshot.agent;
-  await w.stop();
-  const haveTools = Array.isArray(have.tools) ? have.tools : undefined;
-  const sameTools =
-    haveTools !== undefined && want.tools !== undefined && haveTools.length === want.tools.length && want.tools.every((t, i) => haveTools[i] === t);
-  const same =
-    have.model?.provider === want.model?.provider &&
-    have.model?.modelId === want.model?.modelId &&
-    have.cwd === want.cwd &&
-    have.instructions === want.instructions &&
-    (have.thinkingLevel ?? undefined) === (want.thinkingLevel ?? undefined) &&
-    sameTools;
-  if (!same) await conv.configure(want);
-  // A recorded (snapshotted) Claude system prompt would outlive the edit, and the engine has no way to reconfigure it in place: drop the provider session so the next round rebuilds it (only on a real change; conversation history lives in the engine and is kept).
-  if (have.instructions !== want.instructions) await onInstructionsChanged?.();
 }
 
 /** The `worktree:` block of wolf.yaml (root, autosquash; what workerd generates), the fallback when no workspace.yaml is found; the engine's config loader ignores it. The one place that knows where the block lives. */

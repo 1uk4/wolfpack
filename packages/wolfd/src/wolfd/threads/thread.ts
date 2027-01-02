@@ -313,7 +313,7 @@ export class ThreadRuntime {
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
-    if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card is pending
+    if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card holds them back
     this.ownerQueue.maybeResubmit(); // withdrawn before a restart and not sent again yet
   }
 

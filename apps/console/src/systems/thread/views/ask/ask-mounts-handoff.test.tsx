@@ -18,4 +18,12 @@ describe("ask dock and hand-offs", () => {
     );
     assert.equal(firstPaged([pc("h", "thread_open")]), undefined);
   });
+
+  it("keeps every questionnaire that stays in the thread's queue, oldest first", () => {
+    const stays = (id: string) => ({ ...pc(id, "ask"), card: { ...pc(id, "ask").card, meta: { stays: true } } });
+    assert.deepEqual(
+      livePaged([stays("a"), stays("b")], "t").map((c) => c.callId),
+      ["a", "b"],
+    );
+  });
 });

@@ -20,15 +20,15 @@ import { useAskDemo } from "../../../../shared/chat-bar/ask-demo";
 export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged && !isHandoffCard(c));
 
 /**
- * The paged cards that can still be answered. The wolf asks one questionnaire at a time, so when it sends a new one on this thread
- * the older ones of the thread itself are replaced (the server only tells us later, and their answers would be refused as gone).
+ * The paged cards that can still be answered. Of the thread's own unmarked ones only the newest counts: a new one replaces them
+ * (the server only tells us later, and their answers would be refused as gone). Questionnaires that stay are all kept.
  * Cards of a subagent or another thread are separate queues and stay.
  */
 export function livePaged(cards: readonly PendingCard[], threadId: string, wanted?: string | null): PendingCard[] {
   const paged = cards.filter((c) => c.card.paged && !isHandoffCard(c));
   const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
   const newest = paged.filter(own).at(-1);
-  return paged.filter((c) => !own(c) || c === newest || c.callId === wanted);
+  return paged.filter((c) => !own(c) || c === newest || c.card.meta?.["stays"] === true || c.callId === wanted);
 }
 
 const keptAsks = new WeakMap<object, Map<string, Map<string, KeptAsk>>>();

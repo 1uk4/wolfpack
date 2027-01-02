@@ -4,7 +4,7 @@ import { loadHeld, saveHeld, type HeldMessage } from "./held-store.js";
 export interface HeldQueueDeps {
   den: string | undefined;
   threadId: string;
-  /** Open cards right now: the drain runs only at zero. */
+  /** Open cards holding messages back right now: the drain runs only at zero. */
   pendingCards: () => number;
   /** Deliver one held message; resolves once the engine accepted it. */
   deliver: (h: HeldMessage) => Promise<unknown>;
@@ -60,7 +60,7 @@ export class HeldQueue {
   }
 
   /**
-   * Deliver the held messages, oldest first, once no card is pending. A delivery that raises a new card stops the drain
+   * Deliver the held messages, oldest first, once no card holds them back. A delivery that raises a new card stops the drain
    * and the rest stay held, in order; the next card-settled resumes it. Each is removed only after deliver() resolved
    * (at-least-once). A failed delivery keeps its entry at the front and retries after 2 s.
    */

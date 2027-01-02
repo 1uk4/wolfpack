@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY, confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { askCard, withdrawResult } from "../../extensions/ask.js";
-import { openNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { messagesFromEntries } from "../threads/messages.js";
 import { olderCardEntries } from "./cards.js";
 import { ThreadRuntime } from "../threads/thread.js";
@@ -481,7 +480,7 @@ describe("questionnaire save, note and submit", () => {
 });
 
 describe("a questionnaire the owner writes past", () => {
-  const note = openNotes([{ callId: "k", labels: ["A", "B", "C"] }]);
+  const note = '(Your ask questionnaire (call k) is still open; do not ask it again. Questions: "A; B; C")\n\n';
   const userEntry = (text: string, id = 11) => ({ id, kind: "pi.user", model: [{ role: "user", content: text, timestamp: 2 }] }) as never;
   const withdrawEntry = { ...(toolEntry("w", withdrawResult("k").card as Card) as object), id: 12 } as never;
   const pendingIds = (rt: ThreadRuntime) => (rt.detail().pendingCards ?? []).map((c) => c.callId);
@@ -531,6 +530,58 @@ describe("a questionnaire the owner writes past", () => {
     await rt.skipCard("n");
     await rt.skipCard("k");
     expect(eng.submitted.slice(1).map((x) => (x.cardAnswers as { cards: { callId: string }[] }).cards.map((c) => c.callId))).toEqual([["n"], ["k"]]);
+  });
+
+  const confirm = { ...(toolEntry("c", confirmCard({ tool: "crawl_run", question: "Run it?" })) as object), id: 11 };
+  const answeredIds = (input: { cardAnswers?: unknown }) => (input.cardAnswers as { cards: { callId: string }[] }).cards.map((x) => x.callId);
+
+  it("does not hold another card's answer back", async () => {
+    const newer = { ...(toolEntry("n", askCard({ pages: [{ title: "N", questions: [q("n")] }] })) as object), id: 12 };
+    const { eng, rt } = await rig(card, undefined, [toolEntry("k", card), newer]);
+    await rt.skipCard("n");
+    eng.push([{ type: "message_end", entry: confirm }]);
+    await tick(10);
+    await rt.answerCard("c", { confirm: { value: true } });
+    expect(eng.submitted.map(answeredIds)).toEqual([["n"], ["c"]]);
+    expect(pendingIds(rt)).toEqual(["k"]);
+  });
+
+  it("sends a skip held for a sibling once the owner's message has replaced the sibling", async () => {
+    const { eng, rt } = await rig(card, undefined, [toolEntry("k", card), confirm]);
+    await rt.skipCard("k");
+    expect(eng.submitted).toEqual([]);
+    await owner(rt, "hello");
+    await tick(10);
+    expect(eng.submitted.slice(1).map(answeredIds)).toEqual([["k"]]);
+    expect(pendingIds(rt)).toEqual([]);
+  });
+
+  it("sends that skip also when the message's entry is read before its submit returns", async () => {
+    const { eng, rt } = await rig(card, undefined, [toolEntry("k", card), confirm]);
+    await rt.skipCard("k");
+    let open!: () => void;
+    eng.state.gate = new Promise<void>((r) => (open = r));
+    const sending = owner(rt, "hello");
+    await tick(10);
+    eng.push([{ type: "message_end", entry: userEntry(`${note}hello`, 12) }]);
+    await tick(10);
+    eng.state.gate = undefined;
+    open();
+    await sending;
+    await tick(10);
+    expect(eng.submitted.slice(1).map(answeredIds)).toEqual([["k"]]);
+  });
+
+  it("reads answered when the answers were sent while it was being withdrawn", () => {
+    const asked = {
+      id: 9,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", content: ["k", "w"].map((id) => ({ type: "toolCall", id, name: "ask", arguments: {} })), timestamp: 1 }],
+    };
+    const answer = { id: 13, kind: "wolfpack.card-answer", data: { cards: [{ callId: "k", answers: { a: { value: "x" } } }] } };
+    const done = messagesFromEntries([asked, toolEntry("k", card), withdrawEntry, answer] as never);
+    const call = done[0]!.tools![0]!;
+    expect([call.closed, call.withdrawn, call.dismissed]).toEqual(["answered", undefined, undefined]);
   });
 
   it("closes when withdrawn, live and after a restart; unknown and closed calls are refused", async () => {

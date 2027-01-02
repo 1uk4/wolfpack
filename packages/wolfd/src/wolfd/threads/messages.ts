@@ -284,6 +284,8 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       for (let i = list.length - 1; i >= 0; i--) {
         const call = [...(list[i].tools ?? [])].reverse().find((c) => c.callId === callId);
         if (!call) continue;
+        delete call.withdrawn;
+        delete call.dismissed;
         if (skipped) {
           // `dismissed` stays true for clients that predate `closed`.
           call.dismissed = true;

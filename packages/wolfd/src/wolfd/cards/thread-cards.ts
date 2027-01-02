@@ -149,7 +149,8 @@ export class ThreadCardOps {
   }
 
   writePast(callIds: readonly string[]): void {
-    for (const id of this.cards.writePast(callIds)) this.announceHeld(id);
+    const ready = this.cards.writePast(callIds);
+    if (ready.length) this.resolveCard(ready[0]!.callId, ready).catch((e) => this.host.onError(e));
   }
 
   supersededOf(p: PendingCard): { tool: string; callId: string; detail?: string; paged?: true } {

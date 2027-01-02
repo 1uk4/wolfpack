@@ -179,7 +179,7 @@ export class CardTracker {
     }
     // NOTE: any future system writer of `pi.user` entries (reminders, injected context) would dismiss pending cards.
     if (entry.kind === USER_ENTRY_KIND) {
-      this.writePast(openNoteCalls(entryText(entry)));
+      this.markPast(openNoteCalls(entryText(entry)));
       for (const id of this.dismissAll()) closed.set(id, "superseded");
       return closed;
     }
@@ -233,14 +233,17 @@ export class CardTracker {
     return closed;
   }
 
-  writePast(callIds: readonly string[]): string[] {
-    const dropped: string[] = [];
-    for (const id of callIds) {
-      if (this.raised.get(id)?.card.meta?.stays !== true || this.writtenPast.has(id)) continue;
-      this.writtenPast.add(id);
-      if (this.held.delete(id)) dropped.push(id);
-    }
-    return dropped;
+  private markPast(callIds: readonly string[]): void {
+    for (const id of callIds) if (this.raised.get(id)?.card.meta?.stays === true) this.writtenPast.add(id);
+  }
+
+  /** Also returns, claimed, the answers or skips that were held for a sibling: the caller submits them. */
+  writePast(callIds: readonly string[]): ReadyAnswer[] {
+    this.markPast(callIds);
+    return callIds.flatMap((id) => {
+      const held = this.writtenPast.has(id) && !this.claimed.has(id) ? this.held.get(id) : undefined;
+      return held ? this.resolve(id, held)! : [];
+    });
   }
 
   isWrittenPast(callId: string): boolean {
@@ -594,7 +597,8 @@ export class CardTracker {
   private resolve(callId: string, resolution: Held): ReadyAnswer[] | undefined {
     this.held.set(callId, resolution);
     const past = this.writtenPast.has(callId);
-    const open = [...this.raised].filter(([id]) => !this.claimed.has(id) && (past ? id === callId : !this.writtenPast.has(id)));
+    const waits = (id: string, card: Card) => !this.writtenPast.has(id) && (card.meta?.stays !== true || this.held.has(id));
+    const open = [...this.raised].filter(([id, r]) => !this.claimed.has(id) && (past ? id === callId : waits(id, r.card)));
     if (open.some(([id]) => !this.held.has(id))) return undefined;
     const ready = open.map(([id, r]): ReadyAnswer => {
       const h = this.held.get(id)!;

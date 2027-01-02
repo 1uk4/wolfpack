@@ -861,7 +861,8 @@ describe("the floating chat bar in the shell", () => {
       threadId: THREAD_A,
       card: { title: "Lamp", tool: "ask", paged: true, meta: { stays: true }, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }] },
     };
-    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
+    const child = { ...paged, callId: "c9child", threadId: "howler/sub", source: { kind: "subagent", label: "sub" }, card: { ...paged.card, meta: {} } };
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged, child]);
     await openQs();
     const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
     await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "one thing first");
@@ -883,6 +884,7 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(send().dataset.mode, "ask");
     await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "and another");
     assert.equal(send().dataset.mode, "queue", "an answered page does not take the Send button away");
+    assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent, "Message the thread (questions stay open)");
   });
 
   it("on a phone the bar's composer is never joined to an ask", async () => {

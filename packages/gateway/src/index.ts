@@ -9,6 +9,7 @@ import type { Limits, OAuthSession, SignInAttempt, TokenSet } from "./oauth/type
 
 export type { ApprovalPort, ApprovalRequest, RunApproved } from "./approval.js";
 export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions, ToolListing } from "./client.js";
+export { keyFault } from "./client.js";
 export { definitionHash } from "./definition-hash.js";
 export { GatewayError, type FailureKind } from "./errors.js";
 export { createGoogleBackend, type GoogleBackend, type GoogleBackendOptions } from "./google/backend.js";

@@ -255,6 +255,14 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "GET /v1/helper/changes": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "401 unauthenticated",
+    "worker": "401 unauthenticated",
+    "wolfScoped": "401 unauthenticated",
+    "owner": "401 unauthenticated"
+  },
   "GET /v1/install": {
     "none": "handler",
     "sendKey": "handler",
@@ -1311,6 +1319,22 @@
     "wolfScoped": "handler",
     "owner": "handler"
   },
+  "POST /v1/helper/ack": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "401 unauthenticated",
+    "worker": "401 unauthenticated",
+    "wolfScoped": "401 unauthenticated",
+    "owner": "401 unauthenticated"
+  },
+  "POST /v1/helper/enrol": {
+    "none": "handler",
+    "sendKey": "handler",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
   "POST /v1/hub/maintenance/kb-retire": {
     "none": "401 unauthenticated",
     "sendKey": "401 unauthenticated",
@@ -1998,6 +2022,30 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
+  },
+  "PUT /v1/helper/ask": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "401 unauthenticated",
+    "worker": "401 unauthenticated",
+    "wolfScoped": "401 unauthenticated",
+    "owner": "401 unauthenticated"
+  },
+  "PUT /v1/helper/catalogue": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "401 unauthenticated",
+    "worker": "401 unauthenticated",
+    "wolfScoped": "401 unauthenticated",
+    "owner": "401 unauthenticated"
+  },
+  "PUT /v1/helper/status": {
+    "none": "401 unauthenticated",
+    "sendKey": "401 unauthenticated",
+    "browser": "401 unauthenticated",
+    "worker": "401 unauthenticated",
+    "wolfScoped": "401 unauthenticated",
+    "owner": "401 unauthenticated"
   },
   "PUT /v1/keys/:slot": {
     "none": "401 unauthenticated",

@@ -48,6 +48,10 @@ export function googleClientSealContext(c: { wolf: string; changeId: string; con
   return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify(["google_client", c.connectionId, c.url]) };
 }
 
+export function helperTokenSealContext(c: { hostId: string; helperId: string }): SealContext {
+  return { hostId: c.hostId, cmdId: c.helperId, slot: JSON.stringify(["helper_token"]) };
+}
+
 export function b64uEncode(b: Uint8Array): string {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);
@@ -86,6 +90,14 @@ export async function generateMachineKeyPair(): Promise<{ publicKey: string; pri
     publicKey: b64uEncode(new Uint8Array(await s.exportKey("raw", k.publicKey))),
     privateKeyPkcs8: new Uint8Array(await s.exportKey("pkcs8", k.privateKey)),
   };
+}
+
+export async function helperFingerprint(publicKey: string): Promise<string> {
+  const d = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", b64uDecode(publicKey) as BufferSource));
+  return Array.from(d.subarray(0, 16), (x) => x.toString(16).padStart(2, "0"))
+    .join("")
+    .match(/.{4}/g)!
+    .join("-");
 }
 
 /** First 16 hex chars of sha256 over the raw public key bytes. */

@@ -20,6 +20,15 @@ import {
   WolfKeyFingerprintSchema,
   WolfPublicKeySchema,
 } from "../schema/connections/connections.js";
+import {
+  HelperAckBodySchema,
+  HelperAskBodySchema,
+  HelperCatalogueBodySchema,
+  HelperDeliveryResponseSchema,
+  HelperEnrolBodySchema,
+  HelperEnrolResponseSchema,
+  HelperStatusBodySchema,
+} from "../schema/connections/helper-link.js";
 import { GoogleClientStatusSchema, PutGoogleClientBodySchema } from "../schema/connections/google-client.js";
 import {
   ClaimToolAskBodySchema,
@@ -33,6 +42,8 @@ import { PageQuerySchema } from "./pagination.js";
 import type { Def, V1HttpMethod, V1Route } from "./routes.js";
 
 type RouteBuilder = (method: V1HttpMethod, path: string, d?: Def) => V1Route;
+
+const ok = z.strictObject({ ok: z.literal(true) });
 
 export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
   r("GET", "/v1/wolves/:name/connections", { response: ListConnectionsResponseSchema, note: "Owner." }),
@@ -133,5 +144,23 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     response: ToolAskResponseSchema,
     extra: ["conflict"],
     note: "Wolf actor. Status only, never the result. 409: not this attempt.",
+  }),
+  r("POST", "/v1/helper/enrol", {
+    credential: "enrol-code",
+    body: HelperEnrolBodySchema,
+    response: HelperEnrolResponseSchema,
+    extra: ["unauthenticated"],
+    note: "Trades a one-time code for a helper token and the hub's signing key.",
+  }),
+  r("GET", "/v1/helper/changes", { credential: "helper-token", response: HelperDeliveryResponseSchema, note: "Helper. The signed change under way." }),
+  r("POST", "/v1/helper/ack", { credential: "helper-token", body: HelperAckBodySchema, response: ok, note: "Helper." }),
+  r("PUT", "/v1/helper/status", { credential: "helper-token", body: HelperStatusBodySchema, response: ok, note: "Helper." }),
+  r("PUT", "/v1/helper/catalogue", { credential: "helper-token", body: HelperCatalogueBodySchema, response: ok, note: "Helper. One service's tools." }),
+  r("PUT", "/v1/helper/ask", {
+    credential: "helper-token",
+    body: HelperAskBodySchema,
+    response: ok,
+    extra: ["conflict"],
+    note: "Helper. One call that waits for the owner, and what became of it. 409: too many, or the id is not this helper's.",
   }),
 ];

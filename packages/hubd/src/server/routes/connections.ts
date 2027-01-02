@@ -55,6 +55,7 @@ function knownWolf(ctx: HubCtx, name: string): string {
   if (!wolves.some((w) => w.name === name && w.status === "active")) throw new HubError("not_found", "no such wolf");
   return name;
 }
+const ownerDevice = (ctx: HubCtx, { identity }: RouteArgs) => ctx.gates.ownerCaller(identity).tokenId;
 function ownerFor(ctx: HubCtx, { identity, params }: RouteArgs): string {
   ctx.gates.ownerCaller(identity);
   return knownWolf(ctx, params.name!);
@@ -111,7 +112,7 @@ export const createHubConnectionRoutes = (google: GoogleClientStore): Record<Nam
   hubListConnections: (ctx, a) => send(a.res, 200, ctx.connections.list(ownerFor(ctx, a))),
   hubCreateConnection: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, CreateConnectionBodySchema);
-    send(a.res, 200, { connection: ctx.connections.create(wolf, b) });
+    send(a.res, 200, { connection: ctx.connections.create(wolf, b, ownerDevice(ctx, a)) });
   },
   hubGetConnection: async (ctx, a) => {
     const wolf = ownerFor(ctx, a);
@@ -120,7 +121,7 @@ export const createHubConnectionRoutes = (google: GoogleClientStore): Record<Nam
   },
   hubReplaceConnectionKey: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, ReplaceConnectionKeyBodySchema);
-    send(a.res, 200, { connection: ctx.connections.replaceKey(wolf, connectionId(a.params), b) });
+    send(a.res, 200, { connection: ctx.connections.replaceKey(wolf, connectionId(a.params), b, ownerDevice(ctx, a)) });
   },
   hubStartConnectionSignIn: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, StartSignInBodySchema);
@@ -136,11 +137,12 @@ export const createHubConnectionRoutes = (google: GoogleClientStore): Record<Nam
   },
   hubDeleteConnection: (ctx, a) => {
     const wolf = ownerFor(ctx, a);
-    send(a.res, 200, { connection: ctx.connections.disconnect(wolf, connectionId(a.params), { revokeAll: a.url.searchParams.get("revokeAll") === "1" }) });
+    const revokeAll = a.url.searchParams.get("revokeAll") === "1";
+    send(a.res, 200, { connection: ctx.connections.disconnect(wolf, connectionId(a.params), { revokeAll, deviceId: ownerDevice(ctx, a) }) });
   },
   hubPutConnectionRules: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, PutToolRulesBodySchema);
-    ctx.connections.putRules(wolf, connectionId(a.params), b.rules);
+    ctx.connections.putRules(wolf, connectionId(a.params), b.rules, ownerDevice(ctx, a));
     send(a.res, 200, OK);
   },
   hubPutConnectionKey: async (ctx, a) => {

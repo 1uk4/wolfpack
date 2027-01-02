@@ -1,0 +1,41 @@
+{
+  "name": "@wolfpack/connections",
+  "description": "A wolf's connections to outside services: the key and sign-in store, sync with the hub, and the owner's OK for calls.",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"no lint configured for @wolfpack/connections\"",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/connections/src"
+  },
+  "dependencies": {
+    "@wolfpack/client": "*",
+    "@wolfpack/gateway": "*",
+    "@wolfpack/protocol": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./tool-asks": {
+      "types": "./dist/host-asks.d.ts",
+      "default": "./dist/host-asks.js"
+    },
+    "./package.json": "./package.json"
+  }
+}

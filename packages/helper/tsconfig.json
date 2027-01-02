@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [{ "path": "../client" }, { "path": "../connections" }, { "path": "../gateway" }, { "path": "../protocol" }],
+  "include": ["src"],
+  "exclude": ["**/*.test.ts"]
+}

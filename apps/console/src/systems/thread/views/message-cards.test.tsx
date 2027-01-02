@@ -387,6 +387,7 @@ const openBody = async (h: HTMLElement) => act(async () => void (q(h, "thread-me
 describe("service call outcomes", () => {
   const said: [string, string][] = [
     ["declined", " was not run: the owner declined it. Reason: not today"],
+    ["declined", " was not run. The owner did not allow it, or it was cancelled."],
     ["expired", " was not run: it expired."],
     ["void", " was not run: the request was withdrawn. Reason: the key changed"],
     ["not_sent", " was not sent. Reason: the tool's definition changed"],

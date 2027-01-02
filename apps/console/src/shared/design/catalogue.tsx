@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ListRow, Page, PageBody, Section, TreeRow } from "../ui/layout";
 import { Plus } from "lucide-react";
 import { GoogleSetupDemo } from "../../systems/pack/views/connections/google-demo";
+import { HelperScreensDemo } from "../../systems/pack/views/connections/helper-screens-demo";
 import { GoogleServiceDemo } from "../../systems/pack/views/connections/google-service-demo";
 import { PageLoader } from "../ui/page-loader";
 import { ProgressRing } from "../ui/progress-ring";
@@ -351,6 +352,9 @@ export function DesignCatalogue(): ReactNode {
       </Spec>
       <Spec name="Google connection" note="The service screen, sign-in and disconnect for Google, with example data. Nothing is sent.">
         <GoogleServiceDemo />
+      </Spec>
+      <Spec name="Locked helper" note="Connections with the key in the locked helper, every state, with example data. Nothing is sent.">
+        <HelperScreensDemo />
       </Spec>
       <Spec name="Motion setting" note="Settings > Appearance > Motion, default on; overrides the OS reduced-motion flag.">
         <MotionDemo />

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { TOOL_ASK_CARD_ARGS_MAX } from "@wolfpack/protocol";
+import { HELPER_NO_SUCH_ASK } from "@wolfpack/protocol/helper-socket";
 import { useWritesEnabled } from "../app/app";
 import { Button } from "../ui/page";
 import { Sheet } from "../ui/sheet";
@@ -13,13 +14,24 @@ import { useStillClick } from "./use-still-click";
 const when = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+const REASON_CODES: Record<string, string> = {
+  changed: "the connection or its rules changed",
+  "definition-changed": "the tool's definition changed",
+};
+
+function reasonText(reason: string): string | undefined {
+  if (Object.hasOwn(REASON_CODES, reason)) return REASON_CODES[reason];
+  return reason.includes(" ") && reason !== HELPER_NO_SUCH_ASK ? reason : undefined;
+}
+
 function stateText(a: ShownAsk): string {
-  const because = a.reason ? ` Reason: ${visible(a.reason)}` : "";
+  const reason = a.reason ? reasonText(a.reason) : undefined;
+  const because = reason ? ` Reason: ${visible(reason)}` : "";
   switch (a.state) {
     case "pending":
       return `Waiting for your OK. Expires ${when(a.expiresAt)}.`;
     case "approved":
-      return "Allowed once. Waiting for the wolf to send it.";
+      return a.helperUser ? "Allowed. Waiting for the computer to run it." : "Allowed once. Waiting for the wolf to send it.";
     case "sending":
       return "Sending…";
     case "done":
@@ -105,7 +117,7 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
         {pending && still.moved ? "This card just moved. Check it, then press again." : stateText(ask)}
       </p>
       <div className="w-full min-w-0">
-        <ToolAction id={id} action={ask.action} connection={ask.connection} args={!compact || (pending && !long)} />
+        <ToolAction id={id} action={ask.action} connection={ask.connection} helperUser={ask.helperUser} args={!compact || (pending && !long)} />
       </div>
       {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
       {error ? (

@@ -16,11 +16,16 @@ export interface ServiceOptions {
   keyHeader?: { name: string; prefix: string };
   timeoutMs?: number;
   maxResponseBytes?: number;
+  maxResponseValues?: number;
   /** All pages of one tool listing together. */
   maxListBytes?: number;
   maxResultChars?: number;
   maxToolPages?: number;
   maxTools?: number;
+  /** Every JSON value of one tool listing. */
+  maxListValues?: number;
+  /** Lets the event loop run after so many tools of a listing are hashed and redacted. */
+  yieldEveryTools?: number;
   signal?: AbortSignal;
   retired?: AbortSignal;
 }
@@ -53,7 +58,8 @@ export interface ServiceConnection {
     check: Omit<DecisionInput, "tool"> & { ask?: boolean },
     options?: { signal?: AbortSignal },
   ): Promise<CallOutcome>;
-  close(): Promise<void>;
+  /** Ends the session at the service, giving up on that when `signal` aborts. */
+  close(options?: { signal?: AbortSignal }): Promise<void>;
 }
 
 const toolPage = z.looseObject({ tools: z.array(z.unknown()), nextCursor: z.string().optional() });
@@ -67,19 +73,38 @@ const MAX_ERROR_CHARS = 500;
 const RESERVED_HEADER = /^(host|content-length|content-type|accept|accept-encoding|connection|transfer-encoding|mcp-.*)$/i;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
 
+/** Why a connection could never send this key in this header, if it could not. */
+export function keyFault(header: string, prefix: string, key: string): "header" | "key" | undefined {
+  if (!HEADER_NAME.test(header) || RESERVED_HEADER.test(header)) return "header";
+  return key.length < 8 || !HEADER_VALUE.test(prefix + key) ? "key" : undefined;
+}
+
 function parse(options: ServiceOptions): URL {
   const invalid = (why: string) => new GatewayError("invalid_config", why);
   const url = URL.canParse(options.url) ? new URL(options.url) : undefined;
   if (!url || url.username || url.password) throw invalid("not a usable web address");
   const { name, prefix } = options.keyHeader ?? { name: "Authorization", prefix: "Bearer " };
-  if (!HEADER_NAME.test(name) || RESERVED_HEADER.test(name)) throw invalid("that header cannot carry a key");
-  if (options.key.length < 8 || !HEADER_VALUE.test(prefix + options.key)) throw invalid("the key is too short or has characters a header cannot hold");
+  const fault = keyFault(name, prefix, options.key);
+  if (fault === "header") throw invalid("that header cannot carry a key");
+  if (fault) throw invalid("the key is too short or has characters a header cannot hold");
   return url;
+}
+
+function countsOver(value: unknown, max: number): boolean {
+  if (max === Infinity) return false;
+  const open = [value];
+  for (let count = 0; open.length; count++) {
+    if (count > max) return true;
+    const next = open.pop();
+    if (typeof next === "object" && next !== null) for (const child of Object.values(next)) open.push(child);
+  }
+  return false;
 }
 
 export async function connectServiceOn(network: Network, options: ServiceOptions): Promise<ServiceConnection> {
   const url = parse(options);
   const { key, timeoutMs = 30_000, maxResultChars = 50_000, maxToolPages = 20, maxTools = 1000, maxListBytes = 8 * 1024 * 1024 } = options;
+  const { maxListValues = Infinity, yieldEveryTools = Infinity } = options;
   const redact = redactor(key);
   const fetch = guardedFetch(
     {
@@ -87,6 +112,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
       approvedPrivateOrigin: options.approvedPrivateOrigin,
       keyHeader: { name: options.keyHeader?.name ?? "Authorization", value: (options.keyHeader?.prefix ?? "Bearer ") + key },
       maxResponseBytes: options.maxResponseBytes ?? 4 * 1024 * 1024,
+      maxResponseValues: options.maxResponseValues,
       retired: options.retired,
     },
     network,
@@ -97,7 +123,10 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
     // The library would otherwise write server text to the console, and answer requests for more input by sending the call again.
     { versionNegotiation: { mode: "auto" }, inputRequired: { autoFulfill: false }, logger: { debug: silent, warn: silent } },
   );
-  const transport = new StreamableHTTPClientTransport(url, { fetch });
+  const transport = new StreamableHTTPClientTransport(url, {
+    fetch,
+    reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 30_000, reconnectionDelayGrowFactor: 1.5 },
+  });
 
   async function run<T>(
     signal: AbortSignal | undefined,
@@ -107,8 +136,9 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
     const op = new Operation(timeoutMs, signal, maxBytes);
     try {
       if (op.signal.aborted) throw new Error("aborted");
+      const failed = new Promise<never>((_, reject) => op.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
       // The library's own timer is set later than ours, so ours decides.
-      const answer = await current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 }));
+      const answer = await Promise.race([current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 })), failed]);
       if (isCall && !op.callSent) throw new GatewayError("server_error", "the service answered a call that was not sent");
       return answer;
     } catch (error) {
@@ -125,11 +155,13 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
   }
 
   /** Drops a tool that cannot be hashed, and every tool sharing a name: both then read as missing. */
-  function usable(listed: unknown[]): ToolListing {
+  async function usable(listed: unknown[]): Promise<ToolListing> {
+    if (countsOver(listed, maxListValues)) throw new GatewayError("too_large", "the service's tool list has too many values");
     const names = new Map<string, number>();
     const tools: ListedTool[] = [];
     const tooDeep: string[] = [];
-    for (const raw of listed) {
+    for (const [index, raw] of listed.entries()) {
+      if (index && index % yieldEveryTools === 0) await new Promise((resume) => setImmediate(resume));
       const given = (raw as { name?: unknown } | null)?.name;
       if (typeof given !== "string") throw new GatewayError("server_error", "the service's answer could not be used");
       const name = redact.text(given);
@@ -145,7 +177,8 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
     return {
       tools: tools.filter((tool) => once(tool.name)),
       dropped: [
-        ...[...names.keys()].filter((name) => !once(name)).map((name) => ({ name, reason: "duplicate" as const })),
+        // One entry for each tool left out, so that they can be counted.
+        ...[...names].flatMap(([name, times]) => (times > 1 ? Array.from({ length: times }, () => ({ name, reason: "duplicate" as const })) : [])),
         ...tooDeep.filter(once).map((name) => ({ name, reason: "too_deep" as const })),
       ],
     };
@@ -193,8 +226,8 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
       }
     },
 
-    async close() {
-      await run(undefined, () => transport.terminateSession()).catch(silent);
+    async close({ signal } = {}) {
+      await run(signal, () => transport.terminateSession()).catch(silent);
       await client.close();
     },
   };

@@ -12,8 +12,7 @@ import { fakeGoogleApi, GOOGLE_ISSUER, googleUrl, storedSignIn } from "./__fixtu
 import { fakeGoogleAuth } from "./__fixtures__/google-auth.js";
 import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections, type Connections } from "./connections.js";
-import type { OAuthPort } from "./sign-ins.js";
+import { createConnections, type Connections, type OAuthPort } from "@wolfpack/connections";
 
 const ID = "cn-g";
 const SECRET = "example-client-secret";

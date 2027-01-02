@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** hubd CLI: `hubd serve` and `hubd dev`. Clients authenticate with device tokens (`hubd pair`); the old HUBD_API_KEY is no longer supported (serve/dev refuse to start while it is set). */
+import { helperFingerprint } from "@wolfpack/client/runtime";
 import { installCrashGuard } from "@wolfpack/engine/crash-guard";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,8 @@ import { createTokenStore, PAIRING_TTL_MS } from "../services/auth/auth.js";
 import { cleanOrphans, overLimit } from "../services/work/work-orphans.js";
 import { formatWorkCompact, workCompact } from "../services/work/work-compact.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "../services/kb/kb-retire.js";
+import { assertDataOwner, loadOrCreateHelperKey, newHelperKey, readHelperKey } from "../adapters/helper-key.js";
+import { createHelperStore } from "../services/helpers/helper-store.js";
 import { exportHub, importHub } from "../services/export/export.js";
 import { normalizeConsoleUrl } from "../server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";
@@ -18,7 +21,8 @@ import { startSdNotify } from "../adapters/sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "kb-retire" | "work-compact" | "rebuild" | "work-server";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "kb-retire" | "work-compact" | "rebuild" | "work-server" | "helper";
+  helper?: { sub: "code" | "fingerprint" | "public-key" | "list" | "revoke" | "new-key"; id?: string };
   /** work-server: its flags, parsed in work-server.ts. */
   workServerArgv?: string[];
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
@@ -85,6 +89,11 @@ const USAGE = `usage:
   hubd pair --kind worker|console|browser [--host-id <id>] [--url <base>] [--label <device>] [--signed] --data-dir <dir>
                                                               print a single-use pairing code (valid 10 minutes) for that kind of device (--host-id: required for worker, forbidden otherwise); the device trades it at POST /v1/pair for a token.
                                                               browser: also prints a QR code for <url>/pair?code=<code> (<url>/#/pair?code=<code>, the console's own pair page, when HUBD_STATIC_DIR hosts the console) (--url, else env HUBD_PUBLIC_URL, e.g. https://my-hub.example.ts.net/hub; no QR when neither is set). --label names the device in "tokens list"
+  hubd helper code --host-id <id> --data-dir <dir>             print a one-time enrolment code for the locked helper of that computer (valid 10 minutes) and the hub's fingerprint
+  hubd helper fingerprint|list --data-dir <dir>               the hub's signing fingerprint; the enrolled helpers
+  hubd helper public-key --data-dir <dir>                      print the hub's public signing key (PEM), for the installer of the locked helper
+  hubd helper revoke <helper-id> --data-dir <dir>             refuse that helper from its next request; its computer keeps the keys until they are removed there
+  hubd helper new-key --data-dir <dir>                        replace a lost or damaged signing key; every helper then has to be set up again
   hubd work-orphans --data-dir <dir> [--apply] [--force]      list (dry run, the default) or delete, via appended work.deleted events, work items that are in the ledger as a lone work.created but have no .md.
                                                               hubd must be STOPPED even for the dry run (it takes the work-writer lock). --apply aborts unless --force when all items qualify, when a hub of <=10 items has >3, or above 10 items when more than max(3, 10%) qualify. A single genuine orphan on a 1-item hub needs --force (orphans >= total).
   hubd work-compact --data-dir <dir> [--dry-run]   (hub stopped: rewrite old work.noted lines as Record lines and drop the note, bound and unbound lines; idempotent, ledger backed up first)
@@ -105,8 +114,78 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
      HUBD_INBOX_ROOT / HUBD_RECEIPTS_ROOT (librarian inbox + receipts roots, e.g. /home/wolf/librarian/inbox; default <data-dir>/kb/ops/contributions and /receipts)
 --host other than loopback needs "dev --allow-network" (dev serves production data copies)`;
 
+async function runHelper({ helper, dataDir, hostId }: CliArgs, log: (line: string) => void): Promise<void> {
+  const store = createHelperStore(dataDir!);
+  const stillHeld = (id: string) => {
+    for (const h of store.read(id)?.held ?? [])
+      log(`  the computer may still hold the key of ${h.service} (${h.user}); there: /usr/local/lib/wolfpack-helper/confirm disconnect ${h.user} ${h.service}`);
+  };
+  if (helper!.sub === "list") {
+    const rows = store.all();
+    const unreadable = store.unreadableIds();
+    if (!rows.length && !unreadable.length) log("no helpers");
+    for (const id of unreadable) log(`${id}  the record cannot be read${store.notInForce(id) ? "  not in force" : ""}`);
+    for (const r of rows) {
+      const out = store.notInForce(r.helperId);
+      log(
+        `${r.helperId}  host=${r.hostId}  key=${await helperFingerprint(r.publicKey)}  version=${r.version}${out ? "  not in force" : r.unheard ? "  waiting for its first call" : ""}`,
+      );
+      if (out) stillHeld(r.helperId);
+      else for (const h of r.held) if (h.gone) log(`  not yet disconnected: ${h.service} (${h.user}, agent ${h.wolf ?? "unknown"})`);
+    }
+  } else if (helper!.sub === "revoke") {
+    assertDataOwner(dataDir!);
+    if (!store.revoke(helper!.id!)) throw new Error("no such helper");
+    log(`revoked ${helper!.id}`);
+    stillHeld(helper!.id!);
+  } else if (helper!.sub === "new-key") {
+    log(`new signing key, hub fingerprint: ${newHelperKey(dataDir!).fingerprint}\nset every helper up again`);
+  } else if (helper!.sub === "fingerprint" || helper!.sub === "public-key") {
+    const key = readHelperKey(dataDir!);
+    if (!key)
+      throw new Error(
+        "this hub has no usable helper signing key; `hubd helper code` makes the first one, `hubd helper new-key` replaces a lost or damaged one",
+      );
+    log(helper!.sub === "fingerprint" ? key.fingerprint : key.publicKeyPem.trimEnd());
+  } else {
+    const { fingerprint } = loadOrCreateHelperKey(dataDir!);
+    const { code, expiresAt } = store.mintCode(hostId!);
+    log(`enrolment code: ${code}\nfor the helper of host ${hostId}; single-use, expires ${new Date(expiresAt).toISOString()}\nhub fingerprint: ${fingerprint}`);
+    for (const r of store.active().filter((x) => x.hostId === hostId))
+      log(`warning: using this code replaces the helper ${r.helperId}; keys it holds stay on the computer until removed there`);
+  }
+}
+
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
+  if (command === "helper") {
+    const [sub, ...rest] = rest0;
+    if (sub !== "code" && sub !== "fingerprint" && sub !== "public-key" && sub !== "list" && sub !== "revoke" && sub !== "new-key")
+      throw new Error(`helper needs code, fingerprint, public-key, list, revoke or new-key\n${USAGE}`);
+    const id = sub === "revoke" ? rest.shift() : undefined;
+    const flags = new Map<string, string>();
+    for (let i = 0; i < rest.length; i += 2) {
+      const [flag, value] = [rest[i]!, rest[i + 1]];
+      if ((flag !== "--data-dir" && !(flag === "--host-id" && sub === "code")) || value === undefined)
+        throw new Error(`helper ${sub} does not take ${flag}\n${USAGE}`);
+      flags.set(flag, value);
+    }
+    const dataDir = flags.get("--data-dir");
+    const hostId = flags.get("--host-id");
+    if (!dataDir) throw new Error("helper requires --data-dir");
+    if (sub === "code" && !hostId) throw new Error("helper code requires --host-id");
+    if (sub === "revoke" && (!id || id.startsWith("--"))) throw new Error("helper revoke needs a helper id");
+    return {
+      command,
+      port: 0,
+      host: "127.0.0.1",
+      allowNetwork: false,
+      seedWolves: [],
+      dataDir,
+      ...(hostId ? { hostId } : {}),
+      helper: { sub, ...(id ? { id } : {}) },
+    };
+  }
   if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], workServerArgv: rest0 };
   if (command === "rebuild")
     return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
@@ -313,6 +392,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     }
     return;
   }
+  if (args.command === "helper") return runHelper(args, log);
   if (args.command === "work-compact") {
     const compacted = workCompact({ dataDir: args.dataDir!, dryRun: !!args.dryRun });
     for (const l of formatWorkCompact(compacted, !!args.dryRun)) log(l);

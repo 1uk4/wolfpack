@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import http from "node:http";
-import { json } from "./fake-service.js";
+import { json } from "../testing/index.js";
 
 interface Received {
   path: string;

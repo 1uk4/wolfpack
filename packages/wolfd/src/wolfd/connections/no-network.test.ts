@@ -7,7 +7,7 @@ import { connectionsHub, seal } from "../adapters/connections.js";
 import { googleUrl, storedSignIn, TOKEN } from "./__fixtures__/google.js";
 import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections } from "./connections.js";
+import { createConnections } from "@wolfpack/connections";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {

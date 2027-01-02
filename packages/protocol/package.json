@@ -9,6 +9,9 @@
   "exports": {
     ".": "./dist/index.js",
     "./graph": "./dist/graph/index.js",
+    "./helper": "./dist/schema/connections/helper.js",
+    "./helper-link": "./dist/schema/connections/helper-link.js",
+    "./helper-socket": "./dist/schema/connections/helper-socket.js",
     "./attachments": "./dist/schema/thread/attachments.js",
     "./ledger-time": "./dist/schema/activity/ledger-time.js",
     "./objects": "./dist/schema/objects/object-views.js",

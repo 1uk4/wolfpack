@@ -3,7 +3,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git, gitOk } from "./git.js";
-import { isListed, pruneCopies, saveCopy, type AbandonedCopy } from "./abandoned-copy.js";
+import { registration, pruneCopies, saveCopy, type AbandonedCopy } from "./abandoned-copy.js";
 
 const realpath = (p: string) => realpathSync.native(p);
 
@@ -424,14 +424,15 @@ export function mergeChild(child: Workspace, featureWs: Workspace, hooks: MergeH
   });
 }
 
-export async function abandonChild(child: Workspace): Promise<AbandonedCopy> {
+export async function abandonChild(child: Workspace, beforeDelete?: () => Promise<void>): Promise<AbandonedCopy> {
   const main = child.repo.mainDir;
   const copy = await saveCopy(child);
   try {
-    if ((await exists(child.path)) || (await isListed(child))) await gitOk(main, ["worktree", "remove", "--force", child.path]);
+    await beforeDelete?.();
+    if ((await exists(child.path)) || (await registration(child))) await gitOk(main, ["worktree", "remove", "--force", child.path]);
     if ((await git(main, ["rev-parse", "-q", "--verify", `refs/heads/${child.branch}`])).code === 0) await gitOk(main, ["branch", "-D", child.branch]);
   } catch (e) {
-    throw new Error(`${e instanceof Error ? e.message : String(e)} (the copy is at ${copy.ref})`);
+    throw new Error(`${e instanceof Error ? e.message : String(e)} ${copy.ref ? `(the copy is at ${copy.ref})` : ""}`);
   }
   for (const prune of [() => pruneBackups(main, child.branch), () => pruneCopies(main)]) {
     await prune().catch((e) => console.warn(`old refs in ${main} were not deleted: ${e instanceof Error ? e.message : String(e)}`));

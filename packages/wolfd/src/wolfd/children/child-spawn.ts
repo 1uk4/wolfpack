@@ -18,6 +18,7 @@ import { type ChildCtx, fail } from "./child-ctx.js";
 import { attach, beginStarting, deliverBrief, endStarting, flushPending, start, startInstall, stop, submitWhenInstalled } from "./child-start.js";
 import { tell } from "./child-delivery.js";
 import { abandonRec, abandonRefusal } from "./isolation/child-merge.js";
+import { usedYes } from "./isolation/subagent-merge.js";
 import { boundTask, dropWorkspace, planIsolation, resolveCwd } from "./isolation/child-isolation.js";
 import { admit, pump, releaseSlot, type Admission } from "./child-slots.js";
 const { wantsInstall, gitOk } = workspace();
@@ -276,12 +277,12 @@ export async function stopByName(ctx: ChildCtx, callerConversationId: string, na
   if (!rec) return fail(`No subagent named "${name}" in this thread.`);
   if (abandon) {
     const refusal = await abandonRefusal(ctx, rec, confirmed);
-    if (refusal) return fail(refusal);
+    const branch = (rec.workspace ?? rec.workspaceCleaned)?.branch;
+    if (refusal) return fail(confirmed ? `${usedYes(branch!)}\n${refusal}` : refusal);
   }
   const stopped = await stop(ctx, rec.id, "parent");
   if (!abandon) return stopped;
-  const res = await abandonRec(ctx, rec, confirmed, stopped.text);
-  return res.isError ? fail(`${stopped.text}\n${res.text}`) : res;
+  return abandonRec(ctx, rec, confirmed, stopped.text);
 }
 
 /** Undo a spawn that did not get going: forget the child, close its thread, end its owner task. */

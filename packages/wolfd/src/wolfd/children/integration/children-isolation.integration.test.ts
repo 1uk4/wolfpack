@@ -56,6 +56,8 @@ function scripted(gate?: Promise<void>) {
         const opt = Object.fromEntries([...m[2].matchAll(/(\w+)=(\S+)/g)].map((x) => [x[1], x[2]]));
         return tool("subagent", { agent: m[1], task: m[3], ...(opt.name ? { name: opt.name } : {}), ...(opt.iso ? { isolation: opt.iso } : {}) });
       }
+      const drop = /^drop (\w+)$/.exec(lastText);
+      if (drop) return tool("subagent_stop", { name: drop[1]!, abandon: true } as never);
       const stop = /^stop (\w+)$/.exec(lastText);
       if (stop) return tool("subagent_stop", { name: stop[1] });
       const msg = /^message (\w+): (.*)$/s.exec(lastText);
@@ -68,6 +70,10 @@ function scripted(gate?: Promise<void>) {
         return fauxAssistantMessage("held done");
       }
       return fauxAssistantMessage(`parent: ${lastText.slice(0, 40)}`);
+    }
+    if (lastText.includes("ASKUSER")) {
+      const pages = [{ title: "Question", questions: [{ id: "answer", ask: "Which?", kind: "free", required: true }] }];
+      return tool("ask", { pages } as never);
     }
     if (lastText.includes("WRITEFILE")) return tool("bash", { command: "echo kept > note.txt" });
     if (lastText.includes("PWD")) return tool("bash", { command: "pwd" });
@@ -331,6 +337,8 @@ describe("a merge retry with the child's folder gone", () => {
     rmSync(path, { recursive: true, force: true });
     const sub = (w.wolf.server as unknown as { subagents: { mergeByName(c: string, n: string, a: string): Promise<{ text: string }> } }).subagents;
     const caller = String(threadsOf(w).threads[0].conversationId);
+    const info = (w.wolf.server as unknown as { subagents: { abandonInfo(c: string, n: string): Promise<object> } }).subagents;
+    expect(await info.abandonInfo(caller, "landing")).toMatchObject({ unmerged: 1, dirty: undefined });
     const { text } = await sub.mergeByName(caller, "landing", "retry");
     expect(text).toContain(`the worktree folder ${path} is missing`);
     execFileSync("sh", ["-c", /^ *(git -C .*)$/m.exec(text)![1]]);
@@ -382,6 +390,131 @@ describe("the copy kept by an abandon", () => {
     expect(s.toolResults.at(-1)).toContain("Could not start the sub-agent: boom");
     expect(errors.join("\n")).toContain(`leftover worktree ${leftover} was not removed: nothing was deleted`);
     expect(existsSync(leftover)).toBe(true);
+  });
+});
+
+describe("an abandon of a sub-agent that may still be in use", () => {
+  type Manager = {
+    mergeByName(c: string, n: string, a: string, y: boolean): Promise<{ text: string; isError?: boolean }>;
+    ctx: {
+      records: Array<{ state: string }>;
+      resumeIntent: Map<string, number>;
+      starting: Map<string, symbol>;
+      merging: Set<string>;
+      guard: { acquire(path: string, id: string): void; releaseAll(id: string): void };
+    };
+    stopByName(c: string, n: string): Promise<unknown>;
+  };
+  const managerOf = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Manager }).subagents;
+  const abandon = (w: TestWolf) => managerOf(w).mergeByName(String(w.wolf.conversation.id), "a", "abandon", true);
+
+  function pausingGit(pattern: string) {
+    const bin = mkdtempSync(join(tmpdir(), "git-pause-"));
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const [reached, go] = [join(bin, "reached"), join(bin, "go")];
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\ncase "$*" in *"${pattern}"*) : > ${reached}; i=0; while [ ! -e ${go} ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done;; esac\nexec ${realGit} "$@"\n`,
+    );
+    chmodSync(join(bin, "git"), 0o755);
+    const prev = setGitCommand(join(bin, "git"));
+    cleanups.push(() => {
+      setGitCommand(prev);
+      rmSync(bin, { recursive: true, force: true });
+    });
+    return {
+      reached: () => vi.waitFor(() => expect(existsSync(reached)).toBe(true), { timeout: 8000 }),
+      go: () => writeFileSync(go, ""),
+    };
+  }
+
+  async function kept() {
+    const { w, s } = await boot();
+    await say(w, "spawn writer name=a: COMMITFILE");
+    await settled(w, 1);
+    await vi.waitFor(() => expect(ledgerOf(w, regOf(w).children[0].id)).toContain("kept: 1 commit(s) not merged"), { timeout: 8000 });
+    const rec = regOf(w).children[0];
+    return { w, s, id: String(rec.id), path: wsOf(rec).path };
+  }
+
+  it("deletes nothing while it is active, starting, merging, resuming or its worktree is held", async () => {
+    const { w, id, path } = await kept();
+    const { ctx } = managerOf(w);
+    const busy: Array<[() => void, () => void, string]> = [
+      [() => (ctx.records[0]!.state = "running"), () => (ctx.records[0]!.state = "done"), "still running"],
+      [() => ctx.starting.set(id, Symbol()), () => ctx.starting.delete(id), "being started or resumed"],
+      [() => ctx.resumeIntent.set(id, 1), () => ctx.resumeIntent.delete(id), "being started or resumed"],
+      [() => ctx.merging.add(id), () => ctx.merging.delete(id), "a merge of it is running"],
+      [() => ctx.guard.acquire(path, "someone"), () => ctx.guard.releaseAll("someone"), "is working in"],
+    ];
+    for (const [on, off, why] of busy) {
+      on();
+      const res = await abandon(w);
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain(why);
+      expect(existsSync(path)).toBe(true);
+      off();
+    }
+    expect(ctx.merging.has(id)).toBe(false);
+  });
+
+  it("deletes nothing when a resume begins while the copy is made", async () => {
+    const { w, id, path } = await kept();
+    const git = pausingGit("update-ref refs/wolfpack/abandoned");
+    const result = abandon(w);
+    await git.reached();
+    managerOf(w).ctx.resumeIntent.set(id, 1);
+    git.go();
+    const res = await result;
+    expect(res.text).toContain("being started or resumed");
+    expect(res.text).toContain("the copy is at refs/wolfpack/abandoned/");
+    expect(existsSync(path)).toBe(true);
+    expect(managerOf(w).ctx.merging.has(id)).toBe(false);
+  });
+
+  it("waits for the finish clean-up that is removing the worktree, and then succeeds", async () => {
+    const git = pausingGit("worktree remove");
+    const { w } = await boot();
+    await say(w, "spawn writer name=a: answer at once");
+    await git.reached();
+    const result = abandon(w);
+    git.go();
+    const res = await result;
+    expect(res.isError).toBeUndefined();
+    expect(res.text).toContain("Unsaved files can't be checked");
+    expect(regOf(w).children[0].workspaceCleaned).toBeUndefined();
+  });
+
+  it("leaves a child that refuses messages and whose old cards are closed", async () => {
+    const { w, s } = await boot();
+    await say(w, "spawn writer name=a: ASKUSER");
+    await vi.waitFor(async () => expect((await kids(w))[0]?.state).toBe("waiting"), { timeout: 8000 });
+    const [{ id }] = await kids(w);
+    await managerOf(w).stopByName(String(w.wolf.conversation.id), "a");
+    const [card] = (await w.client.getThread(id)).pendingCards!;
+    expect((await abandon(w)).isError).toBeUndefined();
+    const answered = w.client.v1.threads.answerCard({ path: { id, callId: card!.callId }, body: { answers: { answer: { value: "main" } } } });
+    await expect(answered).rejects.toThrow(/card/);
+    await say(w, "message a: carry on");
+    expect(s.toolResults.at(-1)).toContain("cannot be resumed");
+    expect((await kids(w))[0]!.state).toBe("stopped");
+  });
+
+  it("a yes refused because the worktree is held is used up: the next call asks again", async () => {
+    const { w, s, path } = await kept();
+    const { ctx } = managerOf(w);
+    await say(w, "drop a");
+    const [card] = (await w.client.getThread(w.home)).pendingCards!;
+    await w.client.v1.threads.answerCard({ path: { id: w.home, callId: card!.callId }, body: { answers: { confirm: { value: true } } } });
+    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).status).not.toBe("busy"), { timeout: 8000 });
+    ctx.guard.acquire(path, "someone");
+    await say(w, "drop a");
+    expect(s.toolResults.at(-1)).toMatch(/^Abandon of \S+ acted on\.\nNot abandoned: /);
+    ctx.guard.releaseAll("someone");
+    await say(w, "drop a");
+    // (a new card ends the turn, so it shows on the thread rather than as a result the model reads)
+    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).pendingCards).toHaveLength(1), { timeout: 8000 });
+    expect(existsSync(path)).toBe(true);
   });
 });
 
@@ -760,10 +893,27 @@ describe("an abandon nobody confirmed", () => {
       await vi.waitFor(async () => expect((await kids(w))[0].state).toBe("done"));
       expect(await sub.abandonInfo(caller, "a")).toMatchObject({ unmerged: 0, dirty: 0 });
       land(path);
+      sub.ctx.resumeIntent.delete(id);
       expect(await sub.mergeByName(caller, "a", "abandon")).toEqual({ isError: true, text: refused(branch) });
       kept(path, branch);
     });
   }
+
+  it("an abandon of a child whose thread is still running deletes nothing", async () => {
+    const { w, sub, open, id, caller, path, branch } = await running();
+    sub.ctx.resumeIntent.set(id, 1);
+    open();
+    await vi.waitFor(async () => expect((await kids(w))[0].state).toBe("done"));
+    sub.ctx.resumeIntent.delete(id);
+    const { port } = sub.ctx as unknown as { port: { thread(id: string): object | undefined } };
+    Object.defineProperty(port.thread(id)!, "isRunning", { configurable: true, get: () => true });
+    expect(await sub.mergeByName(caller, "a", "abandon")).toEqual({
+      isError: true,
+      text: 'Not abandoned: the thread of "a" is still running: stop it first.',
+    });
+    expect(existsSync(path)).toBe(true);
+    expect(branches(repo!)).toContain(branch);
+  });
 
   it("stopByName refusing before the stop does not claim to have stopped the child", async () => {
     const { w, sub, open, caller, path, branch } = await running();

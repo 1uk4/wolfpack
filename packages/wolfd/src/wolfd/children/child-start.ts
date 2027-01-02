@@ -102,6 +102,7 @@ export async function send(
 
 /** A child whose clean worktree was removed at settle gets a fresh one from the parent tip; one whose parent feature is gone cannot. */
 async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
+  if (rec.abandoned) throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was abandoned. Spawn a new sub-agent.`);
   // A worktree folder that vanished (a manual prune, a deleted folder) counts like one removed at settle: same rules.
   if (rec.workspace && !existsSync(rec.workspace.path) && !rec.workspaceCleaned && !isActive(rec)) {
     rec.workspaceCleaned = rec.workspace;
@@ -112,8 +113,6 @@ async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   if (rec.workspace || !cleaned) return;
   const feature = featureWsOf(ctx, { ...rec, workspace: cleaned });
   if (!feature && !isHomeChildBranch(cleaned.branch)) {
-    delete rec.workspaceCleaned; // its feature was merged or abandoned: nothing to cut a new branch from
-    ctx.persist();
     throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
   }
   const ws = await recreateWorktree(rec, feature?.branch).catch((e) => {

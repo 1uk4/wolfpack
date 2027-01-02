@@ -53,6 +53,8 @@ export function goneText(rec: ChildRecord, ws: Workspace, problem: "is missing" 
 
 export function copyText(ws: Workspace, copy: AbandonedCopy, name: string): string {
   const { shellQuote: q } = workspace();
+  const unchecked = "The worktree folder was already gone. Unsaved files can't be checked.";
+  if (!copy.ref) return `${unchecked} The branch was gone too: there was nothing to copy.`;
   const restore = `restore-${name}-${copy.ref.slice(copy.ref.lastIndexOf("/") + 1)}`;
   return [
     `A copy is kept for 30 days at ${copy.ref}. To get it back as a new branch:`,
@@ -60,9 +62,12 @@ export function copyText(ws: Workspace, copy: AbandonedCopy, name: string): stri
     ...(copy.unsaved ? ["Unsaved files come back as a commit."] : []),
     ...(copy.otherTip ? ["HEAD and the branch differed: the commit's other parents hold the other tip."] : []),
     ...(copy.staged ? ["The staged version of files differed and is another parent of the commit."] : []),
+    ...(copy.gone ? [unchecked] : []),
     "Ignored files are not in it.",
   ].join("\n");
 }
+
+export const usedYes = (branch: string): string => `Abandon of ${branch} acted on.`;
 
 export function homeText(rec: ChildRecord, ws: Workspace): string {
   return (

@@ -22,7 +22,7 @@ export function reportSummaryCalls(
     const message = await models.completeSimple(model, context, options);
     try {
       const conversationId = await conversationOf(options?.sessionId).catch((e) => void onError?.(e));
-      report(conversationId ?? undefined, message);
+      report(conversationId, message);
     } catch (e) {
       onError?.(e);
     }

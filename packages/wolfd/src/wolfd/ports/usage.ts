@@ -4,6 +4,8 @@
  */
 import type {
   ConvThreadMap,
+  MessageContext,
+  PiAssistantMessage,
   PriceTable,
   StampRegistry,
   UsageBackfillSource,
@@ -14,7 +16,7 @@ import type {
   WolfUsage,
 } from "@wolfpack/usage";
 
-export type { PriceTable, StampRegistry, UsageBackfillSource, UsageEvent, UsageIngestCall };
+export type { PiAssistantMessage, PriceTable, StampRegistry, UsageBackfillSource, UsageEvent, UsageIngestCall };
 
 export interface UsagePort {
   /** A debounced, fire-and-forget ingester of this wolf's den into the ledger. */
@@ -33,4 +35,6 @@ export interface UsagePort {
   /** One parsed ledger line as an event, or undefined when it is not one. */
   parseEvent(raw: unknown, override?: PriceTable): UsageEvent | undefined;
   defaultLedgerDir(): string;
+  eventFromMessage(m: PiAssistantMessage, ctx: MessageContext): UsageEvent | undefined;
+  appendEvent(den: string, event: UsageEvent): void;
 }

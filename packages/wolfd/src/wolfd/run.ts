@@ -38,6 +38,7 @@ import {
 import {
   createObjectsExtension,
   openWolfEngine,
+  type WolfEngineOptions,
   createCardGuardExtension,
   type ConfigureOptions,
   type EngineConversation,
@@ -533,11 +534,13 @@ async function startConfigured(
   const wolfModels = opts.models
     ? { models: opts.models, dispose: () => {}, forget: () => {} }
     : buildWolfModels(table, { cwd, env, storedProviders: storedProviderIds(join(config.den, "session.sqlite")) });
+  let onSummaryCall: WolfEngineOptions["onSummaryCall"];
   const engine = await openWolfEngine(join(config.den, "session.sqlite"), {
     ...(wolfModels.models ? { models: wolfModels.models } : {}),
     extensions,
     cwd,
     backup: true,
+    onSummaryCall: (cid, message) => onSummaryCall?.(cid, message),
     ...(config.compaction ? { compaction: config.compaction } : {}),
     onReport: (e) => log(`engine report: ${e instanceof Error ? e.message : String(e)}`),
   });
@@ -630,6 +633,10 @@ async function startConfigured(
       ...(opts.usageLedgerDir ? {} : { logDir: join(config.den, "usage-ledger") }), // the bin keeps the default ~/.wolfpack/logs
       ...(backfill ? { backfill } : {}),
     });
+    onSummaryCall = (cid, message) => {
+      stamper.summaryCall(cid, message, opts.usagePriceOverride);
+      ingester.trigger();
+    };
     ingester.start();
     // The classifier's fast-tier call (classifier-model.ts). A scripted `models` registry has no real provider: none then.
     const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));

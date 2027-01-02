@@ -5,6 +5,7 @@
  */
 import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -42,6 +43,7 @@ import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbort
 import { createDrainGate, type DrainGate } from "./drain-gate.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
 import { requestMarkExtension } from "./request-mark.js";
+import { reportSummaryCalls } from "./summary-calls.js";
 import { anthropicWithAddedModels } from "../providers/anthropic.js";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -90,6 +92,7 @@ export interface WolfEngineOptions {
   onReport?: (error: unknown) => void;
   /** wolf.yaml `compaction:`. Unset: pi-durable's defaults. See compaction.ts. */
   compaction?: CompactionConfig;
+  onSummaryCall?: (conversationId: string | undefined, message: AssistantMessage) => void;
 }
 
 export interface ConfigureOptions {
@@ -168,7 +171,6 @@ export interface EngineConversation {
 }
 
 export interface WolfEngine {
-  /** pi-durable version in use. */
   readonly version: string;
   /** Set when open() backed up the store. */
   readonly backup?: BackupResult;
@@ -265,10 +267,10 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   let compaction = opts.compaction;
   let compactionNow = compactionSettings(models, compaction);
   const notices: (() => Promise<void>)[] = [];
-  const harness = await Harness.open(
+  const harness: Harness = await Harness.open(
     storage,
     {
-      models,
+      models: opts.onSummaryCall ? reportSummaryCalls(models, () => harness, opts.onSummaryCall, opts.onReport) : models,
       registry,
       env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? defaultCwd }),
       onReport: opts.onReport,

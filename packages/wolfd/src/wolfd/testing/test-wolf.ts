@@ -49,6 +49,7 @@ export interface TestWolfOptions {
   usageIngest?: StartWolfOptions["usageIngest"];
   usageIngestDebounceMs?: number;
   usageLedgerDir?: string;
+  usagePriceOverride?: StartWolfOptions["usagePriceOverride"];
   log?: (line: string) => void;
   serviceNetwork?: StartWolfOptions["serviceNetwork"];
   services?: StartWolfOptions["services"];
@@ -115,6 +116,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       ...(opts.usageIngest ? { usageIngest: opts.usageIngest } : {}),
       ...(opts.usageIngestDebounceMs !== undefined ? { usageIngestDebounceMs: opts.usageIngestDebounceMs } : {}),
       ...(opts.usageLedgerDir ? { usageLedgerDir: opts.usageLedgerDir } : {}),
+      ...(opts.usagePriceOverride ? { usagePriceOverride: opts.usagePriceOverride } : {}),
       ...(opts.log ? { log: opts.log } : {}),
       ...(opts.serviceNetwork ? { serviceNetwork: opts.serviceNetwork } : {}),
       ...(opts.services ? { services: opts.services } : {}),

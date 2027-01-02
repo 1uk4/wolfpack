@@ -605,9 +605,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
           if (r === "retired") retired.push(w.name);
           else if (r === "rejected") rejected.push(w.name);
         }
-        // Wolves the hub had on this host but the hello omits: host cleared, entry kept.
+        // A wolf that reported in this hub run and is now omitted: host cleared, entry kept. One never heard from may be unprovisioned.
         for (const w of d.wolves)
-          if (w.host === hostId && !names.has(w.name)) {
+          if (w.host === hostId && !names.has(w.name) && reportedFlags.has(w.name)) {
             delete w.host;
             reportedFlags.delete(w.name);
           }

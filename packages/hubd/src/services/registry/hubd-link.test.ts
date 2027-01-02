@@ -447,6 +447,13 @@ describe("hubd worker link: hello and registration", () => {
     d.ws.terminate();
   });
 
+  it("a wolf that has not reported since the hub started keeps its machine when a hello omits it", async () => {
+    await seed().must(seed().machine("box"), "machine");
+    await register("fresh", [], "box");
+    await join_((await mint("worker", "box")).token, "box", { wolves: [] });
+    expect((await wolfOf("fresh")).host).toBe("box");
+  });
+
   it("a retired wolf is never resurrected and is listed in welcome.retired", async () => {
     await register("alpha");
     const { token } = await mint("worker", "box");

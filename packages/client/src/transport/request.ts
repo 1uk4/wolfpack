@@ -14,6 +14,8 @@ export interface V1ClientOptions {
   requestTimeoutMs?: number;
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
+  /** Ms a stream may receive no bytes (pings count) before it is dropped and resumed. Must stay well above every server's ping interval. Default 70000. */
+  streamSilenceMs?: number;
   /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb-read/client). The SDK does not depend on the KB package. */
   mirror?: (req: KbSearchBody) => KbSearchHit[];
   /**
@@ -52,7 +54,6 @@ export interface CallArgs extends CallOptions {
   body?: unknown;
 }
 
-/** One HTTP request as sent. */
 interface Call {
   method: string;
   path: string;
@@ -90,6 +91,21 @@ export function onePage(data: unknown, schema?: unknown): unknown {
   if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data) && declaresNext())
     return { ...(data as object), next: null };
   return data;
+}
+
+class StreamSilent extends Error {}
+
+async function readWithin<T>(read: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silent = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StreamSilent(`stream received nothing for ${ms} ms`)), ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+  try {
+    return await Promise.race([read, silent]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function newKey(): string {
@@ -313,7 +329,8 @@ export class V1Core {
   }
 
   /**
-   * One SSE route as parsed events that survive a dropped connection: reconnects from the last frame id (backoff, at most 8 failures in a row),
+   * One SSE route as parsed events that survive a dropped connection: reconnects from the last frame id (backoff, at most 8 failures in a row;
+   * a silent connection is dropped and retried without counting towards that),
    * stops at `[DONE]`, a clean close with nothing received, or abort. A 4xx or other non-transient error is thrown; `resync` is yielded.
    */
   async *stream(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<unknown> {
@@ -321,6 +338,7 @@ export class V1Core {
     const base = this.opts.streamRetryBaseMs ?? 500;
     let lastId = args0.lastEventId;
     let failures = 0;
+    let silences = 0;
     for (;;) {
       if (args.signal?.aborted) return;
       let got = 0;
@@ -330,6 +348,7 @@ export class V1Core {
         for await (const f of this.frames(method, path, attempt)) {
           got++;
           failures = 0;
+          silences = 0;
           if (f.id !== undefined) {
             lastId = f.id;
             args0.onEventId?.(f.id);
@@ -347,11 +366,12 @@ export class V1Core {
       } catch (e) {
         if (args.signal?.aborted) return;
         const transient = !(e instanceof V1ClientError) || (e.status ?? 0) >= 500 || e.code === "timeout" || e.code === "rate_limited";
-        if (!transient || ++failures > 8) throw e;
+        if (e instanceof StreamSilent) silences++;
+        else if (!transient || ++failures > 8) throw e;
       }
       if (args.signal?.aborted) return;
       await new Promise<void>((done) => {
-        const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures - 1)));
+        const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures + silences - 1)));
         args.signal?.addEventListener(
           "abort",
           () => {
@@ -364,7 +384,6 @@ export class V1Core {
     }
   }
 
-  /** One SSE route: the raw frames (`data` is the frame payload). */
   async *frames(method: string, path: string, args0: CallArgs = {}): AsyncGenerator<{ id?: string; data: string }> {
     const { route, call, args } = this.plan(method, path, args0);
     const hook: { close?: () => void } = {};
@@ -378,7 +397,7 @@ export class V1Core {
     let buf = "";
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await readWithin(reader.read(), this.opts.streamSilenceMs ?? 70_000);
         if (done) break;
         buf += dec.decode(value, { stream: true });
         let i: number;

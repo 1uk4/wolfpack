@@ -217,17 +217,14 @@ export async function abandonInfo(
 ): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined> {
   const parent = ctx.port.threadOfConversation(callerConversationId);
   const rec = parent && name?.trim() ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;
-  if (!rec) return undefined;
-  return withWorktreeLock(ctx, rec.id, async () => {
-    if (!rec.workspace) return undefined;
-    const held = heldBy(ctx, rec);
-    return {
-      branch: rec.workspace.branch,
-      unmerged: await unmergedCount(rec, featureWsOf(ctx, rec)?.branch),
-      dirty: await dirtyCount(rec),
-      ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}),
-    };
-  });
+  if (!rec?.workspace) return undefined;
+  const held = heldBy(ctx, rec);
+  return {
+    branch: rec.workspace.branch,
+    unmerged: await unmergedCount(rec, featureWsOf(ctx, rec)?.branch),
+    dirty: await dirtyCount(rec),
+    ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}),
+  };
 }
 
 /** Why an abandon must not go ahead (unconfirmed unmerged work, a conflict worker in the worktree), or undefined. */

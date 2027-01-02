@@ -26,6 +26,15 @@ Rules:
 - One subject per topic. When a topic passes about 8,000 characters, split it by subject (a new topic for the second subject) rather than appending to it.
 - Prefer MERGE into an existing topic over creating a near-duplicate. Only reference ids that appear in the input; NEVER invent ids.
 
+WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
+- Name who or what acts. If the input does not say, do not guess.
+- Use one name per thing.
+- Make "it" and "this" point to one clear thing.
+- Explain a label the first time, using only what the input says.
+- Put one fact in each sentence, condition first.
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+- No filler. No empty "-ing" ending.
+
 Respond with valid JSON matching the schema.
 
 Observations carry domain tags [domain]. When creating or merging topics, set the domain field to match the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.
@@ -75,6 +84,15 @@ Rules:
 - Strip session-specific context (timestamps, "today we", "just now"). This is permanent memory.
 - One subject per topic. When a topic passes about 8,000 characters, split it by subject (a new topic for the second subject) rather than appending to it.
 - Prefer MERGE into an existing topic over creating a near-duplicate. Only reference ids that appear in the input; NEVER invent ids.
+
+WRITING CLEARLY (never overrides the output format, limits or leave-out rules):
+- Name who or what acts. If the input does not say, do not guess.
+- Use one name per thing.
+- Make "it" and "this" point to one clear thing.
+- Explain a label the first time, using only what the input says.
+- Put one fact in each sentence, condition first.
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+- No filler. No empty "-ing" ending.
 
 Respond with valid JSON matching the schema.
 

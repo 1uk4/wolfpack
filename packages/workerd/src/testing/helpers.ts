@@ -30,7 +30,7 @@ export async function until(cond: () => boolean, timeoutMs = 10_000, what = "con
 
 export async function answering(sock: string, timeoutMs: number, what: string): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (!(await probeSocket(sock))) {
+  while ((await probeSocket(sock)) !== "live") {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 20));
   }

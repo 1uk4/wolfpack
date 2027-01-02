@@ -42,6 +42,10 @@
       "types": "./dist/guards/crash-guard.d.ts",
       "default": "./dist/guards/crash-guard.js"
     },
+    "./socket-owner": {
+      "types": "./dist/config/socket-owner.d.ts",
+      "default": "./dist/config/socket-owner.js"
+    },
     "./turn": {
       "types": "./dist/turn/index.d.ts",
       "default": "./dist/turn/index.js"

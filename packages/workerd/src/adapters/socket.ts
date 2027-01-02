@@ -1,18 +1,41 @@
 import { request } from "node:http";
+import { type SocketHost, refusedSocket } from "@wolfpack/engine/socket-owner";
 
 /** Upstream strings are `http://host:port` (TCP) or `unix:<path>` (socket). */
 export const UNIX_PREFIX = "unix:";
 export const socketOf = (upstream: string): string | undefined => (upstream.startsWith(UNIX_PREFIX) ? upstream.slice(UNIX_PREFIX.length) : undefined);
 
-/** True when a live /v1 server answers GET /v1/wolves on the unix socket at `path`. */
-export function probeSocket(path: string, timeoutMs = 1000): Promise<boolean> {
+/** GET /v1/wolves on the unix socket at `path`. Only "gone" (nobody listening) makes the socket safe to remove; "silent" may be a busy wolfd. */
+export function probeSocket(
+  path: string,
+  timeoutMs = 1000,
+  onSilent?: (reason: string, pids: string[]) => void,
+  host?: SocketHost,
+): Promise<"live" | "gone" | "silent"> {
   return new Promise((resolve) => {
+    let timedOut = false;
+    const silent = (reason: string, pids: string[] = []) => {
+      onSilent?.(reason, pids);
+      resolve("silent");
+    };
     const req = request({ socketPath: path, path: "/v1/wolves", method: "GET", timeout: timeoutMs }, (res) => {
       res.resume();
-      resolve(res.statusCode === 200);
+      if (res.statusCode === 200) resolve("live");
+      else silent(`status ${res.statusCode}`);
     });
-    req.on("timeout", () => req.destroy());
-    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      timedOut = true;
+      req.destroy();
+    });
+    req.on("error", (e: NodeJS.ErrnoException) => {
+      if (e.code === "ECONNREFUSED")
+        refusedSocket(path, host).then(
+          ({ gone, pids }) => (gone ? resolve("gone") : silent("ECONNREFUSED", pids)),
+          () => silent("ECONNREFUSED"),
+        );
+      else if (e.code === "ENOENT" || e.code === "ENOTSOCK") resolve("gone");
+      else silent(timedOut ? "timeout" : (e.code ?? e.message));
+    });
     req.end();
   });
 }

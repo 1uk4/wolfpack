@@ -1,11 +1,12 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadWolfConfig } from "@wolfpack/engine";
 import { WorkerdServer } from "../router/proxy.js";
 import { PackFileSchema } from "@wolfpack/protocol";
-import { Supervisor, backoffDelay, defaultWolfdCommand } from "./supervisor.js";
+import { Supervisor, backoffDelay, defaultWolfdCommand, type SupervisorOptions } from "./supervisor.js";
 import { FAKE_COMMAND, FAKE_WOLF, answering, makeWolves, until } from "../testing/helpers.js";
 
 let sup: Supervisor | undefined;
@@ -356,6 +357,90 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     expect(existsSync(sock)).toBe(true);
   });
 
+  it("adopts a live orphan that answers after more than 1 s: its socket stays and no second wolfd starts", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], {
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, FAKE_ANSWER_DELAY_MS: "1500" },
+    });
+    await new Promise((r) => orphan!.stdout!.once("data", r));
+    const inode = statSync(sock).ino;
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    expect(lines.filter((l) => /spawned pid|removed stale socket/.test(l))).toEqual([]);
+    expect(sup.status()[0]).toMatchObject({ state: "online", adopted: true, pid: null });
+    expect(orphan.exitCode).toBeNull();
+  });
+
+  it("does not restart an adopted wolfd that is slow to answer once", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    orphan.kill("SIGSTOP");
+    await pause(2500);
+    orphan.kill("SIGCONT");
+    await pause(1500);
+    expect(lines.filter((l) => /restart #|spawned pid/.test(l))).toEqual([]);
+    expect(sup.status()[0]).toMatchObject({ state: "online", adopted: true });
+  });
+
+  it("keeps an orphan that never answers offline, says so, keeps its socket and starts no second wolfd", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    orphan.kill("SIGSTOP");
+    const inode = statSync(sock).ino;
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", log: (l) => lines.push(l) });
+    sup.start();
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(lines.filter((l) => /restart #|spawned pid|removed stale socket/.test(l))).toEqual([]);
+    expect(statSync(sock).ino).toBe(inode);
+    expect(sup.status()[0]).toMatchObject({ adopted: true, pid: null });
+    expect(sup.status()[0].state).not.toBe("online");
+    expect(sup.upstream("alpha")).toBeUndefined();
+    const told = lines.filter((l) => l.includes("does not answer (timeout)"));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain(`a process holds the socket ${sock} of wolf alpha`);
+    expect(told[0]).toContain("left running so that two never write the same session");
+    expect(told[0]).toContain("The wolf is offline, and updates on this machine are held back until it answers or is stopped");
+  });
+
+  it("restarts a silent adopted orphan once it dies", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    orphan.kill("SIGSTOP");
+    sup = new Supervisor({
+      wolves: m.wolves,
+      command: FAKE_COMMAND,
+      transport: "socket",
+      backoff: { baseMs: 50, capMs: 100, healthyResetMs: 60_000 },
+      log: () => {},
+    });
+    sup.start();
+    await until(() => sup!.status()[0].adopted, 5000, "adopted");
+    expect(sup.status()[0].state).not.toBe("online");
+    orphan.kill("SIGKILL");
+    await until(() => sup!.status()[0].adopted === false && sup!.status()[0].state === "online", 8000, "respawned");
+    expect(sup.status()[0].pid).not.toBeNull();
+  });
+
   it("restarts via spawn when an adopted orphan dies", async () => {
     const m = makeWolves("alpha");
     root = m.root;
@@ -375,6 +460,143 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     orphan.kill("SIGKILL"); // leaves a stale socket file behind
     await until(() => sup!.status()[0].adopted === false && sup!.status()[0].state === "online", 8000, "respawned");
     expect(sup.status()[0].pid).not.toBeNull();
+  });
+
+  const deadSocket = (sock: string) =>
+    spawnSync(process.execPath, ["-e", "require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))", sock]);
+  type Done = Parameters<NonNullable<SupervisorOptions["socketHost"]>["run"]>[3];
+  const mac = (...result: Parameters<Done>) => ({ platform: "darwin" as const, run: vi.fn((_file, _args, _options, done: Done) => done(...result)) });
+  const nothing = () => mac({ code: 1 }, "", "");
+
+  async function startOnDeadSocket(socketHost: SupervisorOptions["socketHost"]) {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    deadSocket(sock);
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", socketHost, log: (l) => lines.push(l) });
+    sup.start();
+    await until(() => sup!.status()[0].adopted || sup!.status()[0].state === "online", 8000, "adopted or spawned");
+    return { sock, lines };
+  }
+
+  it("on macOS keeps a refusing socket that lsof gives a pid for, starts nothing and names the pid", async () => {
+    const host = mac(null, "4242\n", "");
+    const { sock, lines } = await startOnDeadSocket(host);
+    expect(host.run.mock.calls[0].slice(0, 2)).toEqual(["/usr/sbin/lsof", ["-w", "-t", sock]]);
+    expect(lines.filter((l) => /spawned pid|removed stale socket/.test(l))).toEqual([]);
+    expect(existsSync(sock)).toBe(true);
+    expect(sup!.status()[0]).toMatchObject({ adopted: true, pid: null });
+    expect(sup!.status()[0].state).not.toBe("online");
+    expect(lines.join("\n")).toContain("does not answer (ECONNREFUSED)");
+    expect(lines.join("\n")).toContain("run `kill 4242`");
+    expect(lines.join("\n")).not.toContain("held back");
+  });
+
+  it.each([
+    ["times out", mac({ code: null }, "", "")],
+    ["is missing", mac({ code: "ENOENT" }, "", "")],
+    ["exits with another code", mac({ code: 2 }, "", "")],
+    ["exits 1 with a warning on stderr", mac({ code: 1 }, "", "lsof: WARNING: can't stat\n")],
+    ["exits 1 with text on stdout", mac({ code: 1 }, "4242\n", "")],
+  ])("on macOS keeps a refusing socket when lsof %s, without claiming a process", async (_name, host) => {
+    const { sock, lines } = await startOnDeadSocket(host);
+    expect(lines.filter((l) => /spawned pid|removed stale socket/.test(l))).toEqual([]);
+    expect(existsSync(sock)).toBe(true);
+    expect(lines.join("\n")).toContain("unknown whether a process holds it");
+  });
+
+  it("escapes a quote in the socket path of the command to paste", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = join(root, "o'w.sock");
+    m.wolves[0].serve.socket = sock;
+    deadSocket(sock);
+    const lines: string[] = [];
+    const socketHost = mac({ code: 2 }, "", "");
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", socketHost, log: (l) => lines.push(l) });
+    sup.start();
+    await until(() => sup!.status()[0].adopted, 8000, "adopted");
+    expect(lines.join("\n")).toContain(`/usr/sbin/lsof -w -t '${root}/o'\\''w.sock'`);
+  });
+
+  it("gives lsof and --socket the configured path through a symlinked folder, unresolved", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    mkdirSync(join(root, "real"));
+    symlinkSync(join(root, "real"), join(root, "link"));
+    const sock = join(root, "link", "w.sock");
+    writeFileSync(m.wolves[0].file, `name: alpha\nserve:\n  socket: ${sock}\n`);
+    deadSocket(sock);
+    const argv = join(root, "argv.json");
+    const record = `require("fs").writeFileSync(${JSON.stringify(argv)}, JSON.stringify(process.argv))`;
+    const socketHost = nothing();
+    const wolves = [loadWolfConfig(m.wolves[0].file).config];
+    sup = new Supervisor({ wolves, command: [process.execPath, "-e", record, "--"], transport: "socket", socketHost, log: () => {} });
+    sup.start();
+    await until(() => existsSync(argv) && readFileSync(argv, "utf8").endsWith("]"), 8000, "spawned");
+    expect(socketHost.run.mock.calls[0][1]).toEqual(["-w", "-t", sock]);
+    const spawned: string[] = JSON.parse(readFileSync(argv, "utf8"));
+    expect(spawned[spawned.indexOf("--socket") + 1]).toBe(sock);
+  });
+
+  it("logs each hang of an adopted wolfd once, with the status it answered", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    const server = `let status = 200;
+      process.on("SIGUSR2", () => (status = status === 200 ? 503 : 200));
+      require("http").createServer((q, r) => r.writeHead(status).end("{}")).listen(process.argv[1]);`;
+    orphan = spawn(process.execPath, ["-e", server, sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    const hangs = () => lines.filter((l) => l.includes("a process holds the socket"));
+    const polls = () => new Promise((r) => setTimeout(r, 2500));
+
+    orphan.kill("SIGUSR2");
+    await until(() => hangs().length === 1, 5000, "first hang");
+    await polls();
+    expect(hangs()).toHaveLength(1);
+    expect(hangs()[0]).toContain("but answered with status 503, not 200");
+    expect(hangs()[0]).not.toContain("does not answer");
+
+    orphan.kill("SIGUSR2");
+    await until(() => lines.some((l) => l.includes("adopted wolfd answers")), 5000, "recovery");
+    orphan.kill("SIGUSR2");
+    await polls();
+    expect(hangs()).toHaveLength(2);
+  });
+
+  it("on macOS removes a stale socket and spawns when lsof finds nothing", async () => {
+    const { lines } = await startOnDeadSocket(nothing());
+    expect(lines.some((l) => l.includes("removed stale socket"))).toBe(true);
+    expect(sup!.status()[0]).toMatchObject({ state: "online", adopted: false });
+  });
+
+  it("never asks lsof on Linux", async () => {
+    const host = { ...mac(null, "4242\n", ""), platform: "linux" as const };
+    await startOnDeadSocket(host);
+    expect(host.run).not.toHaveBeenCalled();
+    expect(sup!.status()[0]).toMatchObject({ state: "online", adopted: false });
+  });
+
+  it("on macOS restarts an adopted wolfd that dies when lsof finds nothing", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const sock = sockOf(m);
+    orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
+    await answering(sock, 5000, "orphan socket");
+    const host = nothing();
+    const backoff = { baseMs: 50, capMs: 100, healthyResetMs: 60_000 };
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", backoff, socketHost: host, log: () => {} });
+    sup.start();
+    await sup.whenSettled();
+    orphan.kill("SIGKILL");
+    await until(() => sup!.status()[0].adopted === false && sup!.status()[0].state === "online", 8000, "respawned");
+    expect(host.run).toHaveBeenCalled();
   });
 
   it("removes a stale socket file (nothing answering) and spawns", async () => {

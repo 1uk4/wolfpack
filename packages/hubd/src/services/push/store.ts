@@ -44,7 +44,10 @@ function parseState(value: unknown): PushState | undefined {
   const subs = v.subs.filter((s) => s && [s.tokenId, s.endpoint, s.p256dh, s.auth, s.since].every(isString));
   const seen = Object.entries(v.seen).filter(([, s]) => s && isString(s.firstSeenAt) && Array.isArray(s.sent));
   return {
-    subs: subs.slice(0, MAX_SUBSCRIPTIONS),
+    subs: subs.slice(0, MAX_SUBSCRIPTIONS).map((s) => {
+      const ok = s.pending === undefined || s.pending === "all" || (Array.isArray(s.pending) && s.pending.every(isString));
+      return ok ? s : { ...s, pending: "all" as const };
+    }),
     seen: Object.fromEntries(seen),
     readAt: v.readAt,
     staleSince: v.staleSince,

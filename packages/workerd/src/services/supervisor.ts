@@ -1,10 +1,11 @@
 import { keyUsesFileFor } from "@wolfpack/client/node";
 import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
+import type { SocketHost } from "@wolfpack/engine/socket-owner";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import type { Socket } from "node:net";
 import { hostname } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
 import {
   type DrainRequest,
@@ -59,6 +60,7 @@ export interface SupervisorOptions {
   wolfdUnits?: boolean;
   /** @internal Run `systemctl` with this argv (no shell) and return stdout. Default: execFile. Tests inject a fake; nothing else runs systemctl. */
   systemctl?: (args: string[]) => Promise<string>;
+  socketHost?: SocketHost;
   /** Consecutive failed restarts tolerated before a wolf is marked failed. Default 10. */
   maxRestarts?: number;
   /** SIGTERM → SIGKILL grace on shutdown. Default 15000: every outer stop limit (unit, plist, desktop) stays above it. */
@@ -95,6 +97,7 @@ export interface ChildStatus {
 
 const SERVING = /serving (https?:\/\/\S+|unix:\S+)/;
 const ADOPT_POLL_MS = 1000;
+const ADOPT_ANSWER_MS = 10_000;
 const SAVED_MARGIN_MS = 1000;
 
 /**
@@ -117,6 +120,24 @@ function execSystemctl(args: string[]): Promise<string> {
       err ? reject(new Error(`systemctl ${args[0]} failed`)) : resolve(stdout),
     );
   });
+}
+
+function silentSocket(name: string, sock: string, reason: string, pids: string[], platform: NodeJS.Platform, online: boolean): string {
+  const state = online ? "still shown online but cannot be reached" : "offline";
+  const held = reason === "timeout" ? ", and updates on this machine are held back until it answers or is stopped" : "";
+  const kept = `so that two never write the same session. The wolf is ${state}${held}.`;
+  const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+  const find = platform === "darwin" ? `/usr/sbin/lsof -w -t ${quoted(sock)}` : `ss -xlp | grep -F ${quoted(sock)}`;
+  const denied = reason === "EACCES" || reason === "EPERM";
+  if (denied || (reason === "ECONNREFUSED" && pids.length === 0)) {
+    const check = denied ? `Check the permissions for the user workerd runs as: ls -ld ${quoted(dirname(sock))} ${quoted(sock)}` : `Check with: ${find}`;
+    return `cannot connect to the socket ${sock} of wolf ${name} (${reason}), so it is unknown whether a process holds it. The socket is left in place ${kept} ${check}`;
+  }
+  const stop = pids.length
+    ? `To stop it by hand, run \`kill ${pids.join(" ")}\` (the pid from lsof)`
+    : `To stop it by hand, find its pid with \`${find}\` (as the user that process runs as), then run \`kill <pid>\``;
+  const said = reason.startsWith("status ") ? `answered with ${reason}, not 200` : `does not answer (${reason})`;
+  return `a process holds the socket ${sock} of wolf ${name} but ${said}. It is left running ${kept} ${stop}, with \`kill -9\` if it stays.`;
 }
 
 class Child {
@@ -337,19 +358,21 @@ export class Supervisor implements WolfRegistry {
   }
 
   /**
-   * Socket mode: a live wolfd already answering on the wolf's socket is an orphan of a previous workerd — adopt it
-   * (never a second wolfd on the same den). A socket file nobody answers on is stale: remove it, then spawn.
+   * Socket mode: a wolfd already listening on the wolf's socket is an orphan of a previous workerd — adopt it
+   * (never a second wolfd on the same den), offline until it answers. A socket file nobody listens on is stale: remove it, then spawn.
    */
   private async adoptOrSpawn(c: Child, launch: number): Promise<void> {
     const sock = c.config.serve.socket;
-    const live = await probeSocket(sock);
+    let why: [string, string[]] = ["", []];
+    const probe = await probeSocket(sock, undefined, (...w) => (why = w), this.opts.socketHost);
     if (this.stopping || c.launches !== launch || c.state !== "starting") return;
-    if (live) {
+    if (probe !== "gone") {
       c.adopted = true;
       c.url = UNIX_PREFIX + sock;
-      c.state = "online";
-      this.line(c, `supervisor: adopted orphan wolfd on ${sock}`);
-      this.watchAdopted(c, sock);
+      if (probe === "live") c.state = "online";
+      const silent = probe === "silent" ? `: ${this.silentLine(c, sock, why, false)}` : "";
+      this.line(c, `supervisor: adopted orphan wolfd on ${sock}${silent}`);
+      this.watchAdopted(c, sock, probe === "silent");
       return;
     }
     if (existsSync(sock)) {
@@ -364,20 +387,40 @@ export class Supervisor implements WolfRegistry {
     this.launch(c, ["--socket", sock]);
   }
 
-  /** An adopted wolfd has no process handle; poll it and fall back to the restart path if it stops answering. */
-  private watchAdopted(c: Child, sock: string): void {
-    c.adoptTimer = setInterval(() => {
-      void probeSocket(sock).then((alive) => {
-        if (alive || !c.adoptTimer || this.stopping) return;
-        clearInterval(c.adoptTimer);
-        c.adoptTimer = null;
-        c.url = null;
-        c.adopted = false;
-        this.line(c, "supervisor: adopted wolfd stopped answering");
-        this.scheduleRestart(c);
+  private silentLine(c: Child, sock: string, [reason, pids]: [string, string[]], online: boolean): string {
+    return silentSocket(c.config.identity.name, sock, reason, pids, this.opts.socketHost?.platform ?? process.platform, online);
+  }
+
+  /** An adopted wolfd has no process handle; poll it and fall back to the restart path only once nothing listens on its socket. */
+  private watchAdopted(c: Child, sock: string, silent: boolean): void {
+    let probing = false;
+    let reported = silent;
+    const timer = setInterval(() => {
+      if (probing) return;
+      probing = true;
+      let why: [string, string[]] = ["", []];
+      void probeSocket(sock, ADOPT_ANSWER_MS, (...w) => (why = w), this.opts.socketHost).then((probe) => {
+        probing = false;
+        if (c.adoptTimer !== timer || this.stopping) return;
+        if (probe === "live") {
+          if (silent) this.line(c, "supervisor: adopted wolfd answers");
+          silent = reported = false;
+          c.state = "online";
+        } else if (probe === "silent") {
+          if (!reported) this.line(c, `supervisor: ${this.silentLine(c, sock, why, c.state === "online")}`);
+          silent = reported = true;
+        } else {
+          clearInterval(timer);
+          c.adoptTimer = null;
+          c.url = null;
+          c.adopted = false;
+          this.line(c, "supervisor: adopted wolfd stopped answering");
+          this.scheduleRestart(c);
+        }
       });
     }, ADOPT_POLL_MS);
-    c.adoptTimer.unref();
+    c.adoptTimer = timer;
+    timer.unref();
   }
 
   /**

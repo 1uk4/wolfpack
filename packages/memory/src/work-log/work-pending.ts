@@ -226,6 +226,7 @@ export function appendArchive(root: string, items: ArchiveItem[], onError?: (msg
     });
     return true;
   } catch (err) {
+    indexes.delete(root);
     onError?.(`observation archive not written: ${err instanceof Error ? err.message : String(err)}`);
     return false;
   }

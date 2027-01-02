@@ -157,6 +157,15 @@ describe("root oneshot", () => {
     expect(lines.at(-1)).toContain("has no bundle, so there is nothing to install");
   });
 
+  it("fails and names the error when the update fails and status.json cannot be written", async () => {
+    const { root, stateDir } = setup('{"channel":"stable","force":false,"clearFailed":false}');
+    writeStatus(root, { state: "idle" }, Date.now() - 1000);
+    mkdirSync(path.join(root, "update", `status.json.${process.pid}.tmp`));
+    const lines: string[] = [];
+    expect(await runRootUpdate({ ...opts(root, stateDir, true), log: (m) => lines.push(m) })).toBe(1);
+    expect(lines.at(-1)).toContain("update: failed (EISDIR");
+  });
+
   const req = '{"channel":"stable","force":false,"clearFailed":false}';
   const multi: ServiceAdapter = {
     ...adapter,

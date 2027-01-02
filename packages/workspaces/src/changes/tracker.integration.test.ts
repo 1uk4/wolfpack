@@ -72,6 +72,19 @@ describe("change tracker", () => {
     expect(t.getSet(set.id)!.files[0]).toMatchObject({ added: 1, removed: 1 });
   });
 
+  it.skipIf(process.getuid?.() === 0)("takes no original from a file it cannot read, then or on a later touch", async () => {
+    const p = write("f.txt", "one\n");
+    chmodSync(p, 0o000);
+    const t = createChangeTracker({ denDir: den });
+    const set = t.openSet({ threadId: "t1", root });
+    await t.noteTouch(set.id, p);
+    chmodSync(p, 0o644);
+    writeFileSync(p, "two\n");
+    await t.noteTouch(set.id, p);
+    await t.noteBash(set.id);
+    expect(t.getSet(set.id)!.files).toEqual([{ path: "f.txt", status: "M", added: 0, removed: 0, binary: false, source: "watcher" }]);
+  });
+
   it("ignores node_modules and records binary files without counts", async () => {
     const t = createChangeTracker({ denDir: den });
     const set = t.openSet({ threadId: "t1", root });

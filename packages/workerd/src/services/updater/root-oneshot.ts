@@ -223,7 +223,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   await updater.done();
   clearInterval(poll);
   forced();
-  const st = readStatus(o.root);
+  const st = updater.status();
   log(`update: ${st?.state ?? "unknown"}${st?.error ? ` (${st.error})` : ""}`);
   return st?.state === "healthy" || st?.state === "idle" || st?.state === "waiting-idle" ? 0 : st?.state === "rolled-back" ? 2 : 1;
 }

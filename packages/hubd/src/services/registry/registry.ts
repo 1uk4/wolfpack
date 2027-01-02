@@ -505,6 +505,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       log(`hubd: link ${hostId}: wolf ${q(w.name)} belongs to host ${q(existing.host)}; refused`);
       return "rejected";
     }
+    reportedFrom.set(w.name, hostId);
     reportedFlags.set(w.name, {
       librarian: w.librarian === true,
       kbReadable: w.kbReadable === true || w.librarian === true,
@@ -522,6 +523,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
     return "ok";
   }
   const reportedFlags = new Map<string, { librarian: boolean; kbReadable: boolean; color?: string }>();
+  const reportedFrom = new Map<string, string>();
   const ensureHost = (d: RegistryFile, hostId: string) => {
     if (!d.hosts.some((h) => h.name === hostId)) d.hosts.push({ name: hostId });
   };
@@ -605,11 +607,12 @@ export function createRegistry(opts: RegistryOptions): Registry {
           if (r === "retired") retired.push(w.name);
           else if (r === "rejected") rejected.push(w.name);
         }
-        // Wolves the hub had on this host but the hello omits: host cleared, entry kept.
+        // A wolf that reported from this host in this hub run and is now omitted: host cleared, entry kept. One never heard from may be unprovisioned.
         for (const w of d.wolves)
-          if (w.host === hostId && !names.has(w.name)) {
+          if (w.host === hostId && !names.has(w.name) && reportedFrom.get(w.name) === hostId) {
             delete w.host;
             reportedFlags.delete(w.name);
+            reportedFrom.delete(w.name);
           }
         return { retired, rejected, domainMismatch };
       }, true);
@@ -632,6 +635,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
         if (w && w.host === hostId) {
           delete w.host;
           reportedFlags.delete(name);
+          reportedFrom.delete(name);
         }
       }, true).then(() => changeInstances((rows) => rows.filter((r) => !(r.host === hostId && r.wolf === name)))),
     kbFlags: (name) => reportedFlags.get(name) ?? { librarian: false, kbReadable: false },

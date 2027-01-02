@@ -7,12 +7,13 @@ import { activeResolver, byName, holderName, isActive } from "../store/child-rec
 import { dirtyCount, unmergedCount } from "./child-git.js";
 import { inspectFinishedWorktree, removeCleanWorktree, withWorktreeLock } from "./child-cleanup.js";
 import type { ToolOutcome } from "../child-types.js";
-import { conflictBrief, conflictText, dirtyText, goneText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
+import { conflictBrief, conflictText, copyText, dirtyText, goneText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 import { type ThreadRuntime } from "../../threads/thread.js";
 import { loadThreads } from "../../threads/threads.js";
-import { type Workspace } from "@wolfpack/workspaces";
+import { type AbandonedCopy, type Workspace } from "@wolfpack/workspaces";
+import { slugify } from "../child-text.js";
 import { kb } from "../../adapters/kb.js";
 import { workspace } from "../../adapters/workspace.js";
 import { type ChildCtx, fail } from "../child-ctx.js";
@@ -254,8 +255,9 @@ export async function abandonRec(ctx: ChildCtx, rec: ChildRecord, confirmed: boo
   if (!ws) return fail(`"${rec.name}" has no worktree to abandon.`);
   const refusal = await abandonRefusal(ctx, rec, confirmed);
   if (refusal) return fail(refusal);
+  let copy: AbandonedCopy;
   try {
-    await abandonChild(ws);
+    copy = await abandonChild(ws);
   } catch (e) {
     return fail(`Could not abandon ${ws.branch}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -267,7 +269,8 @@ export async function abandonRec(ctx: ChildCtx, rec: ChildRecord, confirmed: boo
   ctx.log.append(rec.id, "parent", "child", "stop", `abandoned ${ws.branch}`);
   childResolved(ctx, rec, false);
   // (line one is what the gate's spent-yes check reads back)
-  return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.${extra ? `\n${extra}` : ""}` };
+  const kept = copyText(ws, copy, slugify(rec.name));
+  return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.\n${kept}${extra ? `\n${extra}` : ""}` };
 }
 
 /** `subagent_merge`: act on a child's branch: retry the merge, hand a conflict to a worker, give the owner the manual steps, or abandon it (`confirmed`: the owner said yes on a card). */

@@ -339,6 +339,52 @@ describe("a merge retry with the child's folder gone", () => {
   });
 });
 
+describe("the copy kept by an abandon", () => {
+  it("comes back byte for byte with the printed command, except ignored files", async () => {
+    const { w } = await boot();
+    await say(w, "spawn writer name=a: COMMITFILE");
+    await settled(w, 1);
+    await vi.waitFor(() => expect(ledgerOf(w, regOf(w).children[0].id)).toContain("kept: 1 commit(s) not merged"), { timeout: 8000 });
+    const { path } = wsOf(regOf(w).children[0]);
+    const files = { "c.txt": "unsaved edit\r\n", "new file.txt": "untracked\n\u0000", "forced.log": "force-added" };
+    for (const [name, text] of Object.entries({ ...files, "skipped.log": "ignored", ".gitignore": "*.log\n" })) writeFileSync(join(path, name), text);
+    repo!.git(["add", "-f", "forced.log"], path);
+    const sub = (w.wolf.server as unknown as { subagents: { mergeByName(c: string, n: string, a: string, y: boolean): Promise<{ text: string }> } }).subagents;
+    const { text } = await sub.mergeByName(String(w.wolf.conversation.id), "a", "abandon", true);
+    expect(text).toContain("Unsaved files come back as a commit");
+    expect(text).toContain("Ignored files are not in it");
+    execFileSync("sh", ["-c", /^ *(git -C .*)$/m.exec(text)![1]]);
+    const restored = repo!.git(["branch", "--list", "restore-a-*", "--format=%(refname:short)"]);
+    for (const [name, content] of Object.entries(files))
+      expect(execFileSync("git", ["show", `${restored}:${name}`], { cwd: repo!.dir, encoding: "utf8" })).toBe(content);
+    expect(repo!.git(["ls-tree", "--name-only", restored]).split("\n")).not.toContain("skipped.log");
+  });
+
+  it("a refused copy during a failed spawn keeps the original error and logs the leftover folder", async () => {
+    const { w, s } = await boot();
+    const errors: string[] = [];
+    const { ctx } = (
+      w.wolf.server as unknown as {
+        subagents: { ctx: { port: { onError(e: Error): void }; opts: { createOwned: () => Promise<never> } } };
+      }
+    ).subagents;
+    ctx.port.onError = (e) => void errors.push(e.message);
+    let leftover = "";
+    ctx.opts.createOwned = async () => {
+      leftover = repo!.git(["worktree", "list", "--porcelain"]).split("\n\n")[1].split("\n")[0].slice("worktree ".length);
+      const inner = join(leftover, "inner");
+      mkdirSync(inner);
+      repo!.git(["init", "-q"], inner);
+      repo!.git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], inner);
+      throw new Error("boom");
+    };
+    await say(w, "spawn writer name=a: x");
+    expect(s.toolResults.at(-1)).toContain("Could not start the sub-agent: boom");
+    expect(errors.join("\n")).toContain(`leftover worktree ${leftover} was not removed: nothing was deleted`);
+    expect(existsSync(leftover)).toBe(true);
+  });
+});
+
 describe("defaults and overrides", () => {
   it("a writer from home gets a worktree on a branch cut from the repo's HEAD; a read-only profile stays in place", async () => {
     const { w } = await boot();

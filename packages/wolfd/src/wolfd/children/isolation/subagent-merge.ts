@@ -3,7 +3,7 @@
  * package's (mergeChild, abandonChild); the orchestration is the children supervisor's (children/children.ts).
  */
 import type { ThreadEvent } from "@wolfpack/protocol";
-import type { Workspace } from "@wolfpack/workspaces";
+import type { AbandonedCopy, Workspace } from "@wolfpack/workspaces";
 import { workspace } from "../../adapters/workspace.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 import { FEATURE_COMPLETE_AFTER_SHIPPED } from "../../threads/end-of-feature.js";
@@ -49,6 +49,19 @@ export function goneText(rec: ChildRecord, ws: Workspace, problem: "is missing" 
     `  git -C ${q(ws.repo.mainDir)} worktree add -f ${q(ws.path)} ${q(ws.branch)}\n` +
     `then call subagent_merge({ name: "${rec.name}", action: "retry" }).`
   );
+}
+
+export function copyText(ws: Workspace, copy: AbandonedCopy, name: string): string {
+  const { shellQuote: q } = workspace();
+  const restore = `restore-${name}-${copy.ref.slice(copy.ref.lastIndexOf("/") + 1)}`;
+  return [
+    `A copy is kept for 30 days at ${copy.ref}. To get it back as a new branch:`,
+    `  git -C ${q(ws.repo.mainDir)} branch ${q(restore)} ${q(copy.ref)}`,
+    ...(copy.unsaved ? ["Unsaved files come back as a commit."] : []),
+    ...(copy.otherTip ? ["HEAD and the branch differed: the commit's other parents hold the other tip."] : []),
+    ...(copy.staged ? ["The staged version of files differed and is another parent of the commit."] : []),
+    "Ignored files are not in it.",
+  ].join("\n");
 }
 
 export function homeText(rec: ChildRecord, ws: Workspace): string {

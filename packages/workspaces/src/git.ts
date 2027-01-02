@@ -30,7 +30,6 @@ export function git(cwd: string, args: string[], env?: Record<string, string>): 
   });
 }
 
-/** `value` as one word of a POSIX shell command. */
 export const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 /** Run git and return trimmed stdout; throws with git's stderr on failure. */

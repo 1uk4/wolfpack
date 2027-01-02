@@ -1,4 +1,5 @@
 export * from "./workspaces.js";
+export type { AbandonedCopy } from "./abandoned-copy.js";
 export * from "./guard.js";
 export { setGitCommand, gitOk, shellQuote } from "./git.js";
 export * from "./isolation.js";

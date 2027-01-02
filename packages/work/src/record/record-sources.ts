@@ -24,7 +24,7 @@ export interface SourceRef {
 /** Most refs one line keeps (the newest); older ones are in the archive under the same ids. */
 export const SOURCE_CAP = 24;
 
-const COMMENT = /[ \t]*<!-- src(\[batch\])?: ([^>]*?) -->[ \t]*$/;
+const COMMENT = /[ \t]*<!-- src(\[batch\])?: ?([^>]*?) -->[ \t]*$/;
 
 /** Model text goes into a line verbatim: a comment delimiter in it would open or close the sources comment. */
 export const noComments = (s: string): string => s.replace(/<!--|-->/g, "").replace(/[ \t]{2,}/g, " ");
@@ -73,7 +73,7 @@ export interface RecordLine {
 
 function parseRefs(s: string): SourceRef[] {
   return s
-    .split(/\s+/)
+    .split(/[\s,]+/)
     .filter((p) => p && !/^\+\d+more$/.test(p))
     .map((p) => {
       const at = p.indexOf("@");

@@ -131,27 +131,36 @@ export function askCard(args: AskArgs, revises?: string): Card {
     paged: true,
     fields: args.pages.flatMap((p) => p.questions.map(fieldOf)),
     steps: args.pages.map((p) => ({ title: p.title.trim(), fields: p.questions.map((q) => q.id) })),
-    ...(revises ? { revises } : {}),
+    ...(revises ? { revises } : { meta: { stays: true } }),
   };
 }
 
 /** One question per page: a page holding several questions becomes one page per question, each keeping the page title. */
 const splitPages = (pages: AskPage[]): AskPage[] => pages.flatMap((p) => p.questions.map((q) => ({ ...p, questions: [q] })));
 
+const SUBMIT_RULE =
+  "The owner fills in the pages at their own pace, going back and forth, and submits ONCE: you then get one message with every page's answers and an optional note from the owner. Nothing arrives before that. `ask_revise` can still replace the pages the owner has not moved past yet.";
 const ASK_TURN_RULE =
-  "The owner fills in the pages at their own pace, going back and forth, and submits ONCE: you then get one message with every page's answers and an optional note from the owner. Nothing arrives before that. `ask_revise` can still replace the pages the owner has not moved past yet. A plain chat message from the owner replaces the whole set and arrives with whatever was already answered.";
+  SUBMIT_RULE +
+  " A chat message from the owner does not close the questionnaire: it stays open until they answer or skip it or you call `ask_withdraw` with its call id, so do not ask again.";
 
 const fail = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true as const });
 
-export function askResult(args: AskArgs, diagramCheck?: (id: string) => string | undefined) {
+/** `child`: a sub-agent's question is settled by its manager's reply, so it never stays open past a message. */
+export function askResult(args: AskArgs, diagramCheck?: (id: string) => string | undefined, child = false) {
   const problem = askProblem(args, [], diagramCheck);
   if (problem) return fail(problem);
   const n = args.pages.reduce((a, p) => a + p.questions.length, 0);
+  const card = askCard({ pages: splitPages(args.pages) });
+  if (child) delete card.meta;
   return {
     content: [
-      { type: "text" as const, text: `Questionnaire delivered (${n} page${n > 1 ? "s" : ""}, one question each). This turn is over. ${ASK_TURN_RULE}` },
+      {
+        type: "text" as const,
+        text: `Questionnaire delivered (${n} page${n > 1 ? "s" : ""}, one question each). This turn is over. ${child ? SUBMIT_RULE : ASK_TURN_RULE}`,
+      },
     ],
-    card: askCard({ pages: splitPages(args.pages) }),
+    card,
   };
 }
 
@@ -164,10 +173,21 @@ export function reviseResult(args: { callId: string; pages: AskPage[] }, usedIds
   };
 }
 
+export function withdrawResult(callId: string) {
+  const fields: CardField[] = [{ id: "withdrawn", kind: "free-text", label: "withdrawn" }];
+  return {
+    content: [{ type: "text" as const, text: `Questionnaire ${callId} withdrawn: it is closed.` }],
+    card: { tool: "ask", fields, revises: callId, meta: { withdraw: true } },
+    endTurn: false,
+  };
+}
+
 /** What wolfd tells the ask tools about the thread's open questionnaires (the tools cannot see card state themselves). */
 export interface AskHost {
   /** The open questionnaire `callId` of the thread owning conversation `conversationId`: the ids a revise may not reuse, or why it cannot be revised. */
   reviseTarget(conversationId: string, callId: string): { usedIds: string[] } | { problem: string };
+  withdrawProblem(conversationId: string, callId: string): string | undefined;
+  isChild(conversationId: string): boolean;
 }
 
 /** Late-bound handle to wolfd's thread state: the tools are installed in the engine before the server exists (like SubagentBridge). */
@@ -198,8 +218,8 @@ export function createAskExtension(bridge: AskBridge = new AskBridge(), opts: As
           ASK_TURN_RULE,
         parameters: AskParams,
         raisesCard: true,
-        async execute(args) {
-          return askResult(args as AskArgs, opts.diagramCheck);
+        async execute(args, ctx) {
+          return askResult(args as AskArgs, opts.diagramCheck, bridge.host?.isChild(String(ctx.conversationId)));
         },
       }),
       defineTool({
@@ -214,6 +234,17 @@ export function createAskExtension(bridge: AskBridge = new AskBridge(), opts: As
           if (!target) return fail("ask_revise: questionnaires are not available here.");
           if ("problem" in target) return fail(target.problem);
           return reviseResult(a, target.usedIds, opts.diagramCheck);
+        },
+      }),
+      defineTool({
+        name: "ask_withdraw",
+        description: "Close an open `ask` questionnaire of this conversation that you no longer need answered (use the call id from the ask result).",
+        parameters: Type.Object({ callId: Type.String({ description: "The call id of the ask to close." }) }),
+        async execute(args, ctx) {
+          const { callId } = args as { callId: string };
+          if (!bridge.host) return fail("ask_withdraw: questionnaires are not available here.");
+          const problem = bridge.host.withdrawProblem(String(ctx.conversationId), callId);
+          return problem ? fail(problem) : withdrawResult(callId);
         },
       }),
     ],

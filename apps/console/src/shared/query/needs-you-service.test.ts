@@ -13,47 +13,37 @@ describe("needs-you service", () => {
     assert.deepEqual(m.invalidate!({ workId: "work-a" }, {}), [keys.list()]);
   });
 
-  it("an approve sends no body, a reject sends the trimmed reason (or none), and either rereads the list", async () => {
-    const calls: unknown[] = [];
+  it("follows `next` for as many pages as asked, oldest first", async () => {
     const api = {
-      work: {
-        approveRequest: async (a: unknown) => {
-          calls.push(["approve", a]);
-          return {};
-        },
-        rejectRequest: async (a: unknown) => {
-          calls.push(["reject", a]);
-          return {};
-        },
+      needsYou: {
+        list: async (a: { query: { cursor?: string } }) =>
+          a.query.cursor ? { items: ["b"], next: "p3", counts: {}, stale: [] } : { items: ["a"], next: "p2", counts: {}, stale: [] },
       },
     };
-    const m = mutations.decide(api as never);
-    await m.mutationFn({ rid: "r1", decision: "approve" });
-    await m.mutationFn({ rid: "r2", decision: "reject", reason: "  too big " });
-    await m.mutationFn({ rid: "r3", decision: "reject", reason: "   " });
-    assert.deepEqual(calls, [
-      ["approve", { path: { rid: "r1" } }],
-      ["reject", { path: { rid: "r2" }, body: { reason: "too big" } }],
-      ["reject", { path: { rid: "r3" }, body: {} }],
-    ]);
-    assert.deepEqual(m.invalidate!({ rid: "r1", decision: "approve" }, {}), [keys.list()]);
+    const got = await (queries.pages(api as never, 2).queryFn as (c: object) => Promise<{ items: unknown; next: unknown }>)({});
+    assert.deepEqual([got.items, got.next], [["a", "b"], "p3"]);
   });
 
-  it("asks for the largest page each time: tool calls, then messages only, then neither, as an older hub refuses", async () => {
+  it("asks for the largest page each time, dropping `held`, then tool calls, then messages, as an older hub refuses", async () => {
     const asked: unknown[] = [];
     const list = { items: [], counts: {}, stale: [], next: null };
     const api = {
       needsYou: {
         list: async (a: { query?: unknown }) => {
           asked.push(a.query);
-          if ((a.query as { include?: string }).include) throw Object.assign(new Error("Unrecognized key"), { code: "invalid_request" });
+          if (Object.keys(a.query as object).some((k) => k !== "limit")) throw Object.assign(new Error("Unrecognized key"), { code: "invalid_request" });
           return list;
         },
       },
     };
     const q = queries.list(api as never);
     assert.equal(await (q.queryFn as (c: object) => Promise<unknown>)({}), list);
-    assert.deepEqual(asked, [{ limit: 200, include: "tool_call" }, { limit: 200, include: "message" }, { limit: 200 }]);
+    assert.deepEqual(asked, [
+      { limit: 200, include: "tool_call", held: "1" },
+      { limit: 200, include: "tool_call" },
+      { limit: 200, include: "message" },
+      { limit: 200 },
+    ]);
   });
 
   it("passes on any failure other than an older hub's refusal of the parameter", async () => {

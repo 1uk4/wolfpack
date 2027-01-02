@@ -1,6 +1,9 @@
 /** Ask card end to end over /v1: real pi-durable turns, scripted model (no LLM). */
 import { wolfApi, type WolfApi } from "../testing/v1-helpers.js";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { oldAnswer, oldCompaction, oldReply, oldResult, oldUser, writeHistory } from "../testing/old-history.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
 import type { Card } from "@wolfpack/protocol";
@@ -270,6 +273,52 @@ describe("ask card (tool-raised, two-turn)", () => {
     return { release, cards: detail.pendingCards! };
   };
 
+  it("a card superseded mid-turn stays closed until a new card reuses its call id: that one is open, survives a restart and can be answered", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cards-reuse-"));
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const slow = defineExtension({
+      name: "gate",
+      tools: [
+        defineTool({
+          name: "gate",
+          description: "wait",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            await held;
+            return { output: [{ type: "text" as const, text: "open" }] };
+          },
+        }),
+      ],
+    });
+    const ask = { ...plainCall({ question: "q" }), id: "call_0" };
+    const ok = fauxAssistantMessage("ok");
+    const start = (script: TestWolfOptions["script"]) => startTestWolf({ root, script, hooks: { extensions: (rt) => [plainCardExtension(rt), slow] } });
+    const open = async () => ((await tw!.client.getThread(tw!.home)).pendingCards ?? []).map((c) => c.callId);
+    const stored = () => readFileSync(join(root, "den", "superseded", `${encodeURIComponent(tw!.home)}.json`), "utf8");
+    try {
+      tw = await start([toolUse(ask, fauxToolCall("gate", {})), toolUse(ask), ok]);
+      await tw.client.submit(tw.home, "go", { whenBusy: "reject" });
+      await vi.waitFor(async () => expect(await open()).toEqual(["call_0"]));
+      await tw.client.submit(tw.home, "actually do this", { whenBusy: "followUp" });
+      expect(await open()).toEqual([]);
+      const before = stored();
+      release();
+      await vi.waitFor(async () => expect(await open()).toEqual(["call_0"]));
+      expect(stored()).toBe(before);
+      await tw.stop();
+      tw = await start([ok]);
+      expect(await open()).toEqual(["call_0"]);
+      await answerPaged(tw.client, tw.home, "call_0", { answer: { value: "yes" } });
+      await drain(tw);
+      expect(await open()).toEqual([]);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("answering while a turn runs is accepted (steered), not 409; the model gets it in the same turn", async () => {
     let seen = "";
     const g = await gatedAsk([
@@ -390,6 +439,106 @@ describe("ask card (tool-raised, two-turn)", () => {
     }
   });
 
+  it("a restart leaves open exactly the cards that were open, also one from before what memory holds and two compactions", async () => {
+    const root = mkdtempSync(join(tmpdir(), "cards-history-"));
+    const ask = (...questions: string[]) => toolUse(...questions.map((question) => plainCall({ question })));
+    const step: TestWolfOptions["script"][number] = (context) => {
+      if (JSON.stringify(context.messages.filter((m) => m.role === "system")).includes("You are the sub-agent")) return ask("child");
+      const said = JSON.stringify(context.messages.at(-1));
+      if (context.messages.at(-1)!.role !== "user") return fauxAssistantMessage("ok");
+      if (said.includes("ASK-ONE")) return ask("replaced");
+      if (said.includes("ASK-MANY")) return ask(...Array.from({ length: 52 }, (_, i) => `F${i}`));
+      if (said.includes("ASK-OPEN")) return ask("open");
+      if (said.includes("SPAWN"))
+        return toolUse(
+          fauxToolCall("subagent", {
+            agent: "tester",
+            task: "ask",
+            name: "kid",
+          }),
+        );
+      return fauxAssistantMessage("ok");
+    };
+    const boot = () =>
+      startTestWolf({
+        root,
+        script: Array.from({ length: 20 }, () => step),
+        hooks: { extensions: (rt) => [plainCardExtension(rt)] },
+      });
+    try {
+      tw = await boot();
+      mkdirSync(join(root, "agent", "agents"), { recursive: true });
+      writeFileSync(join(root, "agent", "agents", "tester.md"), "---\nname: tester\ndescription: t\nmodel: fast\ntools: plain_card\n---\n\nTest.\n");
+      const row = cardResult({
+        tool: "thread_open",
+        fields: [{ id: "answer", kind: "free-text", label: "Open it?" }],
+      }).details;
+      await writeHistory(tw, async (append) => {
+        const first = await append(oldUser("start"));
+        for (const id of ["old-open", "old-answered", "old-skipped"]) {
+          await append(oldReply([{ type: "toolCall", id, name: "thread_open", arguments: {} }]));
+          await append(oldResult(id, "thread_open", "asked", row));
+        }
+        await append(
+          oldAnswer([
+            { callId: "old-answered", answers: { answer: { value: "yes" } } },
+            { callId: "old-skipped", answers: {}, skipped: true },
+          ]),
+        );
+        await append(oldCompaction("one", first));
+        let last = first;
+        for (let t = 0; t < 1100; t++) {
+          last = await append(oldUser(`u${t}`));
+          await append(oldReply([{ type: "text", text: `a${t}` }]));
+        }
+        await append(oldCompaction("two", last));
+      });
+      await tw.stop();
+
+      tw = await boot();
+      const open = async (thread: string) => ((await tw!.client.getThread(thread)).pendingCards ?? []).map((c) => c.callId);
+      const run = async (thread: string, text: string) => {
+        await tw!.client.submit(thread, text, { whenBusy: "reject" });
+        for await (const _ of tw!.client.watchTurn(thread));
+      };
+      await run(tw.home, "ASK-ONE");
+      await run(tw.home, "never mind");
+      const feature = await tw.client.createThread!("testwolf", {
+        kind: "feature",
+        workItemId: "work-wolfpack-card0001",
+      });
+      await run(feature.id, "ASK-MANY");
+      (
+        tw.wolf.server as unknown as {
+          closeFeatureThreads(i: string[]): string[];
+        }
+      ).closeFeatureThreads(["work-wolfpack-card0001"]);
+      for (const id of (await open(feature.id)).slice(0, 51)) await tw.client.cards.skip(feature.id, id);
+      const parent = await tw.client.createThread!("testwolf", {
+        kind: "feature",
+        workItemId: "work-wolfpack-card0002",
+      });
+      await run(parent.id, "SPAWN");
+      await vi.waitFor(async () => expect(await open(parent.id)).toHaveLength(1));
+      await run(tw.home, "ASK-OPEN");
+      const threads = [tw.home, feature.id, parent.id];
+      const before = await Promise.all(threads.map(open));
+      expect(before.map((c) => c.length)).toEqual([2, 1, 1]);
+      expect(before[0]![0]).toBe("old-open");
+      await tw.stop();
+
+      tw = await boot();
+      expect(await Promise.all(threads.map(open))).toEqual(before);
+      for (const id of before[0]!) await tw.client.cards.skip(tw.home, id);
+      for await (const _ of tw.client.watchTurn(tw.home));
+      expect(await open(tw.home)).toEqual([]);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("a card tool in a loaded (adapted) extension is auto-detected by the guard", async () => {
     const mk = (rt: ExtensionRuntime) =>
       adaptToDurable(
@@ -479,5 +628,111 @@ describe("ask card (tool-raised, two-turn)", () => {
     expect(a.isCardTool("same")).toBe(true);
     expect(b.isCardTool("same")).toBe(false);
     expect(createCardGuardExtension(["native"]).isCardTool("native")).toBe(true);
+  });
+});
+
+describe("cards closed without a transcript entry", () => {
+  let root = "";
+  afterEach(async () => {
+    await tw?.stop();
+    tw = undefined;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const step: TestWolfOptions["script"][number] = (context) => {
+    const child = JSON.stringify(context.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
+    const last = context.messages.at(-1)!;
+    const said = last.role === "user" ? JSON.stringify(last.content) : "";
+    const ask = (question: string) => toolUse(plainCall({ question }));
+    if (child) return said.includes("ASK-FIRST") ? ask("first") : said.includes("ASK-AGAIN") ? ask("again") : fauxAssistantMessage("ok");
+    if (said.includes("DO-SPAWN")) return toolUse(fauxToolCall("subagent", { agent: "tester", task: "ASK-FIRST", name: "kid" }));
+    if (said.includes("DO-STOP")) return toolUse(fauxToolCall("subagent_stop", { name: "kid" }));
+    if (said.includes("DO-RESUME")) return toolUse(fauxToolCall("subagent_message", { name: "kid", message: "ASK-AGAIN" }));
+    return fauxAssistantMessage("ok");
+  };
+  const boot = () => startTestWolf({ root, script: Array.from({ length: 40 }, () => step), hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
+  const restart = async () => {
+    await tw!.stop();
+    tw = await boot();
+  };
+  const open = async (thread: string) => ((await tw!.client.getThread(thread)).pendingCards ?? []).map((c) => c.callId);
+  const say = async (thread: string, text: string) => {
+    await tw!.client.submit(thread, text, { whenBusy: "reject" });
+    for await (const _ of tw!.client.watchTurn(thread));
+  };
+  const closed = (thread: string) => join(tw!.wolf.config.den, "superseded", `${encodeURIComponent(thread)}.json`);
+  const close = (workItem: string) => (tw!.wolf.server as unknown as { closeFeatureThreads(i: string[]): string[] }).closeFeatureThreads([workItem]);
+
+  async function waitingKid() {
+    root = mkdtempSync(join(tmpdir(), "cards-closed-"));
+    tw = await boot();
+    mkdirSync(join(root, "agent", "agents"), { recursive: true });
+    writeFileSync(join(root, "agent", "agents", "tester.md"), "---\nname: tester\ndescription: t\nmodel: fast\ntools: plain_card\n---\n\nTest.\n");
+    const parent = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-card0003" })).id;
+    await say(parent, "DO-SPAWN");
+    await vi.waitFor(async () => expect(await open(parent)).toHaveLength(1));
+    const kid = (await tw.client.listThreads("testwolf", { all: true })).find((t) => t.title === "kid")!.id;
+    return { parent, kid, card: (await open(kid))[0]! };
+  }
+  const both = async (a: string, b: string) => [await open(a), await open(b)];
+
+  it("a closed sub-agent has no open card after a restart, also one closed before closes were stored", async () => {
+    const { parent, kid } = await waitingKid();
+    await say(parent, "DO-STOP");
+    close("work-wolfpack-card0003");
+    await vi.waitFor(async () => expect(await both(kid, parent)).toEqual([[], []]));
+    await restart();
+    expect(await both(kid, parent)).toEqual([[], []]);
+    await tw!.stop();
+    // No stored close: what a close from before this change left behind.
+    rmSync(join(root, "den", "superseded"), { recursive: true, force: true });
+    tw = await boot();
+    expect(await both(kid, parent)).toEqual([[], []]);
+  }, 60_000);
+
+  it("a stopped and resumed sub-agent does not get its old card back and can raise a new one", async () => {
+    const { parent, kid, card } = await waitingKid();
+    await say(parent, "DO-STOP");
+    await say(parent, "DO-RESUME");
+    await vi.waitFor(async () => expect(await open(kid)).toEqual([expect.not.stringMatching(card)]));
+    const next = await open(kid);
+    await restart();
+    expect(await both(kid, parent)).toEqual([next, next]);
+    await answerPaged(tw!.client, kid, next[0]!, { answer: { value: "yes" } });
+    await vi.waitFor(async () => expect(await both(kid, parent)).toEqual([[], []]));
+  }, 60_000);
+
+  it("a sub-agent that is only not running after a restart keeps its question, which can be answered", async () => {
+    const { parent, kid, card } = await waitingKid();
+    await restart();
+    expect(await both(kid, parent)).toEqual([[card], [card]]);
+    await answerPaged(tw!.client, kid, card, { answer: { value: "yes" } });
+    await vi.waitFor(async () => expect(await both(kid, parent)).toEqual([[], []]));
+  }, 60_000);
+
+  it("a close stored by call id alone still keeps its card closed", async () => {
+    root = mkdtempSync(join(tmpdir(), "cards-closed-"));
+    const start = () => startTestWolf({ root, script: [toolUse(plainCall({ question: "q" }))], hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
+    tw = await start();
+    const feature = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-card0006" })).id;
+    await say(feature, "ask");
+    const [card] = await open(feature);
+    await tw.stop();
+    mkdirSync(join(root, "den", "superseded"), { recursive: true });
+    writeFileSync(join(root, "den", "superseded", `${encodeURIComponent(feature)}.json`), JSON.stringify({ [card!]: { pagesDone: 0 } }));
+    tw = await start();
+    expect(await open(feature)).toEqual([]);
+  }, 60_000);
+
+  it("deleting a thread removes its stored closes", async () => {
+    root = mkdtempSync(join(tmpdir(), "cards-closed-"));
+    tw = await startTestWolf({ root, script: [toolUse(plainCall({ question: "q" }))], hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
+    const feature = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-card0004" })).id;
+    await say(feature, "ask");
+    close("work-wolfpack-card0004");
+    await tw.client.cards.skip(feature, (await open(feature))[0]!);
+    expect(existsSync(closed(feature))).toBe(true);
+    await fetch(`${tw.url}/v1/threads/${encodeURIComponent(feature)}`, { method: "DELETE" });
+    expect(existsSync(closed(feature))).toBe(false);
   });
 });

@@ -63,7 +63,7 @@ import {
   forgetWorkRead,
   recentWorkItem,
 } from "@wolfpack/memory";
-import { type BindingScope, readFocusOfConversation, readConversationBinding, resolveBindingRoot } from "./conversation-binding.js";
+import { type BindingScope, readFocusOfConversation, readConversationBinding, resolveBindingRoot, originThread } from "./conversation-binding.js";
 import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
 import { redactUrl } from "@wolfpack/kb-core/redact";
 import { hubTargetFromEnv } from "@wolfpack/memory";
@@ -382,11 +382,13 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
   async function fileRequest(
     id: string,
     body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string },
+    from?: Omit<BindingScope, "wolfDen">,
   ): Promise<{ requestId: string; existing: boolean }> {
     const hub = hubClient();
     if (!hub) throw new Error(`${NO_HUB} The owner cannot be asked.`);
     try {
-      const filed = await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
+      const thread = from && (await originThread({ wolfDen, ...from }));
+      const filed = await hub.client.fileRequest(id, { ...body, ...(thread ? { thread } : {}) }); // the SDK's work.fileRequest against the hub, never queued in the outbox
       if (body.kind === "graduate") await rememberGraduateRequest(id, filed.requestId);
       return filed;
     } catch (err) {
@@ -756,10 +758,8 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
       for (const item of ready) {
         const p = previews.get(item.id as string)!;
         try {
-          const { requestId, existing } = await fileRequest(item.id as string, {
-            kind: "graduate",
-            preview: { contributions: p.contributions, ...(p.summary ? { summary: p.summary } : {}) },
-          });
+          const body = { kind: "graduate" as const, preview: { contributions: p.contributions, ...(p.summary ? { summary: p.summary } : {}) } };
+          const { requestId, existing } = await fileRequest(item.id as string, body, ctx);
           out.push(queuedText(requestId, existing, item.id as string, `${p.contributions.length} contributions`));
         } catch (err) {
           out.push(`${item.id}: request failed, the owner has not been asked: ${err instanceof Error ? err.message : err}`);
@@ -1146,7 +1146,7 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
   // The same wiring serves wolfd's graduate routes (the console's Graduate button): see graduation.ts.
   const graduation = createGraduation({
     client: client.withTimeout(GRADUATION_TIMEOUT_MS),
-    fileRequest: (id, body) => fileRequest(id, body),
+    fileRequest: (id, body, conversationId) => fileRequest(id, body, conversationId === undefined ? undefined : { conversationId }),
     wolfDen,
     wolfName,
     roots: graduationRoots,
@@ -1960,7 +1960,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               const warning = await waitForNotes(target, ctx.signal);
               if (warning) warn.push(warning);
               await stageItem(target, args.to);
-              const { requestId, existing } = await fileRequest(target, { kind: "archive" });
+              const { requestId, existing } = await fileRequest(target, { kind: "archive" }, ctx);
               return text([queuedText(requestId, existing, target, "archive"), ...warn].join("\n"));
             }
             const moved = args.to === doneStageName() ? await ship(target, { signal: ctx.signal, warn }) : await stageItem(target, args.to);
@@ -2194,10 +2194,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               const preview = await offerPreview(id, ctx.conversationId);
               const shown = renderGraduationPreview(preview);
               if (preview.blocked) return text(`${shown}\n\nNothing can be requested from this preview. Tell the owner and try again later.`, true);
-              const { requestId, existing } = await fileRequest(id, {
-                kind: "graduate",
-                preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}) },
-              });
+              const body = { kind: "graduate" as const, preview: { contributions: preview.contributions, summary: preview.summary || undefined } };
+              const { requestId, existing } = await fileRequest(id, body, ctx);
               return text(`${queuedText(requestId, existing, id, `${preview.contributions.length} contributions`)}\n\n${shown}`);
             } catch (err) {
               // Never the outbox "queued" success: only a request the hub holds counts.

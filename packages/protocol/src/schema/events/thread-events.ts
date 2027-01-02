@@ -124,6 +124,7 @@ export const CardSettledEventSchema = base.extend({
   callId: z.string(),
   outcome: CardOutcomeSchema,
   closed: CardClosedSchema.optional(),
+  withdrawn: z.boolean().optional(),
   /** A superseded paged card: the pages already answered, how many pages were moved past, and text typed but not submitted (the console shows them as answered). */
   pageAnswers: CardAnswersSchema.optional(),
   pagesDone: z.number().int().nonnegative().optional(),

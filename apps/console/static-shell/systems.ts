@@ -1,6 +1,7 @@
 import thread from "../src/systems/thread";
 import messages from "../src/systems/messages";
 import work from "../src/systems/work";
+import needsYou from "../src/systems/needs-you";
 import graph from "../src/systems/graph";
 import pack from "../src/systems/pack";
 import updates from "../src/systems/updates";
@@ -18,6 +19,7 @@ import type { SystemManifest } from "../src/shared/manifest";
 export const systems: readonly SystemManifest[] = [
   thread,
   messages,
+  needsYou,
   work,
   graph,
   pack,

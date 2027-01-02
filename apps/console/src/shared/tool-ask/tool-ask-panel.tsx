@@ -49,13 +49,13 @@ function stateText(a: ShownAsk): string {
   }
 }
 
-type PanelProps = { askId: string; compact?: boolean };
+type PanelProps = { askId: string; compact?: boolean; note?: string | undefined };
 
 export function ToolAskPanel(props: PanelProps): ReactNode {
   return <Panel key={props.askId} {...props} />;
 }
 
-function Panel({ askId, compact = false }: PanelProps): ReactNode {
+function Panel({ askId, compact = false, note }: PanelProps): ReactNode {
   const q = useToolAsk(askId);
   const decision = useToolAskDecision(askId);
   const writes = useWritesEnabled() || isDemoAsk(askId);
@@ -91,7 +91,7 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
     setSent(allow);
     setError(null);
     const r = await decision.run({ id: askId, allow });
-    if (!r.ok) setError(r.error.message);
+    if (!r.ok) setError(r.error.code === "machine_offline" ? "Computer offline" : "Could not answer. Try again.");
     setSent(null);
     inflight.current = false;
     const held = document.activeElement;
@@ -107,7 +107,10 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
       data-testid="tool-ask"
       className="flex min-w-0 flex-col items-start gap-2 px-3.5 py-3"
     >
-      <b className="text-sm">{pending ? "Needs your OK" : "Tool call"}</b>
+      <b className="text-sm">
+        {pending ? "Needs your OK" : "Tool call"}
+        {note ? <span className="text-xs font-normal"> · {note}</span> : null}
+      </b>
       <p
         ref={status}
         tabIndex={-1}
@@ -120,7 +123,7 @@ function Panel({ askId, compact = false }: PanelProps): ReactNode {
         <ToolAction id={id} action={ask.action} connection={ask.connection} helperUser={ask.helperUser} args={!compact || (pending && !long)} />
       </div>
       {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
-      {error ? (
+      {error && pending ? (
         <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
           {error}
         </p>

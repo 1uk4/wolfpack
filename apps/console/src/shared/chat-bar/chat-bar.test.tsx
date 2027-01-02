@@ -1,6 +1,6 @@
 /** Seam: the shell's floating chat bar (src/shared/shell Shell → ChatBarHost) over two real panes: mounted once, attached to the focused pane's thread, one stream with a pane on the same thread, cards open in a pane, docked into the pane's slot. Fake SDK client, in a DOM. */
 import { setWide } from "../../testing/dom.ts";
-import { mountView, unmountView, tick, location } from "../../testing/mount-view.tsx";
+import { mountView, unmountView, tick, location, button } from "../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -59,6 +59,7 @@ const { BAR_EXTRAS } = await import("../thread/chat-bar.ts");
 const { setVizActive } = await import("./viz-mode.ts");
 const { DICTATION_AUTOSEND_EVENT } = await import("./space-dictation.ts");
 const { openRunInChat } = await import("./run/run-open.ts");
+const { requestCard, resetWantedCard } = await import("./run/wanted-card.tsx");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const THREAD_A = "howler/a";
@@ -79,6 +80,7 @@ let hubBusy = false;
 let subRows: Record<string, unknown>[] = [];
 const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo"), ...subRows];
 let holdSubmit = false;
+let holdList = false;
 const calls: string[] = [];
 let loopRows: Record<string, unknown>[] | Error = [];
 let loopRuns: Record<string, Record<string, unknown>[]> = {};
@@ -95,7 +97,7 @@ function fakeClient(cards: unknown[] = []) {
   };
   const settled = (r: Record<string, unknown>) => r.kind === "subagent" && ["done", "failed", "stopped"].includes(r.state as string);
   const threads = {
-    list: async () => ({ items: rows().filter((r) => !settled(r) && !(r as { archived?: boolean }).archived) }),
+    list: async () => (holdList ? new Promise<never>(() => {}) : { items: rows().filter((r) => !settled(r) && !(r as { archived?: boolean }).archived) }),
     get: async ({ path }: { path: { id: string } }) => (readById ? readById() : detailOf(path.id)),
     stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
       opened.push(path.id);
@@ -120,6 +122,10 @@ function fakeClient(cards: unknown[] = []) {
     abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
     update: async ({ path, body }: { path: { id: string }; body: unknown }) => void calls.push(`update ${path.id} ${JSON.stringify(body)}`),
     getFocus: async () => ({ workspace: null, itemId: null }),
+    answerCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => {
+      calls.push(`answerCard ${path.callId} ${JSON.stringify(body)}`);
+      return { disposition: "queued" };
+    },
   };
   const api = {
     threads,
@@ -206,8 +212,10 @@ beforeEach(() => {
   readById = null;
   needRows = [];
   holdSubmit = false;
+  holdList = false;
   calls.length = 0;
   resetSupersededAsks();
+  resetWantedCard();
 });
 afterEach(() => {
   unmountView();
@@ -342,6 +350,8 @@ describe("the floating chat bar in the shell", () => {
     };
     try {
       await mount("#/work");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
       assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "244px"); // 844 - 600: from the bar's top edge to the viewport bottom, tab bar included
       // Re-measuring must not drop the room for a moment: a page scrolled to its end would jump under the finger.
       const rootStyle = document.documentElement.style;
@@ -353,7 +363,7 @@ describe("the floating chat bar in the shell", () => {
         return remove.call(this, name);
       };
       try {
-        await act(async () => ctl.navigate(0, "/loops"));
+        await act(async () => ctl.navigate(0, "/work?x=1"));
       } finally {
         styleProto.removeProperty = remove;
       }
@@ -367,6 +377,116 @@ describe("the floating chat bar in the shell", () => {
       globalThis.matchMedia = wasMq as never;
       setWide(true);
     }
+  });
+
+  it("on the phone every other page opens with the round icon, and a thread with the docked bar", async () => {
+    const wasMq = win.matchMedia;
+    setWide(false);
+    win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+    globalThis.matchMedia = win.matchMedia as never;
+    const state = () => bars()[0]?.getAttribute("data-state");
+    const docked = () => !!document.querySelector('[data-testid="thread-dock-slot"] [data-testid="chat-bar"] textarea');
+    const go = async (to: string) => {
+      await act(async () => ctl.navigate(0, to));
+      await settle();
+    };
+    try {
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
+      assert.equal(state(), "minimized", "a cold open on Work");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.notEqual(state(), "minimized", "one tap opens it, and it stays");
+      const field = () => document.querySelector('[data-testid="chat-bar"] textarea') as HTMLTextAreaElement;
+      await typeInto(field(), "half a thought");
+      await go("/loops");
+      assert.equal(state(), "minimized", "the next page");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.equal(field().value, "half a thought");
+      await go(`/threads?id=${encodeURIComponent(THREAD_B)}`);
+      assert.ok(docked(), "a thread opens with the message box");
+      await go("/work");
+      assert.equal(state(), "minimized", "leaving the thread");
+    } finally {
+      win.matchMedia = wasMq;
+      globalThis.matchMedia = wasMq as never;
+      setWide(true);
+    }
+  });
+
+  const resizable = () => {
+    const was = win.matchMedia;
+    const listeners = new Set<() => void>();
+    let phone = true;
+    win.matchMedia = (q: string) => ({
+      get matches() {
+        return phone ? /max-width:\s*767/.test(q) : /min-width:\s*768/.test(q);
+      },
+      media: q,
+      addEventListener: (_: string, fn: () => void) => void listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => void listeners.delete(fn),
+    });
+    globalThis.matchMedia = win.matchMedia as never;
+    setWide(false);
+    return {
+      setPhone: async (v: boolean) => {
+        phone = v;
+        await act(async () => {
+          setWide(!v);
+          for (const fn of [...listeners]) fn();
+        });
+        await settle();
+      },
+      restore: () => {
+        win.matchMedia = was;
+        globalThis.matchMedia = was as never;
+        setWide(true);
+      },
+    };
+  };
+
+  it("on a phone a cold open with nothing stored shows the round icon, and a tap keeps the bar open", async () => {
+    const media = resizable();
+    try {
+      subRows = [{ ...row("howler/home", "Home"), kind: "home" }];
+      await mount("#/work");
+      assert.equal(bars()[0]!.getAttribute("data-state"), "minimized");
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+      await settle();
+      assert.notEqual(bars()[0]!.getAttribute("data-state"), "minimized");
+    } finally {
+      media.restore();
+    }
+  });
+
+  it("widening a phone past 768px drops the automatic collapse, and keeps one the owner chose", async () => {
+    const media = resizable();
+    const state = () => bars()[0]!.getAttribute("data-state");
+    try {
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
+      assert.equal(state(), "minimized");
+      await media.setPhone(false);
+      assert.equal(state(), "open", "the phone's own collapse");
+      await media.setPhone(true);
+      assert.equal(state(), "minimized", "rotated back to portrait on the same page");
+      await media.setPhone(false);
+      await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
+      await media.setPhone(true);
+      await media.setPhone(false);
+      assert.equal(state(), "minimized", "the owner's");
+    } finally {
+      media.restore();
+    }
+  });
+
+  it("on desktop, leaving a thread while the lists are still loading collapses the bar", async () => {
+    holdList = true;
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+    await act(async () => ctl.navigate(0, "/work"));
+    await act(async () => void (await tick(40, { settle: false })));
+    assert.equal(bars()[0]?.getAttribute("data-state"), "minimized");
   });
 
   it("in visualization mode the bar leaves the thread pane's dock and floats, and docks again when the mode ends", async () => {
@@ -666,6 +786,7 @@ describe("the floating chat bar in the shell", () => {
       threadId: THREAD_A,
       card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
     };
+    needRows = [{ key: "card:howler:a:c4", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
     await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
     await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
     await settle();
@@ -732,6 +853,40 @@ describe("the floating chat bar in the shell", () => {
     assert.ok(calls.includes("submit forget the lamp"), "the text went to the thread as a plain message");
   });
 
+  it("a message sent while a questionnaire that stays is open leaves its sheet up and says so (work-wolfpack-Iw9THXy)", async () => {
+    BAR_EXTRAS.cards = false;
+    setWide(true);
+    const paged = {
+      callId: "c9stays",
+      threadId: THREAD_A,
+      card: { title: "Lamp", tool: "ask", paged: true, meta: { stays: true }, fields: [{ id: "a", kind: "free-text", optional: true, label: "One?" }] },
+    };
+    const child = { ...paged, callId: "c9child", threadId: "howler/sub", source: { kind: "subagent", label: "sub" }, card: { ...paged.card, meta: {} } };
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged, child]);
+    await openQs();
+    const frame = document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+    await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "one thing first");
+    assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent, "Message the thread (questions stay open)");
+    await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+    await settle();
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') !== null);
+    const send = () => frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement;
+    await act(async () =>
+      (await import("./ask-note.ts")).setAskAction(THREAD_A, "c9stays", {
+        label: "Submit",
+        ariaLabel: "Submit",
+        disabled: false,
+        busy: false,
+        answered: true,
+        press: () => {},
+      }),
+    );
+    assert.equal(send().dataset.mode, "ask");
+    await typeInto(frame.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "and another");
+    assert.equal(send().dataset.mode, "queue", "an answered page does not take the Send button away");
+    assert.equal(frame.querySelector('[data-testid="replace-hint"]')?.textContent, "Message the thread (questions stay open)");
+  });
+
   it("on a phone the bar's composer is never joined to an ask", async () => {
     BAR_EXTRAS.cards = true;
     setWide(false);
@@ -770,11 +925,11 @@ describe("the floating chat bar in the shell", () => {
         threadId: THREAD_A,
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
+      needRows = [{ key: "card:howler:a:c2", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
       await mount("#/work", [paged]);
-      const strip = document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]') as HTMLElement | null;
-      assert.ok(strip, "the bar shows the badge, no strip");
+      assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
       assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
-      await act(async () => strip!.click());
+      await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
       await settle();
       assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping the badge opens the pages");
     } finally {
@@ -802,6 +957,7 @@ describe("the floating chat bar in the shell", () => {
           threadId: THREAD_A,
           card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
         };
+        needRows = [{ key: "card:howler:a:c9", kind: "card", raisedAt: "2026-12-01T09:00:00.000Z", headline: "Which lamp?" }];
         await mount(hash, [paged]);
         if (minimize) {
           await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
@@ -812,6 +968,10 @@ describe("the floating chat bar in the shell", () => {
           await settle();
           assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "one tap opens the questions");
           return;
+        }
+        if (document.querySelector('[data-testid="chat-bar-expand"]')) {
+          await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
+          await settle();
         }
         const bar = document.querySelector('[data-testid="chat-bar"]')!;
         const strip = bar.querySelector('[aria-label="Open questions (1)"]') as HTMLElement | null;
@@ -848,8 +1008,7 @@ describe("the floating chat bar in the shell", () => {
       assert.equal(state(), "minimized", "collapsed after navigating away");
       const icon = document.querySelector('[data-testid="chat-bar"]') as HTMLElement;
       assert.equal(icon.style.top, "", "not placed top-left");
-      assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
-      assert.match(icon.style.bottom, /--safe-bottom/);
+      assert.match(icon.style.bottom, /--tab-bar-h/, "bottom offset includes the tab bar and the safe area in it");
       assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
       await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
       await settle();
@@ -922,6 +1081,28 @@ describe("the floating chat bar in the shell", () => {
     await act(async () => el("chat-bar-send")!.click());
     await settle();
     assert.ok(calls.includes("submit open a normal PR"), calls.join());
+  });
+
+  it("says a wanted question could not be loaded when its first read fails, unless the live thread already shows it", async () => {
+    const want = async (cards: unknown[]) => {
+      resetWantedCard();
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work", cards);
+      await settle();
+      readById = async () => {
+        await tick(20);
+        throw new Error("hub down");
+      };
+      await act(async () => requestCard("howler", THREAD_A, "c1"));
+      await settle();
+      await settle();
+      readById = null;
+      return el("wanted-gone")?.textContent ?? "";
+    };
+    assert.match(await want([]), /Could not load this question.*Back/);
+    await unmountView();
+    assert.equal(await want([questionnaire]), "");
+    resetWantedCard();
   });
 
   it("opening a run moves the chat to it, with one tap back to the thread it was on", async () => {
@@ -1556,6 +1737,129 @@ describe("switching from the bar", () => {
         CustomEvent: saved.CustomEvent,
         WebSocket: saved.WebSocket,
       });
+    }
+  });
+});
+
+describe("Answer on a Needs you card", () => {
+  const ask = (callId: string, name: string) => ({
+    callId,
+    threadId: THREAD_A,
+    raisedAt: "2026-12-03T09:00:00.000Z",
+    card: { title: name, tool: "ask", paged: true, fields: [{ id: "a", kind: "single", label: name, options: [{ value: "x", label: "Pick X" }] }] },
+  });
+  const press = (el: Element | null | undefined) =>
+    act(async () => {
+      (el as HTMLElement).click();
+      await tick(40);
+    });
+  const onBravo = async (cards: unknown[], minimized = false) => {
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "b", threadId: THREAD_B }));
+    await mount(`#/~p=${route(THREAD_B)}~%2Fwork&r=0.5&o=1`, cards);
+    await act(async () => ctl.focus(1));
+    await settle();
+    if (minimized) await press(document.querySelector('[data-testid="chat-bar-minimize"]'));
+  };
+  const open = async (callId: string) => {
+    await act(async () => requestCard("howler", THREAD_A, callId));
+    await settle();
+    await settle();
+  };
+  const sheetCall = () => document.querySelector('[data-testid="ask-sheet"]')?.getAttribute("data-call-id");
+  const state = () => bars()[0]!.getAttribute("data-state");
+
+  it("opens an older questionnaire from a minimized chat, and after submit minimizes it on the thread it was on", async () => {
+    await onBravo([ask("c1", "Older?"), ask("c2", "Newer?")], true);
+    await open("c1");
+    assert.match(chip(), /Alpha/);
+    assert.equal(sheetCall(), "c1");
+    await press(document.querySelector('[data-testid="ask-choices"] button, [data-testid="ask-choices"] input'));
+    await press(document.querySelector('[data-testid="chat-bar-send"]'));
+    await settle();
+    assert.ok(
+      calls.some((c) => c.startsWith("submitCard c1")),
+      calls.join(),
+    );
+    assert.equal(state(), "minimized");
+    await press(document.querySelector('[data-testid="chat-bar-expand"]'));
+    assert.match(chip(), /Bravo/);
+  });
+
+  it("closing the questionnaire without answering goes back to the thread before", async () => {
+    await onBravo([ask("c1", "Lamp?")]);
+    await open("c1");
+    await press(document.querySelector('[aria-label="Collapse the questions"]'));
+    await settle();
+    assert.match(chip(), /Bravo/);
+    assert.equal(
+      calls.some((c) => c.startsWith("submitCard")),
+      false,
+    );
+  });
+
+  it("shows a plain card the bar does not otherwise draw, and a held answer counts as submitted", async () => {
+    const plain = { ...ask("p1", "x"), card: { title: "Two things", tool: "ask", fields: [{ id: "confirm", kind: "confirm", label: "Ship?" }] } };
+    await onBravo([plain]);
+    await open("p1");
+    const card = document.querySelector('[data-testid="bar-card"]')!;
+    assert.equal(card.getAttribute("data-call-id"), "p1");
+    await press(button(card, /^Yes$/));
+    await press(button(card, /^Answer$/));
+    await settle();
+    assert.ok(
+      calls.some((c) => c.startsWith("answerCard p1")),
+      calls.join(),
+    );
+    assert.match(chip(), /Bravo/);
+  });
+
+  it("says a card that is gone is gone, with a way back", async () => {
+    await onBravo([]);
+    await open("c1");
+    const notice = document.querySelector('[data-testid="wanted-gone"]')!;
+    assert.match(notice.textContent ?? "", /This question is gone/);
+    assert.match(chip(), /Alpha/);
+    await press(notice.querySelector("button"));
+    await settle();
+    assert.match(chip(), /Bravo/);
+    assert.ok(document.querySelector('[data-testid="wanted-gone"]') === null);
+  });
+
+  it("calls nothing gone while the thread has not loaded", async () => {
+    await onBravo([]);
+    readById = () => new Promise<never>(() => {});
+    await open("c1");
+    assert.ok(document.querySelector('[data-testid="wanted-gone"]') === null);
+  });
+
+  it("on a phone shows the wanted questionnaire in the dock and a plain card in the full screen, and closing that goes back", async () => {
+    setWide(false);
+    const was = win.matchMedia;
+    win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+    globalThis.matchMedia = win.matchMedia as never;
+    try {
+      const plain = { ...ask("p1", "x"), card: { title: "Two things", tool: "ask", fields: [{ id: "confirm", kind: "confirm", label: "Ship?" }] } };
+      await onBravo([ask("c1", "Lamp?"), plain]);
+      const stored = JSON.stringify([...mem]);
+      await open("c1");
+      assert.equal(sheetCall(), "c1");
+      await open("p1");
+      assert.equal(state(), "sheet");
+      assert.equal(document.querySelector('[data-testid="bar-card"]')?.getAttribute("data-call-id"), "p1");
+      await press(document.querySelector('[data-testid="bar-sheet-close"]'));
+      await settle();
+      assert.equal(state(), "minimized");
+      assert.deepEqual(
+        [...mem].filter(([k]) => /minimized/i.test(k)),
+        (JSON.parse(stored) as [string, string][]).filter(([k]) => /minimized/i.test(k)),
+        "the collapse is the phone's, not saved as the owner's",
+      );
+      await press(document.querySelector('[data-testid="chat-bar-expand"]'));
+      assert.match(chip(), /Bravo/);
+    } finally {
+      win.matchMedia = was;
+      globalThis.matchMedia = was as never;
+      setWide(true);
     }
   });
 });

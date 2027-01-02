@@ -151,7 +151,7 @@ describe("ask answers with images", () => {
     await w.client.cards.note(w.home, callId, { attachments: ids.slice(5, 8) });
   });
 
-  it("a plain message that supersedes the set carries the drafted images as image parts, labelled by question", async () => {
+  it("a chat message leaves drafted images on the card: they do not travel with it", async () => {
     let seen: Part[] = [];
     const { w, callId } = await askWolf([(context) => ((seen = lastUserParts(context)), fauxAssistantMessage("ok"))]);
     await toPageTwo(w, callId);
@@ -159,26 +159,8 @@ describe("ask answers with images", () => {
     await w.client.cards.bindText(w.home, callId, "why", "see this", [att.id]);
     await w.client.submit(w.home, "never mind", { whenBusy: "reject" });
     await drain(w);
-    expect(textOf(seen)).toContain("Why => see this [images attached below] (typed, not submitted)");
-    expect(textOf(seen)).toContain('Images the user attached to the unsubmitted answer of "Why"');
-    expect(imagesOf(seen)).toEqual([png(7).toString("base64")]);
-  });
-
-  it("a superseding message sends a draft image already attached to it once, and stays within the per-message cap, naming what was left out", async () => {
-    let seen: Part[] = [];
-    const { w, callId } = await askWolf([(context) => ((seen = lastUserParts(context)), fauxAssistantMessage("ok"))]);
-    await toPageTwo(w, callId);
-    const own: string[] = [];
-    for (let i = 1; i <= 7; i++) own.push((await upload(w, i)).id);
-    const [d1, d2] = [await upload(w, 11), await upload(w, 12)];
-    // `why` drafts one of the message's own images plus d1; `pick` drafts d2.
-    await w.client.cards.bindText(w.home, callId, "why", "", [own[0], d1.id]);
-    await w.client.cards.bindText(w.home, callId, "pick", "", [d2.id]);
-    await w.client.submit(w.home, "never mind", { whenBusy: "reject", attachments: own.map((id) => ({ id })) });
-    await drain(w);
-    // 7 own (the duplicate not repeated) + d1 fills the cap of 8; d2 is left out and said so.
-    expect(imagesOf(seen)).toEqual([...[1, 2, 3, 4, 5, 6, 7, 11].map((n) => png(n).toString("base64"))]);
-    expect(textOf(seen)).toContain("1 more image was not sent");
+    expect(imagesOf(seen)).toEqual([]);
+    expect(await draftOf(w)).toEqual({ why: { value: "see this", attachments: [att.id] } });
   });
 
   it("says the image is no longer available when every drafted file of an image-only answer is gone", async () => {

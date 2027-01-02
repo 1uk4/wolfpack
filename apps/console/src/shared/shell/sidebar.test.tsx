@@ -296,7 +296,7 @@ const type = async (el: Element | null, value: string) => {
   });
 };
 
-describe("sidebar: search, instant turn state, old pins, phone list", () => {
+describe("sidebar: search, instant turn state, old pins", () => {
   it("a search lists the best match first: a title that starts with the word beats one that has it later", async () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     await type(m.host.querySelector("[data-testid=session-search]"), "re");
@@ -364,31 +364,6 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     store.set("console.sidebar", { wolfPrefs: { pinned: [], hidden: [] } });
     await mountView(view, { hash: "#/work", api, prefs });
     assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: [] });
-  });
-
-  it("the phone list opens a thread in the focused pane and then closes itself", async () => {
-    let closed = 0;
-    const phoneView = (
-      <PaneProvider systems={systems}>
-        <Sidebar
-          systems={systems}
-          variant="phone"
-          onClose={() => {
-            closed++;
-          }}
-        />
-        <Focus />
-      </PaneProvider>
-    );
-    const m = await mountView(phoneView, { hash: "#/work", api, prefs });
-    assert.match(m.host.querySelector("[data-testid=sidebar-phone]")?.className ?? "", /\bpt-safe\b/, "the phone list clears the status bar");
-    const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))! as HTMLElement;
-    await act(async () => {
-      row.click();
-      await tick();
-    });
-    assert.equal(focusRoute(m.host), "/threads?id=t2");
-    assert.equal(closed, 1);
   });
 });
 
@@ -620,7 +595,7 @@ describe("sidebar: updates", () => {
 });
 
 describe("sidebar: publishing", () => {
-  it("a page or phone variant mounting and unmounting leaves the desktop's collapsed share alone", async () => {
+  it("the page variant mounting and unmounting leaves the desktop's collapsed share alone", async () => {
     mem.set("wolfpack:sidebar-open", "0");
     let share: { shown: boolean } = { shown: true };
     function Probe() {
@@ -731,11 +706,10 @@ describe("sidebar nav groups and Needs you", () => {
     next: null,
   };
 
-  it("lists exactly Threads, Work, Knowledge and Settings", async () => {
+  it("lists exactly Threads, Work, Knowledge and Settings when no Needs you system is loaded", async () => {
     const m = await mountView(view, { hash: "#/work", api });
     const links = [...m.host.querySelectorAll("nav[aria-label=Sections] a"), m.host.querySelector('a[href="#/settings"]')!].map((a) => text(a).trim());
     assert.equal(links.join("|"), "Threads|Work|Knowledge|Settings");
-    assert.ok(m.host.querySelector("[data-testid=needs-you-section]") === null);
   });
 
   it("lets the Settings link be dragged to a side, carrying its page", async () => {
@@ -757,17 +731,22 @@ describe("sidebar nav groups and Needs you", () => {
     assert.deepEqual(current(st.host), ["Settings"]);
   });
 
-  it("shows a pinned Needs you section with its count above the wolves, and hides it when nothing waits", async () => {
-    const none = await mountView(view, { hash: "#/threads", api });
-    assert.ok(none.host.querySelector("[data-testid=needs-you-section]") === null);
+  it("has one Needs you entry with the hub's count, and no count when nothing waits", async () => {
+    const needsYouSystem = (await import("../../systems/needs-you/index.ts")).default;
+    const all = [...systems, needsYouSystem] as never;
+    const withNeeds = (
+      <PaneProvider systems={all}>
+        <Sidebar systems={all} />
+      </PaneProvider>
+    );
+    const none = await mountView(withNeeds, { hash: "#/threads", api });
+    assert.ok(none.host.querySelector("[data-testid=needs-you-count]") === null);
     unmountView();
-    const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
-    const sec = m.host.querySelector("[data-testid=needs-you-section]")!;
-    assert.match(text(sec), /Needs you\s*1/);
-    assert.doesNotMatch(text(sec), /Pick a name/);
-    assert.equal(sec.querySelectorAll("button, li").length, 0);
-    assert.equal(sec.getAttribute("href"), "#/work?tab=approvals");
-    assert.equal(sec.nextElementSibling === null || sec.compareDocumentPosition(m.host.querySelector("[data-testid=session-row]")!) === 4, true);
+    const m = await mountView(withNeeds, { hash: "#/threads", api: { ...api, needsYou: { list: async () => ({ ...waiting, counts: { total: 7 } }) } } });
+    const counts = m.host.querySelectorAll("[data-testid=needs-you-count]");
+    assert.equal(counts.length, 1);
+    assert.equal(counts[0]!.textContent, "7");
+    assert.equal(counts[0]!.closest("a")!.getAttribute("href"), "#/needs-you");
   });
 });
 
@@ -1078,7 +1057,7 @@ describe("sidebar: Den", () => {
 describe("sidebar: machines", () => {
   const packSlots = { "sidebar.machines": MachinesSource, "sidebar.machine": MachineMeters, "sidebar.wolf": WolfSlot, "sidebar.footer": SidebarFooter };
   const packSystems = [{ id: "pack", required: true, slots: packSlots }] as never;
-  const packed = (variant: "side" | "phone" | "page" = "side", onlyWolf?: string, slotted = packSystems) => (
+  const packed = (variant: "side" | "page" = "side", onlyWolf?: string, slotted = packSystems) => (
     <SystemsContext.Provider value={slotted}>
       <PaneProvider systems={systems}>
         <Sidebar systems={systems} variant={variant} onlyWolf={onlyWolf} />
@@ -1125,7 +1104,7 @@ describe("sidebar: machines", () => {
       { name: "rex", machine: "m1", state: "online" },
     ];
   });
-  const mount = async (variant?: "side" | "phone" | "page", slotted?: typeof packSystems) => {
+  const mount = async (variant?: "side" | "page", slotted?: typeof packSystems) => {
     unmountView();
     const m = await mountView(packed(variant, undefined, slotted), { hash: "#/work", api: packApi(), prefs });
     await act(async () => {
@@ -1302,8 +1281,8 @@ describe("sidebar: machines", () => {
     }
   });
 
-  it("shows one footer with the wolves online in the side, phone and phone page views", async () => {
-    for (const variant of ["side", "phone", "page"] as const) {
+  it("shows one footer with the wolves online in the side and phone page views", async () => {
+    for (const variant of ["side", "page"] as const) {
       const m = await mount(variant);
       assert.equal(m.host.querySelectorAll("[data-testid=sidebar-footer]").length, 1, variant);
       assert.match(text(m.host), /2 of 2 online/);

@@ -40,12 +40,33 @@ describe("release notes dialog", () => {
     assert.match(text(b), /data/);
   });
 
+  it("says a version has no release notes, with no link", async () => {
+    await show(async () => ({ component: "hubd", version: "0.1.23", status: "none" }));
+    assert.match(text(body()), /There are no release notes for this version\./);
+    assert.ok(body().querySelector("a") === null);
+  });
+
+  it("links to no release page when the call fails for a testing version", async () => {
+    await mountView(<ReleaseNotesDialog component="hubd" version="0.9.0-main.5" title="What's new" onClose={() => undefined} />, {
+      hash: "#/",
+      api: {
+        updates: {
+          notes: async () => {
+            throw new Error("down");
+          },
+        },
+      },
+    });
+    assert.match(text(body()), /could not be loaded/);
+    assert.ok(body().querySelector("a") === null);
+  });
+
   it("shows the release link when the notes call fails", async () => {
     await show(async () => {
       throw new Error("down");
     });
     const b = body();
-    assert.match(text(b), /Release notes aren't available here/);
+    assert.match(text(b), /could not be loaded/);
     const a = [...b.querySelectorAll("a")].find((x) => x.textContent === "View on GitHub");
     assert.match(a?.getAttribute("href") ?? "", /^https:\/\/github\.com\/.*releases\/tag\/hubd%2Fv0\.1\.23$/);
   });

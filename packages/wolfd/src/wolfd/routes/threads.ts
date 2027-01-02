@@ -200,7 +200,9 @@ export function threadsRoutes(): RouteDef[] {
         }
         const before = url.searchParams.get("before");
         if (before !== null && limit === undefined) throw new HttpError("invalid_request", "before needs limit");
-        const detail = c.svc.checkThread(c.params.id).detail({ ...(limit !== undefined ? { limit } : {}), ...(before ? { before } : {}) });
+        const t = c.svc.checkThread(c.params.id);
+        const opts = { ...(limit !== undefined ? { limit } : {}), ...(before ? { before } : {}) };
+        const detail = before && limit !== undefined ? await t.detailBefore(limit, before) : t.detail(opts);
         return c.json(200, await c.svc.threads.withWorkspace(detail));
       },
     },

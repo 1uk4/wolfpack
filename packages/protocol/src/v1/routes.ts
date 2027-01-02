@@ -850,7 +850,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     query: NeedsYouQuerySchema,
     response: NeedsYouSchema,
     minimal: true,
-    note: "Decision 0072: what waits for the owner (pending cards of every wolf, owner approvals, conflict cards), fanned out on read with a 60 s last-good cache per wolf; unreachable wolves are listed in `stale`. Oldest first, limit and cursor. Owner sees all; other scopes only what they can read.",
+    note: "Decision 0072: what waits for the owner (pending cards of every wolf, owner approvals, conflict cards), fanned out on read; unreachable wolves are listed in `stale` and their last answer is served for 60 s, or until they answer again with ?held=1. Oldest first, limit and cursor. Owner sees all; other scopes only what they can read.",
   }),
   r("GET", "/v1/models", {
     query: ModelCatalogQuerySchema,

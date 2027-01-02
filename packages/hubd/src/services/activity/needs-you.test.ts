@@ -247,6 +247,47 @@ describe("needs-you aggregate", () => {
   });
 });
 
+describe("needs-you of a computer that is offline", () => {
+  const at = "2026-12-01T09:00:00Z";
+  const offlineFor = (state: { answers: object; unavailable: string[] }) => {
+    state.answers = {};
+    state.unavailable = ["a"];
+  };
+
+  it("keeps listing its cards past 60 s for a client that asks with held=1, and counts only what each client gets", async () => {
+    const { ny, state, tick } = setup({ answers: { a: { cards: [card("t1", "c1", at)], threads: [thread("t1", "Naming")] } } });
+    await ny.read(owner, {});
+    offlineFor(state);
+    tick(3_600_000);
+    const held = await ny.read(owner, { held: "1" });
+    expect(held.items.map((i) => [i.key, i.threadTitle])).toEqual([["card:a:t1:c1", "Naming"]]);
+    expect([held.counts.total, held.stale]).toEqual([1, ["a"]]);
+    const plain = await ny.read(owner, {});
+    expect([plain.items, plain.counts.total]).toEqual([[], 0]);
+  });
+
+  it("lists the graduate requests its graduation card offers, and not the card", async () => {
+    const offer = (callId: string, values: string[]) => ({
+      callId,
+      threadId: "t1",
+      raisedAt: at,
+      card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", label: "Pick", options: values.map((value) => ({ value, label: value })) }] },
+    });
+    const { ny, state, tick } = setup({
+      answers: { a: { cards: [offer("pick", ["work-wolfpack-AAA"]), offer("other", ["work-wolfpack-BBB"])], threads: [] } },
+      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:05Z")],
+    });
+    await ny.read(owner, {});
+    offlineFor(state);
+    tick(2_000);
+    expect((await ny.read(owner, { held: "1" })).items.map((i) => i.key)).toEqual(["card:a:t1:other", "card:a:t1:pick"]);
+    tick(60_000);
+    const out = await ny.read(owner, { held: "1" });
+    expect(out.items.map((i) => i.key)).toEqual(["card:a:t1:other", "approval:r1"]);
+    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["approval:r1"]);
+  });
+});
+
 describe("needs-you tool calls", () => {
   it("drops a wolf's card for a call the hub lists, and keeps another wolf's card that names the same id", async () => {
     const asking = (callId: string) => ({
@@ -260,5 +301,92 @@ describe("needs-you tool calls", () => {
       asked: new Set(["a:ask-1"]),
     });
     expect((await ny.read({ all: true }, { include: "tool_call" })).items.map((i) => i.wolf)).toEqual(["b"]);
+  });
+});
+
+describe("needs-you approval rows and their threads", () => {
+  const at = "2026-12-01T09:00:00Z";
+  const filed = (id: string, kind: string, workId: string, thread?: string) => ({
+    ...request(id, "pending", kind, workId, at),
+    requestedBy: { wolf: "a", ...(thread ? { thread } : {}) },
+  });
+  const threads = [thread("a/home", "Home"), thread("a/t1", "Feature", "a/home"), { ...thread("a/old", "Done"), closed: true }];
+  const answers = { a: { cards: [], threads } };
+  const threadOf = (i: { wolf?: string; threadId?: string; threadTitle?: string; hostThreadId?: string; hostTitle?: string } | undefined) => [
+    i?.wolf,
+    i?.threadId,
+    i?.threadTitle,
+    i?.hostThreadId,
+    i?.hostTitle,
+  ];
+
+  it("names the thread of a graduate, archive, message or tool call row only when it is listed and open", async () => {
+    const { ny, reads } = setup({
+      answers,
+      requests: [
+        filed("r1", "graduate", "work-wolfpack-AAA", "a/t1"),
+        filed("r2", "archive", "work-wolfpack-BBB", "a/old"),
+        filed("r3", "archive", "work-wolfpack-CCC", "a/gone"),
+        filed("r4", "archive", "work-wolfpack-DDD"),
+        { ...filed("r5", "message", "", "a/home"), workId: undefined, from: "a", to: "b", messageId: "m1", text: "hi" },
+        { ...filed("r6", "tool_call", "", "a/gone"), workId: undefined, ask: { action: { wolf: "a", service: "posthog", tool: "query" } } },
+      ],
+    });
+    const rows = new Map((await ny.read(owner, { include: "tool_call" })).items.map((i) => [i.requestId, i]));
+    expect(threadOf(rows.get("r1"))).toEqual(["a", "a/t1", "Feature", "a/home", "Home"]);
+    expect(threadOf(rows.get("r5"))).toEqual(["a", "a/home", "Home", undefined, undefined]);
+    for (const rid of ["r2", "r3", "r4"]) expect(threadOf(rows.get(rid))).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(threadOf(rows.get("r6"))).toEqual(["a", undefined, undefined, undefined, undefined]);
+    expect(reads.n).toBe(1);
+  });
+
+  it("gives no thread data to a caller who may not see the wolf", async () => {
+    const { ny } = setup({ answers, requests: [filed("r1", "graduate", "work-wolfpack-AAA", "a/t1")] });
+    const out = await ny.read({ all: false, wolf: () => false, domain: () => true }, {});
+    expect(out.items.map((i) => threadOf(i))).toEqual([[undefined, undefined, undefined, undefined, undefined]]);
+  });
+
+  const picker = (values: string[], extra: Record<string, unknown> = {}) => ({
+    callId: "pick",
+    threadId: "a/t1",
+    raisedAt: at,
+    card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", label: "Pick", options: values.map((value) => ({ value, label: value })) }] },
+    ...extra,
+  });
+  const ids = ["work-wolfpack-AAA", "work-wolfpack-BBB", "work-wolfpack-CCC"];
+
+  it("keeps a graduate request filed less than 5 s after the card that offers its item, which answering that card would not approve", async () => {
+    const requests = [
+      { ...filed("r1", "graduate", ids[0]!), requestedAt: "2026-12-01T08:00:00Z" },
+      { ...filed("r2", "graduate", ids[1]!), requestedAt: "2026-12-01T09:00:04Z" },
+    ];
+    const { ny } = setup({ answers: { a: { cards: [picker(ids)], threads } }, requests });
+    expect((await ny.read(owner, {})).items.map((i) => i.key)).toEqual(["approval:r1", "card:a:a/t1:pick", "approval:r2"]);
+  });
+
+  it("hides a graduate request only while a card offering its item is listed for the caller", async () => {
+    let now = 1_000_000;
+    const requests = [{ ...filed("r1", "graduate", ids[0]!), requestedAt: "2026-12-01T09:00:05Z" }, filed("r2", "archive", ids[1]!)];
+    const { ny, state } = setup({ answers: { a: { cards: [picker(ids)], threads } }, requests, now: () => now });
+    const keys = async (caller: Parameters<typeof ny.read>[0] = owner) => {
+      now += 10_000;
+      const out = await ny.read(caller, {});
+      expect(out.counts.total).toBe(out.items.length);
+      return out.items.map((i) => i.key);
+    };
+    expect(await keys()).toEqual(["approval:r2", "card:a:a/t1:pick"]);
+    expect(await keys({ all: false, wolf: () => false, domain: () => true })).toEqual(["approval:r2", "approval:r1"]);
+    for (const done of [{ heldSkip: true }, { heldAnswer: { picked: { value: [] } } }]) {
+      state.answers = { a: { cards: [picker(ids, done)], threads } };
+      expect(await keys()).toContain("approval:r1");
+    }
+    state.answers = { a: { cards: [], threads } };
+    expect(await keys()).toEqual(["approval:r2", "approval:r1"]);
+    state.answers = { a: { cards: [picker(ids)], threads } };
+    await keys();
+    state.answers = {};
+    state.unavailable = ["a"];
+    now += 120_000;
+    expect(await keys()).toEqual(["approval:r2", "approval:r1"]);
   });
 });

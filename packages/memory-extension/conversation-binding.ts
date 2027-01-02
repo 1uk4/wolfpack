@@ -7,7 +7,7 @@
  * focus. A task-owned conversation (subagent) resolves through its owner's lineage and is read-only: it sees the
  * focus but never writes it. Always read from disk, never cached.
  */
-import { readFocusOfConversation, type Focus } from "@wolfpack/memory";
+import { readFocusOfConversation, threadOfConversation, type Focus } from "@wolfpack/memory";
 export { readFocusOfConversation, type Focus };
 import type { ConversationClass, ConversationReads } from "@wolfpack/engine/extension";
 
@@ -47,4 +47,11 @@ export async function readConversationBinding(scope: BindingScope): Promise<{ bi
   const { root, readOnly } = await resolveBindingRoot(scope);
   const f = readFocusOfConversation(scope.wolfDen, root);
   return { binding: f?.itemId ? (f as Focus & { itemId: string }) : null, root, readOnly };
+}
+
+export async function originThread(scope: BindingScope): Promise<string | undefined> {
+  const own = await scope.conversation?.classify().catch(() => undefined);
+  const cid = own?.kind === "task" ? (await resolveBindingRoot(scope)).root : scope.conversationId;
+  const thread = threadOfConversation(scope.wolfDen, cid);
+  return thread.startsWith("conv-") ? undefined : thread;
 }

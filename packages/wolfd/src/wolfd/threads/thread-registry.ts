@@ -158,7 +158,7 @@ export class ThreadRegistry {
   /** Stop the thread's sub-agents and drop it from the live registry. */
   detach(t: ThreadRuntime): void {
     this.closeChildrenOf(t.summary.id);
-    t.supersedePending();
+    t.closeAsChild();
     void this.d
       .classifier()
       ?.drop(t.summary.id)

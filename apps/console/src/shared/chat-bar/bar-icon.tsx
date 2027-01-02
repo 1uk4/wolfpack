@@ -40,8 +40,6 @@ function readInsets(): Insets {
 }
 
 const ARROW_STEP = 16;
-/** The phone tab bar's height above the safe area (shell.tsx): the phone icon and the questions chip sit above it. */
-export const PHONE_TAB_BAR = "3.5rem";
 
 export function BarIcon({
   phone,
@@ -80,6 +78,12 @@ export function BarIcon({
 
   const place = (at: IconPos, toPhone: boolean) => (toPhone ? phoneIconPos(viewport(), insets.current) : clampIconPos(at, viewport(), insets.current));
 
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const root = document.documentElement.style;
+    root.setProperty("--bar-icon-room", `calc(${PHONE_ICON_LIFT} + 3.5rem)`);
+    return () => void root.removeProperty("--bar-icon-room");
+  }, [phone]);
   // Before the first paint: read the safe area and the remembered spot (snapped to an edge on a phone), then keep the icon on screen when the window resizes.
   useLayoutEffect(() => {
     insets.current = readInsets();
@@ -159,7 +163,7 @@ export function BarIcon({
       className={cn(`fixed ${BAR_Z.chatBar} size-12`, !dragging && "motion-safe:transition-[left,top] motion-safe:duration-200")}
       style={
         phone
-          ? { right: "calc(var(--safe-right, 0px) + 0.75rem)", bottom: `calc(${inset}px + var(--safe-bottom, 0px) + ${PHONE_TAB_BAR} + ${PHONE_ICON_LIFT})` }
+          ? { right: "calc(var(--safe-right, 0px) + 0.75rem)", bottom: `calc(${inset}px + var(--tab-bar-h, 0px) + ${PHONE_ICON_LIFT})` }
           : { left: pos?.x ?? 0, top: (pos?.y ?? 0) - inset, visibility: pos ? "visible" : "hidden" }
       }
     >

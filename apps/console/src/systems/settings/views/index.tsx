@@ -228,7 +228,7 @@ export function SettingsPage(): ReactNode {
       <div className="flex min-h-0 flex-1 flex-col @2xl:flex-row">
         <nav
           aria-label="Settings sections"
-          className={`${phoneOnList ? "flex" : "hidden @2xl:flex"} h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden p-2.5 @2xl:w-60 @2xl:min-w-60 @2xl:shrink-0 @2xl:border-r @2xl:border-border`}
+          className={`${phoneOnList ? "flex" : "hidden @2xl:flex"} h-full min-h-0 flex-col overflow-y-auto overflow-x-hidden p-2.5 max-md:pb-[calc(var(--bar-icon-room,0px)+0.625rem)] @2xl:w-60 @2xl:min-w-60 @2xl:shrink-0 @2xl:border-r @2xl:border-border`}
         >
           <input
             type="search"
@@ -266,7 +266,7 @@ export function SettingsPage(): ReactNode {
               </div>
             </div>
           </header>
-          <div className="@container min-h-0 flex-1 overflow-auto px-4 py-6 @2xl:px-7">
+          <div className="@container min-h-0 flex-1 overflow-auto px-4 py-6 max-md:pb-[calc(var(--bar-icon-room,0px)+1.5rem)] @2xl:px-7">
             <div className={r.wide ? "w-full" : "mx-auto w-full max-w-[720px]"}>{r.body}</div>
           </div>
         </div>

@@ -103,7 +103,7 @@ describe("ask questionnaire over /v1", () => {
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(7);
   });
 
-  it("a plain message supersedes the set and tells the agent the partials of every page and the typed draft", async () => {
+  it("a plain message leaves the set open: the agent is told so, and the typed draft stays for the submit", async () => {
     let seen = "";
     const args: any = {
       pages: [
@@ -132,13 +132,12 @@ describe("ask questionnaire over /v1", () => {
     await w.client.cards.bindText(w.home, callId, "why", "because");
     await w.client.submit(w.home, "forget the form", { whenBusy: "reject" });
     await drain(w);
-    expect(seen).toContain(
-      "Page 1 of 4 (One): Name? => Ada | Page 2 of 4 (Two): Why => because (typed, not submitted) | Page 3 of 4 (Two): Other => unanswered | Page 4 of 4 (Three): Last => unanswered",
-    );
+    expect(seen).toContain("is still open; do not ask it again");
+    expect(seen).not.toContain("because");
     expect((await toolResults(w, "write"))[0].isError).toBe(false);
     const user = (await w.client.getThread(w.home)).messages.filter((m) => m.role === "user").at(-1)!;
     expect(user.text).toBe("forget the form"); // the note is stripped from what the owner sees
-    await expect(w.client.cards.submit(w.home, callId, { answers: a0 })).rejects.toMatchObject({ code: "not_found" });
+    expect((await w.client.getThread(w.home)).pendingCards![0]).toMatchObject({ callId, draft: { why: { value: "because" } } });
   });
 
   it("binds text to a question on any page and rejects a slider, blank or too-long text", async () => {
@@ -155,7 +154,7 @@ describe("ask questionnaire over /v1", () => {
 });
 
 describe("ask multi custom answers", () => {
-  it("holds a list of custom answers for a multi question, replaced as a whole, and reports all of them when superseded", async () => {
+  it("holds a list of custom answers for a multi question, replaced as a whole, and reports all of them on submit", async () => {
     let seen = "";
     const args = { pages: [{ title: "One", questions: [{ id: "tags", ask: "Tags", kind: "multi", choices: [{ label: "A", value: "a", tradeoff: "t" }] }] }] };
     const { w, callId } = await askWolf(
@@ -176,7 +175,7 @@ describe("ask multi custom answers", () => {
     await expect(bind(["zzz"], ["blue"])).rejects.toMatchObject({ code: "invalid_request" }); // not an option
     await expect(bind([], ["a"])).rejects.toMatchObject({ code: "invalid_request" }); // duplicates an option
     await bind(["a"], ["blue", "green"]);
-    await w.client.submit(w.home, "never mind", { whenBusy: "reject" });
+    await w.client.cards.submit(w.home, callId, {});
     await drain(w);
     expect(seen).toContain('other: "blue", other: "green"');
   });

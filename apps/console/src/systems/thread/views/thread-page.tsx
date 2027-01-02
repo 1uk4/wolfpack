@@ -509,7 +509,7 @@ function ThreadPageBody({
           data-testid="thread-page"
           style={style}
           data-dragging={dragging || undefined}
-          className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
+          className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-var(--tab-bar-h))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
         >
           {!inPane && (
             <ThreadHeader
@@ -568,6 +568,7 @@ function ThreadPageBody({
             >
               {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
               <div
+                data-testid="thread-content"
                 className="relative flex min-h-0 flex-1 flex-col overflow-clip"
                 style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
               >
@@ -581,12 +582,12 @@ function ThreadPageBody({
               <div
                 data-testid="thread-dock"
                 data-fade={askCovers ? "none" : "4rem"}
-                className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
+                className={`relative flex min-h-0 flex-col${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
               >
                 <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
                 <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
                 <DockStack ctx={ctx} />
-                <div ref={dockRef} data-testid="thread-dock-slot" />
+                <div ref={dockRef} data-testid="thread-dock-slot" className="flex min-h-0 flex-col" />
               </div>
             </div>
             <Aside ctx={ctx} />

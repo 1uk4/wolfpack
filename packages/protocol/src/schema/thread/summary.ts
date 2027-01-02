@@ -102,6 +102,8 @@ export const ThreadToolCallSchema = z.object({
   dismissed: z.boolean().optional(),
   /** Additive: how the card closed. Absent while pending (and on servers that predate it: read `answer` / `dismissed`). */
   closed: CardClosedSchema.optional(),
+  /** Additive: the wolf withdrew the questionnaire (`closed` reads `superseded`, so older clients cope). */
+  withdrawn: z.boolean().optional(),
   /** Additive, paged (`ask`) cards: answers of the pages submitted so far, keyed by question id. Feeds the transcript record (`askRecord`). */
   pageAnswers: CardAnswersSchema.optional(),
   /** Additive, paged cards: how many pages were submitted so far. */

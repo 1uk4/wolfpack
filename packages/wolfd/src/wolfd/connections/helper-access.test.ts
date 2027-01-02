@@ -40,6 +40,9 @@ const listReply = () => ({
 async function startHelper(): Promise<void> {
   server = net.createServer((c) => {
     open.push(c);
+    c.on("error", (e: NodeJS.ErrnoException) => {
+      if (e.code !== "EPIPE" && e.code !== "ECONNRESET") throw e;
+    });
     c.once("data", (data) => {
       const request = HelperRequestSchema.parse(JSON.parse(data.toString("utf8")));
       asked.push(request);

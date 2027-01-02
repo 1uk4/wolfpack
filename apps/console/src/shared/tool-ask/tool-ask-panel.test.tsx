@@ -253,7 +253,7 @@ describe("a waiting tool call", () => {
     });
     const { host } = await panel(h);
     await press(button(host, /^Allow once$/));
-    assert.match(host.querySelector('[role="alert"]')!.textContent!, /the request is void/);
+    assert.doesNotMatch(text(host), /the request is void/);
     assert.match(text(host), /Cancelled\. Nothing was sent\. Reason: the tool changed/);
     assert.equal(Boolean(button(host, /^Allow once$/)), false);
   });

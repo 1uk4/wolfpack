@@ -160,6 +160,18 @@ describe("service_call for a tool set to ask first", SLOW_WOLF, () => {
 });
 
 describe("the row of a waiting call", SLOW_WOLF, () => {
+  it("is gone once the call expired, before and after a restart, while a waiting one stays", async () => {
+    let w = await start();
+    await turn(w, w.home, schema, call, ["service_call", { service: "cn-a", tool: "read", args: { n: 2 } }]);
+    const rows = async () => (await rowsOf(w)).map((p) => p.callId);
+    w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
+    hub.asks.get("ask-1")!.state = "expired";
+    await expect.poll(rows, WAIT).toEqual(["tool-ask-ask-2"]);
+    await expect.poll(async () => (await followUps(w)).length, WAIT).toBe(1);
+    w = await restart();
+    await expect.poll(rows, WAIT).toEqual(["tool-ask-ask-2"]);
+  });
+
   it("cannot be answered, dismissed or submitted through the wolf, and survives a restart", async () => {
     let w = await start();
     await turn(w, w.home, schema, call);

@@ -1,6 +1,6 @@
 import { RELEASE_REPO } from "@wolfpack/client/runtime";
 import { parseBody, send } from "../http.js";
-import { buildUpdatesView } from "../../services/updates/update-view.js";
+import { buildUpdatesView, normalizeVersion } from "../../services/updates/update-view.js";
 import { UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 
@@ -30,28 +30,30 @@ export function createHubUpdatesRoutes(): Record<Name, Handler> {
       const { updateManifests, releaseNotes, machinePresence, health } = ctx;
       const q = parseBody(UpdateNotesQuerySchema, Object.fromEntries(url.searchParams));
       const tag = `${q.component}/v${q.version}`;
-      const plain = `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
+      const link = q.version.includes("-") ? {} : { url: `https://github.com/${RELEASE_REPO}/releases/tag/${tag}` };
       // Only versions the hub knows (running or newest in a manifest) reach GitHub; anything else is answered without a call.
       const presence = machinePresence.snapshot(health!.self());
       const known = new Set<string>();
       if (q.component === "hubd" && presence.hub.entry.version) known.add(presence.hub.entry.version);
       for (const m of presence.machines)
         if (q.component === "workerd") {
-          const v = m.versions.workerd;
-          if (v) known.add(v);
+          for (const v of [m.versions.workerd, ...m.entries.map((e) => e.updateState?.latest)]) {
+            const n = normalizeVersion(v);
+            if (n) known.add(n);
+          }
         }
       for (const fetcher of Object.values(updateManifests)) {
-        const e = (await fetcher()).manifest?.components[q.component];
+        const { manifest } = await fetcher();
+        const e = manifest?.components[q.component];
         if (e) known.add(e.version);
+        if (q.component === "workerd" && manifest?.bundle) known.add(manifest.bundle.version);
       }
       const notes = known.has(q.version) ? await releaseNotes.get(tag) : null;
-      return send(
-        res,
-        200,
-        notes
-          ? { component: q.component, version: q.version, status: "ok", body: notes.body, url: notes.url }
-          : { component: q.component, version: q.version, status: "unavailable", url: plain },
-      );
+      return send(res, 200, {
+        component: q.component,
+        version: q.version,
+        ...(notes === "none" ? { status: "none" } : notes ? { status: "ok", ...notes } : { status: "unavailable", ...link }),
+      });
     },
   };
 }

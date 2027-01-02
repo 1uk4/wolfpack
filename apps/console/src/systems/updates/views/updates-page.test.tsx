@@ -162,6 +162,41 @@ describe("Updates page on a fake SDK client", () => {
     assert.match(u.host.innerHTML, /releases\/tag\/workerd\/v0\.1\.6/);
   });
 
+  it("says a version has no release notes, with no link", async () => {
+    const f = fakeApi();
+    f.state.notes = { component: "workerd", version: "0.1.6", status: "none" };
+    const m = await mountView(<UpdatesPage />, { hash: "#/pack/updates", api: f.api });
+    await act(async () => {
+      button(m.host, /release notes/i)!.click();
+      await tick();
+    });
+    assert.match(text(m.host), /There are no release notes for this version\./);
+    assert.doesNotMatch(m.host.innerHTML, /github/);
+  });
+
+  it("asks for a wolf's notes as wolfd, and asks nothing for a part that has no releases", async () => {
+    const v = view();
+    v.components[1]!.name = "wolfd/acme-wolf";
+    const f = fakeApi(v);
+    const m = await mountView(<UpdatesPage />, { hash: "#/pack/updates", api: f.api });
+    await act(async () => {
+      button(m.host, /release notes/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.notes, [{ query: { component: "wolfd", version: "0.1.6" } }]);
+    unmountView();
+
+    v.components[1]!.name = "cli";
+    const g = fakeApi(v);
+    const c = await mountView(<UpdatesPage />, { hash: "#/pack/updates", api: g.api });
+    await act(async () => {
+      button(c.host, /release notes/i)!.click();
+      await tick();
+    });
+    assert.match(text(c.host), /There are no release notes for this version\./);
+    assert.equal(g.calls.notes.length, 0);
+  });
+
   it("Update now shows a timeout and a machine-side failure in plain words, not as started", async () => {
     const f = fakeApi();
     f.api.machines.command = async () => ({ id: "c1", ok: false, code: "timeout" });

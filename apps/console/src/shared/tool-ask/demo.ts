@@ -90,7 +90,6 @@ export const demoAskApi: ToolAskApi = {
     if (!found) throw refuse("not_found", "no such request");
     return { request: { kind: "tool_call", ask: found, helperUser: found.helperUser } } as never;
   },
-  listRequests: async () => ({ requests: [] }),
   approveRequest: async ({ path }) => decide(path.rid, "approved"),
   rejectRequest: async ({ path }) => decide(path.rid, "declined"),
 };

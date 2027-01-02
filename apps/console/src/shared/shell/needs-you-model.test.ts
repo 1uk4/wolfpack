@@ -32,16 +32,16 @@ describe("badgeText", () => {
 });
 
 describe("itemHref", () => {
-  it("links a card to its host thread (the parent for a sub-agent's card) and an approval to the Work approvals tab", () => {
+  it("links a card to its host thread (the parent for a sub-agent's card) and an approval to the Needs you page", () => {
     const systems = [threadSystem, workSystem] as never;
     assert.equal(itemHref(card("luna", "sub", "c1", { hostThreadId: "home" }), systems, []), "#/threads?id=home");
     assert.equal(itemHref(card("luna", "t1", "c1"), systems, []), "#/threads?id=t1");
-    assert.equal(itemHref(approval, systems, []), "#/work?tab=approvals");
+    assert.equal(itemHref(approval, systems, []), "#/needs-you");
   });
 
-  it("still works with Work hidden and Threads missing: no link for an approval, the plain thread address for a card", () => {
-    assert.equal(itemHref(approval, [threadSystem, workSystem] as never, ["work"]), null);
-    assert.equal(itemHref(approval, [] as never, []), null);
+  it("still works with Work hidden and Threads missing: the page for an approval, the plain thread address for a card", () => {
+    assert.equal(itemHref(approval, [threadSystem, workSystem] as never, ["work"]), "#/needs-you");
+    assert.equal(itemHref(approval, [] as never, []), "#/needs-you");
     assert.equal(itemHref(card("luna", "t 1", "c1"), [] as never, []), "#/threads?id=t%201");
   });
 });

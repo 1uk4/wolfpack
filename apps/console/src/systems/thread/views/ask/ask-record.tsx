@@ -26,6 +26,7 @@ export interface AskRecordProps {
   /** Text typed for the open page and never submitted. */
   draft?: CardAnswers;
   pending: boolean;
+  withdrawn?: boolean;
   /** URL of a question's diagram: always the console's relay, never built from the id by the renderer. */
   diagramUrl(diagramId: string): string;
 }
@@ -109,7 +110,19 @@ function Line({ item, card, diagramUrl }: { item: AskRecordItem; card: Card; dia
   );
 }
 
-export function AskRecord({ card, closed, dismissed, answer, pageAnswers, pagesDone = 0, note, attachmentUrl, draft, diagramUrl }: AskRecordProps): ReactNode {
+export function AskRecord({
+  card,
+  closed,
+  dismissed,
+  answer,
+  pageAnswers,
+  pagesDone = 0,
+  note,
+  attachmentUrl,
+  draft,
+  diagramUrl,
+  withdrawn,
+}: AskRecordProps): ReactNode {
   const how = closed ?? (answer ? "answered" : dismissed ? "superseded" : undefined);
   const answers = answer || pageAnswers ? { ...pageAnswers, ...answer } : undefined;
   const rec = askRecord(card, answers, how === "answered" ? (card.steps?.length ?? 1) : pagesDone, how === "skipped" ? undefined : how, draft);
@@ -123,7 +136,7 @@ export function AskRecord({ card, closed, dismissed, answer, pageAnswers, pagesD
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div data-testid="ask-record-header" className="min-w-0 truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {HEADER[state]}
+          {withdrawn ? "Questions withdrawn by the wolf" : HEADER[state]}
         </div>
         <span
           aria-hidden
@@ -133,7 +146,7 @@ export function AskRecord({ card, closed, dismissed, answer, pageAnswers, pagesD
           )}
         >
           <Icon className="size-3" />
-          {BADGE_TEXT[state]}
+          {withdrawn ? "withdrawn" : BADGE_TEXT[state]}
         </span>
       </div>
       <ul className="list-none divide-y divide-border/60">

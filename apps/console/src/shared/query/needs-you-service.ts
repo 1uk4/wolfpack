@@ -1,6 +1,6 @@
-// The needs-you service (decision 0105): what waits for the owner (GET /v1/needs-you) and the approve / reject of an approval row. It lives with the
-// shared query layer, not in a system, because the bell is the shell's and works with any system switched off. The list keeps a device copy, so the
-// bell can show what was waiting while the hub is out of reach (the bell turns the actions off on a stored copy). Nothing here reads the route.
+// The needs-you service (decision 0105): what waits for the owner (GET /v1/needs-you) and clearing a loop's entry. It lives with the
+// shared query layer, not in a system: the shell's count and the chat read it with any system switched off. The list keeps a device copy, so
+// what was waiting can be shown while the hub is out of reach. Nothing here reads the route.
 import type { QueryKey } from "@tanstack/react-query";
 import type { Answer, Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
@@ -16,42 +16,52 @@ export const keys = {
   list: (): QueryKey => ["needs-you", "list"],
 };
 
-// One page is read, oldest first: a smaller one would never reach a new item behind the ones already waiting. 200 is the schema's maximum.
+// Oldest first: a smaller page would never reach a new item behind the ones already waiting. 200 is the schema's maximum.
 const LIMIT = 200;
 
 /** Tool calls and message requests are sent only to a client that asks. An older hub refuses a value it does not know, and has none to send. */
-async function list(api: Api, signal: AbortSignal): Promise<NeedsYouList> {
-  for (const include of ["tool_call", "message"] as const) {
+async function list(api: Api, signal: AbortSignal, pages = 1): Promise<NeedsYouList> {
+  let include: "tool_call" | "message" | undefined = "tool_call";
+  let held: "1" | undefined = "1";
+  const read = (cursor?: string) =>
+    api.needsYou.list({ query: { limit: LIMIT, ...(include ? { include } : {}), ...(held ? { held } : {}), ...(cursor ? { cursor } : {}) } }, { signal });
+  let answer: NeedsYouList;
+  for (;;) {
     try {
-      return await api.needsYou.list({ query: { limit: LIMIT, include } }, { signal });
+      answer = await read();
+      break;
     } catch (e) {
-      if ((e as { code?: string } | null)?.code !== "invalid_request") throw e;
+      if ((!held && !include) || (e as { code?: string } | null)?.code !== "invalid_request") throw e;
+      if (held) held = undefined;
+      else include = include === "tool_call" ? "message" : undefined;
     }
   }
-  return api.needsYou.list({ query: { limit: LIMIT } }, { signal });
+  for (let n = 1; n < pages && answer.next; n++) {
+    const page = await read(answer.next);
+    answer = { ...page, items: [...answer.items, ...page.items] };
+  }
+  return answer;
 }
 
 export const queries = {
   list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => list(api, signal), meta: { persist: true } }),
+  /** The first `pages` pages as one list. Its key is under the list's, so whatever rereads the list rereads it. */
+  pages: (api: Api, pages: number): QueryDef<NeedsYouList> => ({
+    queryKey: [...keys.list(), pages],
+    queryFn: ({ signal }) => list(api, signal, pages),
+  }),
 };
 
 export const mutations = {
-  /** The owner's Send or ✕ on a wolf message row. No reread here: the row says how it went at once, and the `needs-you` topic updates the list. */
+  /** The owner's Send or ✕ on a wolf message row. The row says how it went at once; the list is read again for the page and the chat's count. */
   decideMessage: (api: Api): MutationDef<{ id: string; action: "send" | "decline" }, { message: { status: string } }> => ({
     mutationFn: ({ id, action }) => (action === "send" ? api.messages.send({ path: { id } }) : api.messages.decline({ path: { id }, body: {} })),
+    invalidate: () => [keys.list()],
+    invalidateOnError: () => [keys.list()],
   }),
   /** Dismisses a loop's needs-you item (POST /v1/work/:id/loop/attention/clear). */
   clearLoop: (api: Api): MutationDef<{ workId: string }, unknown> => ({
     mutationFn: (v) => api.work.clearLoopAttention({ path: { id: v.workId } }),
-    invalidate: () => [keys.list()],
-    invalidateOnError: () => [keys.list()],
-  }),
-  /** Approves a pending request, or rejects it with the owner's reason (optional). */
-  decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject"; reason?: string }, unknown> => ({
-    mutationFn: (v) =>
-      v.decision === "approve"
-        ? api.work.approveRequest({ path: { rid: v.rid } })
-        : api.work.rejectRequest({ path: { rid: v.rid }, body: v.reason?.trim() ? { reason: v.reason.trim() } : {} }),
     invalidate: () => [keys.list()],
     invalidateOnError: () => [keys.list()],
   }),

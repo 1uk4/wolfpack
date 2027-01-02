@@ -1,5 +1,5 @@
 // Release notes for GET /v1/updates/notes. The hub asks GitHub for a release body, with a timeout and an in-memory cache, and never blocks:
-// the call is async, one request per tag at a time, and every failure is a plain `null` (the route then answers "unavailable", never an error).
+// the call is async, one request per tag at a time. No release or no body is "none"; every failure is a plain `null`.
 // Notes of a release do not change, so a hit lives a day; a miss is remembered for ten minutes; a rate-limit answer pauses all calls for fifteen.
 import { RELEASE_REPO } from "@wolfpack/client/runtime";
 
@@ -22,22 +22,22 @@ export interface ReleaseNotesOptions {
   timeoutMs?: number;
 }
 
-export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: string): Promise<ReleaseNotes | null> } {
+export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: string): Promise<ReleaseNotes | "none" | null> } {
   const doFetch = o.fetch ?? fetch;
   const now = o.now ?? Date.now;
   const timeoutMs = o.timeoutMs ?? 8_000;
   const hits = new Map<string, { notes: ReleaseNotes; at: number }>();
-  const misses = new Map<string, number>();
-  const inflight = new Map<string, Promise<ReleaseNotes | null>>();
+  const misses = new Map<string, { result: "none" | null; at: number }>();
+  const inflight = new Map<string, Promise<ReleaseNotes | "none" | null>>();
   let pausedUntil = 0;
 
-  const miss = (tag: string): null => {
+  const miss = <T extends "none" | null>(tag: string, result: T): T => {
     if (misses.size >= MAX_ENTRIES) misses.delete(misses.keys().next().value as string);
-    misses.set(tag, now());
-    return null;
+    misses.set(tag, { result, at: now() });
+    return result;
   };
 
-  const load = async (tag: string): Promise<ReleaseNotes | null> => {
+  const load = async (tag: string): Promise<ReleaseNotes | "none" | null> => {
     try {
       const res = await doFetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/tags/${encodeURIComponent(tag)}`, {
         headers: { accept: "application/vnd.github+json", "user-agent": "wolfpack-hubd" },
@@ -47,13 +47,13 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
         pausedUntil = now() + PAUSE_MS;
         return null;
       }
-      if (!res.ok) return miss(tag);
-      if (Number(res.headers.get("content-length")) > MAX_RAW) return miss(tag);
+      if (!res.ok) return miss(tag, res.status === 404 ? "none" : null);
+      if (Number(res.headers.get("content-length")) > MAX_RAW) return miss(tag, null);
       const text = await res.text();
-      if (text.length > MAX_RAW) return miss(tag);
+      if (text.length > MAX_RAW) return miss(tag, null);
       const j = JSON.parse(text) as { body?: unknown; html_url?: unknown };
       const body = typeof j.body === "string" ? j.body.trim().slice(0, MAX_BODY) : "";
-      if (!body) return miss(tag);
+      if (!body) return miss(tag, "none");
       const url =
         typeof j.html_url === "string" && j.html_url.startsWith("https://github.com/") ? j.html_url : `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
       const notes = { body, url };
@@ -69,8 +69,8 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
     get(tag) {
       const hit = hits.get(tag);
       if (hit && now() - hit.at < HIT_TTL_MS) return Promise.resolve(hit.notes);
-      const missAt = misses.get(tag);
-      if (missAt !== undefined && now() - missAt < MISS_TTL_MS) return Promise.resolve(null);
+      const missed = misses.get(tag);
+      if (missed && now() - missed.at < MISS_TTL_MS) return Promise.resolve(missed.result);
       if (now() < pausedUntil) return Promise.resolve(null);
       let p = inflight.get(tag);
       if (!p) {

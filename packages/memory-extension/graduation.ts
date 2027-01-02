@@ -59,6 +59,7 @@ export interface GraduationDeps {
   fileRequest: (
     id: string,
     body: { kind: "graduate"; preview: { contributions: GraduationPreview["contributions"]; summary?: string } },
+    callerConversation?: number,
   ) => Promise<{ requestId: string; existing: boolean }>;
   /** Called with every item that graduated (cache invalidation). */
   forget?: (id: string) => void;
@@ -169,10 +170,11 @@ export function createGraduation(deps: GraduationDeps) {
         beforeCommit: () => assertIdle(id, callerConversation),
       });
       assertIdle(id, callerConversation);
-      const { requestId, existing } = await deps.fileRequest(id, {
-        kind: "graduate",
+      const body = {
+        kind: "graduate" as const,
         preview: { contributions: prepared.preview.contributions, ...(prepared.preview.summary ? { summary: prepared.preview.summary } : {}) },
-      });
+      };
+      const { requestId, existing } = await deps.fileRequest(id, body, callerConversation);
       await unlink(previewFile(token)).catch(() => {
         /* used once */
       });

@@ -42,7 +42,8 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
+import { applyEntry, newestActivity } from "./messages.js";
+import { olderDetail, pageInfo, recentMessages, watchWindow } from "./transcript/older-page.js";
 import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
 import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
@@ -63,7 +64,7 @@ import {
   type SubmitCardBody,
 } from "@wolfpack/protocol";
 import { forgetContext, freezeForSubagent } from "@wolfpack/engine/notices/context-notice.js";
-import { CardTracker, holdingBack, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
+import { CardTracker, sourceOf, type ReadyAnswer } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./queue/held-queue.js";
 import type { HeldOrigin } from "./queue/held-store.js";
@@ -174,7 +175,7 @@ export class ThreadRuntime {
     this.held = new HeldQueue({
       den: host.den,
       threadId: summary.id,
-      pendingCards: () => holdingBack(this.cards.pending()).length,
+      pendingCards: () => this.cards.holdingBack().length,
       deliver: (h) =>
         this.deliver(h.text, h.whenBusy, h.refs, {
           origin: h.origin,
@@ -270,6 +271,7 @@ export class ThreadRuntime {
 
   ownerRepliedAt?: string;
   private readonly runChat: RunChat;
+  private hasOlder = false;
 
   /** A loop run that is over, its sub-agents included, is history: only the owner's reply to the run's own thread starts a turn there. */
   get runOver(): boolean {
@@ -288,15 +290,15 @@ export class ThreadRuntime {
     for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
   }
 
-  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed. */
+  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed, or left by a closed sub-agent. */
   private dropCardsIfOver(): void {
-    for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
-    if (this.runOver && !this.ownerRepliedAt) this.cards.dismissUnclaimed(true);
+    for (const [id, { entry }] of this.cardOps.superseded()) this.cards.discard(id, entry);
+    if ((this.runOver && !this.ownerRepliedAt) || this.host.child?.closed()) this.cards.dismissUnclaimed(true);
   }
 
   /** Attach the single watcher and start pumping. */
   async attach(): Promise<void> {
-    const w = await this.conv.watch();
+    const w = await this.conv.watch(watchWindow(this.isChild));
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
@@ -311,7 +313,7 @@ export class ThreadRuntime {
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
-    if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card is pending
+    if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card holds them back
     this.ownerQueue.maybeResubmit(); // withdrawn before a restart and not sent again yet
   }
 
@@ -461,7 +463,7 @@ export class ThreadRuntime {
         }
       }
       if (ev.type === "snapshot") {
-        this.resetMessages(ev.entries);
+        this.resetMessages(ev);
         this.ownerQueue.seed(ev.inbox);
         this.compaction.setAuto(ev.compactions);
       } else if (
@@ -525,7 +527,7 @@ export class ThreadRuntime {
 
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
-    this.resetMessages(snap.entries);
+    this.resetMessages(snap);
     if (!snap.run) {
       this.running = null;
       return;
@@ -553,11 +555,13 @@ export class ThreadRuntime {
     this.lastActivity = Date.now();
   }
 
-  private resetMessages(entries: EngineSnapshot["entries"]): void {
-    this.messages = messagesFromEntries(entries);
+  private resetMessages(snap: EngineWatch["snapshot"]): void {
+    const { entries, older = [] } = snap;
+    this.messages = recentMessages(snap);
+    this.hasOlder = snap.older !== undefined;
     this.seenEntries = new Set(entries.map((e) => e.id));
     this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
-    this.cards.reset(entries);
+    this.cards.reset([...older, ...entries]);
     this.dropCardsIfOver();
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
@@ -739,9 +743,10 @@ export class ThreadRuntime {
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
     const all = this.running ? withoutCut(this.messages) : this.messages;
-    const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
+    const requiredCallIds = ownCards.map((c) => c.callId).filter((id) => !this.cards.isWrittenPast(id));
+    const page = pageRange(all, { ...opts, requiredCallIds });
     const messages = presented(all.slice(page.start, page.end), { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
-    const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
+    const paged = opts.limit !== undefined || opts.since !== undefined ? pageInfo(page, this.hasOlder) : {};
     return {
       ...this.threadSummary(),
       messages,
@@ -750,6 +755,12 @@ export class ThreadRuntime {
       ...(pendingCards.length ? { pendingCards } : {}),
       ...paged,
     };
+  }
+
+  async detailBefore(limit: number, before: string): Promise<ThreadDetail> {
+    const detail = this.detail({ limit, before });
+    const present = (all: ThreadMessage[]) => presented(all, { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
+    return this.hasOlder ? olderDetail(detail, this.conv, this.messages, { limit, before }, present) : detail;
   }
 
   /**
@@ -800,7 +811,7 @@ export class ThreadRuntime {
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
-    if (!fromOwner && !opts.resubmit && holdingBack(this.cards.pending()).length > 0) {
+    if (!fromOwner && !opts.resubmit && this.cards.holdingBack().length > 0) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
       const id = this.held.add({
         text,
@@ -843,24 +854,17 @@ export class ThreadRuntime {
     if (!this.running && !this.isChild && !opts.internal && !opts.resubmit && this.host.taskNotice) {
       notice = await fetchNotice(this.host.taskNotice, String(this.conv.id), this.host.taskNoticeDeadlineMs ?? 1500);
     }
-    // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
-    // pending, the run's first message superseded them, and carries no notice.)
-    // A superseded questionnaire (paged ask) always says how far it got, even mid-turn: the owner's partial answers travel with the message.
-    const open = holdingBack(this.cards.pending()); // a hand-off confirmation is not superseded
-    const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
-    if (this.running) {
-      notice = undefined;
-      text = escapeSkillHeaders(pagedNotes) + text;
-    } else {
-      // Order: superseded notes, then the notice, then the text (stripSupersededNotes / stripTaskNotice peel them in that order).
-      const notes = supersededNotes(open.map((p) => this.cardOps.supersededOf(p)));
-      text = escapeSkillHeaders(notes) + withTaskNotice(escapeSkillHeaders(notice?.text ?? ""), text);
-    }
+    // (Only when idle, re-checked after the await: a turn may have started, and a steer/followUp during a run carries no notice.)
+    // A superseded questionnaire always says how far it got, even mid-turn: the owner's partial answers travel with the message.
+    if (this.running) notice = undefined;
+    // Order: card notes, then the notice, then the text (the strips in messages.ts peel them in that order).
+    const notes = this.cardOps.messageNotes(fromOwner, !!this.running);
+    text = notes.head + withTaskNotice(escapeSkillHeaders(notice?.text ?? ""), text);
     let input: SubmitOptions["input"] = text;
     // The questionnaires this message supersedes: their drafted images ride along (the note only says they are below).
     // The message's own images come first and are never repeated as drafts; together they stay within one turn's cap.
     const ownIds = new Set(refs.map((r) => r.id));
-    const draftParts = this.cardOps.draftImages(this.running ? open.filter((p) => p.card.paged) : open, ownIds, ATTACHMENT_MAX_PER_SUBMIT - ownIds.size);
+    const draftParts = this.cardOps.draftImages(notes.closing, ownIds, ATTACHMENT_MAX_PER_SUBMIT - ownIds.size);
     if (draftParts.length) input = [{ type: "text", text }, ...draftParts];
     if (refs.length > 0) {
       if (!this.host.den) throw new HttpError("invalid_request", "this wolf has no den to read attachments from");
@@ -886,6 +890,8 @@ export class ThreadRuntime {
     if (fromOwner && this.summary.kind === "loop" && !(await this.runChat.keepLate(r, typed, (id) => this.ownerQueue.takeBack(id))))
       return { messageId: r.messageId, disposition: r.disposition };
     if (!opts.internal) this.ownerQueue.track(r, { text: textOnly, typed, refs, origin: opts.origin });
+    this.cardOps.writePast(notes.stays);
+    if (notes.stays.length) this.held.drain();
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
@@ -931,11 +937,7 @@ export class ThreadRuntime {
     this.cardOps.releaseClassifierCard(callId);
   }
 
-  supersedePending(): void {
-    this.cardOps.supersedePending();
-  }
-
-  /** The child is closed: its pending cards are superseded. Only close/discard does this; a child that stops, fails or finishes keeps them (answering one resumes it). */
+  /** The thread is closed: its pending cards are superseded. Only close/discard does this; a child that stops, fails or finishes keeps them (answering one resumes it). */
   closeAsChild(): void {
     this.cardOps.supersedePending(true); // a closed thread keeps no hand-off row either
   }

@@ -1,4 +1,5 @@
 "use client";
+import { UPDATE_NOTE_COMPONENTS } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -7,8 +8,13 @@ import { Button, Chip, ConfirmButton, List, PageHeader, Row, StateBlock } from "
 import { useMachineCommand, useNotes, useUpdates } from "../hooks";
 import { canUpdateNow, rowTitle, type UpdateRow } from "../model";
 
+const NO_NOTES = <p className="px-4 pb-3 text-sm text-neutral-500">There are no release notes for this version.</p>;
+
 function Notes({ row }: { row: UpdateRow }): ReactNode {
-  const q = useNotes({ component: row.name, version: row.available ?? "" });
+  const component = row.name.split("/")[0]!;
+  const released = (UPDATE_NOTE_COMPONENTS as readonly string[]).includes(component);
+  const q = useNotes(released ? { component, version: row.available ?? "" } : null);
+  if (!released) return NO_NOTES;
   return (
     <QueryView load={loadOf(q)} loadingText="Loading release notes…" onRetry={q.refresh}>
       {(n) =>
@@ -19,13 +25,16 @@ function Notes({ row }: { row: UpdateRow }): ReactNode {
               Open on GitHub
             </a>
           </div>
+        ) : n.status === "none" ? (
+          NO_NOTES
         ) : (
           <p className="px-4 pb-3 text-sm text-neutral-500">
             The release notes could not be loaded right now.{" "}
-            <a href={n.url} target="_blank" rel="noreferrer" className="underline">
-              Open the release page
-            </a>
-            .
+            {n.url ? (
+              <a href={n.url} target="_blank" rel="noreferrer" className="underline">
+                Open the release page
+              </a>
+            ) : null}
           </p>
         )
       }

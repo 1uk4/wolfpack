@@ -142,7 +142,7 @@ describe("hand-off rows", () => {
       const { host } = await mount([card], async () => Promise.reject(errors[n++]));
       for (let i = 0; i < errors.length; i++) {
         await click(named(host, send(title)));
-        assert.equal(alert(host), "Could not hand off. Try again.");
+        assert.equal(alert(host), ["Already answered", "Already opening", "Could not hand off. Try again."][i]);
         assert.equal(isDisabled(host, send(title)), false);
       }
       assert.equal(n, 3);

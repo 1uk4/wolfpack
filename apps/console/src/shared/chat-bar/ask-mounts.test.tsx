@@ -240,3 +240,48 @@ it("with the dev demo flag the sheet renders 'Sample questions' once the badge o
   delete (globalThis as Record<string, unknown>).localStorage;
   resetAskDemo();
 });
+
+it("a wanted older card or a sub-agent's card is the one on screen, and unsent picks survive leaving it (work-wolfpack-Z2G4aVd)", async () => {
+  const { requestCard, resetWantedCard } = await import("./run/wanted-card.tsx");
+  const { setAskOpened } = await import("./ask-note.ts");
+  const ask = (callId: string, extra: object = {}) => ({
+    ...pending,
+    callId,
+    threadId: "w",
+    card: { tool: "ask", paged: true, fields: [{ id: "a", kind: "single", label: callId, options: [{ value: "x", label: "Pick X" }] }] },
+    ...extra,
+  });
+  const cards = [ask("old"), ask("sub", { threadId: "w.child", source: { kind: "subagent", label: "s" } }), ask("new")];
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const show = (list: unknown[]) =>
+    act(async () =>
+      root!.render(
+        <RuntimeContext.Provider value={phoneRt}>
+          <QueryClientProvider client={qc}>
+            <Sheet key={list.length} threadId="w" inBar cards={list as never} onSkip={() => undefined} />
+          </QueryClientProvider>
+        </RuntimeContext.Provider>,
+      ),
+    );
+  const shownCall = () => document.querySelector('[data-testid="ask-sheet"]')?.getAttribute("data-call-id");
+  const picked = () => document.querySelector('[data-testid="ask-question"] [aria-checked="true"], [data-testid="ask-question"] input:checked') !== null;
+  await act(async () => {
+    requestCard("w", "w", "old");
+    setAskOpened("w", true);
+  });
+  await show(cards);
+  assert.equal(shownCall(), "old");
+  const option = [...document.querySelectorAll('[data-testid="ask-choices"] button, [data-testid="ask-choices"] input')][0] as HTMLElement;
+  await act(async () => option.click());
+  assert.equal(picked(), true);
+  await act(async () => root!.unmount());
+  root = createRoot(host);
+  await show(cards);
+  assert.equal(shownCall(), "old");
+  assert.equal(picked(), true);
+  await act(async () => requestCard("w", "w", "sub"));
+  assert.equal(shownCall(), "sub");
+  resetWantedCard();
+});

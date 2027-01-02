@@ -107,7 +107,7 @@ describe("wolf message rows", () => {
     };
     const { host } = await mount([card("msg-fail", "hi")], { decline });
     await click(named(host, "Decline message to beta"));
-    assert.equal(host.querySelector('[role="alert"]')!.textContent, "the hub is away");
+    assert.equal(host.querySelector('[role="alert"]')!.textContent, "Could not decline the message. Try again.");
     await click(named(host, "Decline message to beta"));
     assert.ok(host.querySelector('[role="alert"]') === null);
     assert.match(text(rows(host)[0]!), /Declined/);

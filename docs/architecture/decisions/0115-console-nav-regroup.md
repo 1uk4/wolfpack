@@ -1,6 +1,6 @@
 # 0115: Console nav regroup, Threads, Work, Knowledge, Settings
 
-Status: accepted (work-wolfpack-P3mYbAd, work-wolfpack-hoOfU9f, work-wolfpack-X3CmrTF, work-wolfpack-FXYtuWp, work-wolfpack-IDUNIov, work-wolfpack-mgjZXwj, work-wolfpack-kgett4B, work-wolfpack-lS8MQH2, work-wolfpack-UKNDQ7r, work-wolfpack-dhB6f1O). Supersedes 0101.
+Status: accepted (work-wolfpack-P3mYbAd, work-wolfpack-hoOfU9f, work-wolfpack-X3CmrTF, work-wolfpack-FXYtuWp, work-wolfpack-IDUNIov, work-wolfpack-mgjZXwj, work-wolfpack-kgett4B, work-wolfpack-lS8MQH2, work-wolfpack-UKNDQ7r, work-wolfpack-dhB6f1O). Supersedes 0101. Superseded in part by [0132](0132-needs-you-page.md): the pinned Needs you section and the `#/needs-you` redirect.
 
 ## Context
 

@@ -10,9 +10,7 @@
  * Cards open in a pane (useOpenThread); the bar never changes the layout otherwise. Only the chip, the switcher and the shortcuts are eager; the input half
  * (chat-bar-composer.tsx) loads on first expand.
  *
- * F17e: not carried over because the piece they hang on is not in this console yet: the paged `ask` sheet (the ask files), the page half of the
- * visualization mode (the bar's half is here; the page that publishes setVizActive waits for the frame pane), the frame pane (frame chips show, but opening
- * one has no pane yet), the needs-you / approvals badge (its extra is off).
+ * F17e: not carried over yet: the page half of the visualization mode (the page that publishes setVizActive waits for the frame pane), the frame pane, the needs-you / approvals badge (its extra is off).
  */
 import { motionEnabled } from "../ui/motion";
 import { createPortal } from "react-dom";
@@ -56,19 +54,33 @@ import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
 import { useOwnerRows } from "./rows/owner-rows";
+import { useWantedPending, useWantedSheet, WantedCardWatch } from "./run/wanted-card";
+import { useNeedsYouTotal } from "./needs-you-items";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
 import { useBarDrop } from "./bar-drop";
+import { useBarCollapse } from "../panes/use-bar-collapse";
+import { threadRouteOf } from "../panes/bar-thread";
 import { publishBarShown, useBarDictation, type BarDictation } from "./bar-dictation";
-import { BarIcon, PHONE_TAB_BAR } from "./bar-icon";
+import { BarIcon } from "./bar-icon";
 import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
-import { barCardClass, barReserve, clearReserve, floatingBottom, fullHeightRoute, paneSections, reservedPanes } from "./bar-reserve";
+import {
+  barCardClass,
+  barReserve,
+  clearReserve,
+  floatingBottom,
+  fullHeightRoute,
+  FLOATING_MAX_HEIGHT,
+  paneSections,
+  reservedPanes,
+  viewportBottom,
+} from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
 import { setVizMode, useVizActive } from "./viz-mode";
@@ -216,25 +228,9 @@ export function ChatBar() {
   const shown = !!attached && !onOwn && !hidden;
   const docked = onOwn && !!dockSlot && !hidden;
 
-  // Leaving the attached thread's own page collapses the bar to its icon (same thread; a tap expands it, and that stays until the next navigation).
-  // Coming back restores the docked bar, but only if it was this collapse that minimized it.
-  const prevOnPage = useRef(onOwnPage);
-  const autoCollapsed = useRef(false);
-  const setMin = api?.setMinimized;
-  useEffect(() => {
-    const was = prevOnPage.current;
-    prevOnPage.current = onOwnPage;
-    if (!attached || !setMin) return;
-    if (was && !onOwnPage && !swap) {
-      if (!live.current.minimized) {
-        autoCollapsed.current = true;
-        setMin(true);
-      }
-    } else if (!was && onOwnPage && autoCollapsed.current) {
-      autoCollapsed.current = false;
-      setMin(false);
-    }
-  }, [onOwnPage]); // oxlint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
+  const focusedRoute = layout?.panes[layout.focus]?.route ?? "";
+  const page = `${focusedRoute.split("?")[0]} ${threadRouteOf(focusedRoute, systems) ?? ""}`;
+  useBarCollapse({ api, phone: !wide, page, onOwnPage, swapping: !!swap });
 
   // Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
   // mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.
@@ -393,7 +389,7 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, window.innerHeight));
+      root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, viewportBottom()));
       const secs = paneSections();
       const panes = secs.map((s) => {
         const index = Number(s.dataset.pane);
@@ -590,7 +586,7 @@ function BarLoadState({ error, onRetry }: { error?: boolean; onRetry?: () => voi
 /** The icon with nothing attached: it opens the owner's home thread (the bar attaches it) when there is one. */
 function DetachedIcon({ phone, dictation }: { phone: boolean; dictation: BarDictation }) {
   const api = useAttachedThread()!;
-  const needsYou = api.groups.reduce((n, g) => n + g.needsYou, 0);
+  const needsYou = useNeedsYouTotal() ?? api.groups.reduce((n, g) => n + g.needsYou, 0);
   return (
     <BarIcon
       phone={phone}
@@ -736,7 +732,7 @@ function Bar({
   // Images dropped on the bar (floating or docked) attach through the composer (bar-drop.ts); `dropping` lights the bar up.
   const { dropping, props: dropProps } = useBarDrop(docked);
   const minimized = api.minimized && !swap;
-  const needsYouTotal = groups.reduce((n, g) => n + g.needsYou, 0);
+  const hubTotal = useNeedsYouTotal();
   const wolfColor = api.wolves.find((w) => w.name === target.wolf)?.color;
   const allThreads = useMemo(() => Object.values(api.threads).flatMap((l) => l ?? []), [api.threads]);
   const color = barAccent(attachedThread ?? { id: target.threadId }, allThreads, wolfColor).hex;
@@ -751,12 +747,13 @@ function Bar({
   const unsplit = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
   const { cards: rawCards, count: messageCount, lead } = useOwnerRows(unsplit, target.threadId, session);
   const queueProps = { rows: [...snapshot.queuedRows, ...queuedDemoRows()], lead };
+  const wanted = useWantedPending(target.threadId, rawCards.pending);
   const cards: BarCards = {
     ...rawCards,
-    pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],
+    pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : wanted,
     peek: BAR_EXTRAS.peek ? rawCards.peek : null,
     superseded: BAR_EXTRAS.cards ? rawCards.superseded : [],
-    error: BAR_EXTRAS.cards ? rawCards.error : null,
+    error: BAR_EXTRAS.cards || wanted.length ? rawCards.error : null,
   };
   const [sheet, setSheet] = useState(false); // phone only: the dock can expand into a full-screen sheet (chevron)
   const inset = useKeyboardInset(phone);
@@ -778,8 +775,7 @@ function Bar({
   );
   // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise). The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
   const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
-  /** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
-  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length + messageCount);
+  const badgeCount = hubTotal ?? rawCards.pending.length + messageCount;
   const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
   useEffect(() => {
     publishBarAskHost(hostsAsk ? target.threadId : null);
@@ -808,6 +804,7 @@ function Bar({
     opener.current = forCard ? "strip" : "chevron";
     setSheet(true);
   };
+  useWantedSheet(phone && !minimized ? wanted : [], sheet, openSheet, setSheet);
   // The sheet is a modal: focus goes in on open and back to what opened it on close; Esc closes it from anywhere; the page behind does not scroll.
   useEffect(() => {
     if (!sheet) {
@@ -854,7 +851,8 @@ function Bar({
       first.focus();
     }
   };
-  const hasSurface = (BAR_EXTRAS.cards || BAR_EXTRAS.peek) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
+  const hasSurface =
+    (BAR_EXTRAS.cards || BAR_EXTRAS.peek || wanted.length > 0) && (cards.pending.length > 0 || cards.superseded.length > 0 || !!cards.peek || !!cards.error);
 
   // Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
   const subagentChip = vizOn ? null : (
@@ -1026,13 +1024,14 @@ function Bar({
             sheet
               ? cn("border-t bg-card", BAR_Z.chatSheet, "rounded-t-2xl", dropping && "ring-2 ring-inset ring-(color:--thread-accent)")
               : docked
-                ? "relative w-full px-2 pb-2"
+                ? "relative min-h-0 w-full px-2 pb-2"
                 : cn("fixed inset-x-2", BAR_Z.chatBar),
           )}
           // A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
           style={
             {
               ...(docked && !sheet ? {} : { bottom: floatingBottom(inset, sheet) }),
+              ...(sheet || docked ? {} : { maxHeight: FLOATING_MAX_HEIGHT }),
               ...(sheet
                 ? {
                     paddingBottom: bottomPad,
@@ -1060,7 +1059,7 @@ function Bar({
           {!sheet && phoneTree}
           <div data-testid="chat-bar-card" className={barCardClass(sheet, docked, dropping)}>
             {!sheet && hasPaged && (
-              <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 empty:hidden max-h-[calc(var(--dvh)-13rem)]">
+              <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto overscroll-contain pb-1 pt-2 empty:hidden">
                 <BarAsk wolf={target.wolf} threadId={target.threadId} />
               </div>
             )}
@@ -1303,6 +1302,7 @@ export function ChatBarHost() {
   return (
     <AttachedThreadProvider>
       <ChatBar />
+      <WantedCardWatch />
     </AttachedThreadProvider>
   );
 }

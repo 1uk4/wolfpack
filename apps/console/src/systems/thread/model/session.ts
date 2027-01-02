@@ -6,12 +6,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { activityLabel, emptyThreadView, keepLive, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
+import { wantedAnswered, wantedRefused } from "../../../shared/chat-bar/run/wanted-card";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
+import { approvePicks, cancelApproval, hasApprovals } from "../../../shared/needs-you/approve-graduations";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
-
-/** The graduation approvals still running per api client, by card: their picks and what stops the poller. */
-const approvals = new WeakMap<ThreadApi, Map<string, { ids: string; ctl: AbortController }>>();
 
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
@@ -421,7 +420,7 @@ export class ThreadSession {
     const prev = this.view;
     if (event.type === "card-settled") {
       this.closedLocal.delete(event.callId);
-      if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
+      if (event.outcome === "dismissed") cancelApproval(this.api, this.id, event.callId); // a held answer the wolf dropped approves nothing
     } else if (event.type === "card-pending") this.closedLocal.delete(event.card.callId);
     const next = reduceThread(prev, event);
     // Objects (and any kind this build does not fold) show on the record: read it again soon.
@@ -538,6 +537,7 @@ export class ThreadSession {
     };
     try {
       const ack = await call();
+      wantedAnswered(callId);
       this.answerRows.delete(callId);
       if (ack.disposition === "queued") {
         restore();
@@ -553,8 +553,10 @@ export class ThreadSession {
       this.change();
     } catch (e) {
       this.answerRows.delete(callId);
-      if ((e as { status?: unknown } | null)?.status === 404) await this.refetch();
-      else {
+      if ((e as { status?: unknown } | null)?.status === 404) {
+        wantedRefused(callId);
+        await this.refetch();
+      } else {
         restore();
         this.localError = failureOf(e).text;
         this.change();
@@ -575,50 +577,14 @@ export class ThreadSession {
     };
   };
 
-  /**
-   * The one approval step, called once the wolf has taken an answer (or a skip: `{}`) of `pending`. A task_graduate pick is the owner's approval:
-   * the offered and picked items graduate with this console's authority. A later answer of the same card replaces the earlier one.
-   * The poller outlives this session (the owner may move on); only closing the page stops it, leaving the requests in Needs you.
-   */
-  approvePicks = (pending: Pick<PendingCard, "callId" | "card" | "raisedAt">, answers: CardAnswers): void => {
-    const { card, callId, raisedAt } = pending;
-    const wolf = card.meta?.["wolf"];
-    if (card.tool !== "task_graduate" || typeof wolf !== "string" || !this.api.approveGraduations) return;
-    let byCard = approvals.get(this.api);
-    if (!byCard) approvals.set(this.api, (byCard = new Map()));
-    const field = card.fields.find((f) => f.id === "picked");
-    const offered = new Set(field?.kind === "multi" ? field.options.map((o) => o.value) : []);
-    const ids = pickedIds(answers).filter((id) => offered.has(id));
-    const key = `${this.id}/${callId}`;
-    const before = byCard.get(key);
-    if (before?.ids === ids.join()) return;
-    this.cancelApproval(callId);
-    if (!ids.length) return;
-    const ctl = new AbortController();
-    byCard.set(key, { ids: ids.join(), ctl });
-    void this.api
-      .approveGraduations(ids, wolf, raisedAt, ctl.signal)
-      .catch(() => console.warn("approveGraduations failed"))
-      .finally(() => {
-        if (byCard.get(key)?.ctl === ctl) byCard.delete(key);
-      });
-  };
-
-  private cancelApproval(callId: string): void {
-    const byCard = approvals.get(this.api);
-    const key = `${this.id}/${callId}`;
-    byCard?.get(key)?.ctl.abort();
-    byCard?.delete(key);
-  }
-
   /** Stops the polls of cards the record shows superseded or skipped. An answered card, or one the record does not hold, keeps polling. */
   private cancelClosedApprovals(record: Pick<ThreadDetail, "messages" | "pendingCards">): void {
-    if (!approvals.get(this.api)?.size) return;
+    if (!hasApprovals(this.api)) return;
     const { calls, pending } = cardsOfThread(record);
     const waiting = new Set(pending.map((p) => p.callId));
     for (const [callId, call] of Object.entries(calls)) {
       const closed = closedOf(call);
-      if (!waiting.has(callId) && (closed === "superseded" || closed === "skipped")) this.cancelApproval(callId);
+      if (!waiting.has(callId) && (closed === "superseded" || closed === "skipped")) cancelApproval(this.api, this.id, callId);
     }
   }
 
@@ -629,7 +595,7 @@ export class ThreadSession {
       callId,
       async () => {
         const ack = await this.api.answerCard(this.id, callId, answers);
-        if (pending) this.approvePicks(pending, answers);
+        if (pending) approvePicks(this.api, this.id, pending, answers);
         return ack;
       },
       (c) => {
@@ -691,7 +657,7 @@ export class ThreadSession {
       callId,
       async () => {
         const ack = await this.api.skipCard(this.id, callId);
-        if (pending) this.approvePicks(pending, {});
+        if (pending) approvePicks(this.api, this.id, pending, {});
         return ack;
       },
       (c) => {
@@ -960,10 +926,4 @@ export function useSharedThreadSession(
   const session = useMemo(() => boundTo(entry.session, token), [entry, token]);
   const snapshot = useSyncExternalStore(entry.session.subscribe, entry.session.getSnapshot, entry.session.getSnapshot);
   return { session, snapshot, retry };
-}
-
-/** The ids ticked on a multi-select answer (field `picked`). */
-function pickedIds(answers: CardAnswers): string[] {
-  const v = (answers.picked as { value?: unknown } | undefined)?.value;
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }

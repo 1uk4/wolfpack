@@ -1,5 +1,5 @@
 import { keyUsesFileFor } from "@wolfpack/client/node";
-import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
+import { resolveEntry, type EntryResolveDeps, type SocketHost } from "@wolfpack/engine";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import type { Socket } from "node:net";
@@ -59,6 +59,7 @@ export interface SupervisorOptions {
   wolfdUnits?: boolean;
   /** @internal Run `systemctl` with this argv (no shell) and return stdout. Default: execFile. Tests inject a fake; nothing else runs systemctl. */
   systemctl?: (args: string[]) => Promise<string>;
+  socketHost?: SocketHost;
   /** Consecutive failed restarts tolerated before a wolf is marked failed. Default 10. */
   maxRestarts?: number;
   /** SIGTERM → SIGKILL grace on shutdown. Default 15000: every outer stop limit (unit, plist, desktop) stays above it. */
@@ -120,13 +121,20 @@ function execSystemctl(args: string[]): Promise<string> {
   });
 }
 
-function silentSocket(name: string, sock: string, reason: string, online: boolean): string {
+function silentSocket(name: string, sock: string, reason: string, pids: string[], platform: NodeJS.Platform, online: boolean): string {
   const state = online ? "still shown online but cannot be reached" : "offline";
   const held = reason === "timeout" ? ", and updates on this machine are held back until it answers or is stopped" : "";
-  if (reason === "EACCES" || reason === "EPERM")
-    return `cannot connect to the socket ${sock} of wolf ${name} (${reason}), so it is unknown whether a process holds it. The socket is left in place so that two never write the same session. The wolf is ${state}${held}. Check the permissions for the user workerd runs as: ls -ld '${dirname(sock)}' '${sock}'`;
-  const find = process.platform === "darwin" ? `lsof '${sock}'` : `ss -xlp | grep -F '${sock}'`;
-  return `a process holds the socket ${sock} of wolf ${name} but does not answer (${reason}). It is left running so that two never write the same session. The wolf is ${state}${held}. To stop it by hand, find its pid with \`${find}\` (as the user that process runs as), then run \`kill <pid>\`, or \`kill -9 <pid>\` if it stays.`;
+  const kept = `so that two never write the same session. The wolf is ${state}${held}.`;
+  const find = platform === "darwin" ? `/usr/sbin/lsof -t '${sock}'` : `ss -xlp | grep -F '${sock}'`;
+  const denied = reason === "EACCES" || reason === "EPERM";
+  if (denied || (reason === "ECONNREFUSED" && pids.length === 0)) {
+    const check = denied ? `Check the permissions for the user workerd runs as: ls -ld '${dirname(sock)}' '${sock}'` : `Check with: ${find}`;
+    return `cannot connect to the socket ${sock} of wolf ${name} (${reason}), so it is unknown whether a process holds it. The socket is left in place ${kept} ${check}`;
+  }
+  const stop = pids.length
+    ? `To stop it by hand, run \`kill ${pids.join(" ")}\` (the pid from lsof)`
+    : `To stop it by hand, find its pid with \`${find}\` (as the user that process runs as), then run \`kill <pid>\``;
+  return `a process holds the socket ${sock} of wolf ${name} but does not answer (${reason}). It is left running ${kept} ${stop}, with \`kill -9\` if it stays.`;
 }
 
 class Child {
@@ -352,14 +360,14 @@ export class Supervisor implements WolfRegistry {
    */
   private async adoptOrSpawn(c: Child, launch: number): Promise<void> {
     const sock = c.config.serve.socket;
-    let reason = "";
-    const probe = await probeSocket(sock, undefined, (r) => (reason = r));
+    let why: [string, string[]] = ["", []];
+    const probe = await probeSocket(sock, undefined, (...w) => (why = w), this.opts.socketHost);
     if (this.stopping || c.launches !== launch || c.state !== "starting") return;
     if (probe !== "gone") {
       c.adopted = true;
       c.url = UNIX_PREFIX + sock;
       if (probe === "live") c.state = "online";
-      const silent = probe === "silent" ? `: ${silentSocket(c.config.identity.name, sock, reason, false)}` : "";
+      const silent = probe === "silent" ? `: ${this.silentLine(c, sock, why, false)}` : "";
       this.line(c, `supervisor: adopted orphan wolfd on ${sock}${silent}`);
       this.watchAdopted(c, sock, probe === "silent");
       return;
@@ -376,6 +384,10 @@ export class Supervisor implements WolfRegistry {
     this.launch(c, ["--socket", sock]);
   }
 
+  private silentLine(c: Child, sock: string, [reason, pids]: [string, string[]], online: boolean): string {
+    return silentSocket(c.config.identity.name, sock, reason, pids, this.opts.socketHost?.platform ?? process.platform, online);
+  }
+
   /** An adopted wolfd has no process handle; poll it and fall back to the restart path only once nothing listens on its socket. */
   private watchAdopted(c: Child, sock: string, silent: boolean): void {
     let probing = false;
@@ -383,8 +395,8 @@ export class Supervisor implements WolfRegistry {
     const timer = setInterval(() => {
       if (probing) return;
       probing = true;
-      let reason = "";
-      void probeSocket(sock, ADOPT_ANSWER_MS, (r) => (reason = r)).then((probe) => {
+      let why: [string, string[]] = ["", []];
+      void probeSocket(sock, ADOPT_ANSWER_MS, (...w) => (why = w), this.opts.socketHost).then((probe) => {
         probing = false;
         if (c.adoptTimer !== timer || this.stopping) return;
         if (probe === "live") {
@@ -392,7 +404,7 @@ export class Supervisor implements WolfRegistry {
           silent = false;
           c.state = "online";
         } else if (probe === "silent") {
-          if (!reported) this.line(c, `supervisor: ${silentSocket(c.config.identity.name, sock, reason, c.state === "online")}`);
+          if (!reported) this.line(c, `supervisor: ${this.silentLine(c, sock, why, c.state === "online")}`);
           silent = reported = true;
         } else {
           clearInterval(timer);

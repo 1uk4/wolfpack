@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startWolf, type RunningWolf } from "./run.js";
+import { prepareSocketPath } from "./socket.js";
 
 const bin = new URL("../../dist/bin/wolfd.js", import.meta.url).pathname;
 let root = "";
@@ -51,5 +52,20 @@ describe("a second wolfd on the den of one that stopped answering", { timeout: 6
 
     await expect(started).rejects.toThrow(/did not answer/);
     expect(statSync(socket).ino).toBe(inode);
+  });
+});
+
+describe("a refusing socket on macOS", () => {
+  it("is refused while lsof gives a pid and removed once it finds nothing", async () => {
+    root = mkdtempSync(join(tmpdir(), "wst-"));
+    const socket = join(root, "w.sock");
+    spawnSync(process.execPath, ["-e", "require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))", socket]);
+    type Host = NonNullable<Parameters<typeof prepareSocketPath>[1]>;
+    const mac = (...result: Parameters<Parameters<Host["run"]>[3]>): Host => ({ platform: "darwin", run: (_f, _a, _o, done) => done(...result) });
+
+    await expect(prepareSocketPath(socket, mac(null, "4242\n", ""))).rejects.toThrow(/did not answer/);
+    expect(existsSync(socket)).toBe(true);
+    await prepareSocketPath(socket, mac({ code: 1 }, "", ""));
+    expect(existsSync(socket)).toBe(false);
   });
 });

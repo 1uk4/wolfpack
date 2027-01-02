@@ -508,10 +508,16 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           queue.push(events.map(cutWording));
           wake?.();
         });
+        // A failed history read must not end the stream: the thread would get no more events until a restart.
+        const resynced = (e: Parameters<typeof recentSnapshot>[1]) =>
+          recentSnapshot(conv, e, o).catch((err) => {
+            opts.onReport?.(err);
+            return e;
+          });
         async function* batches() {
           while (true) {
             const next = queue.shift();
-            if (next) yield await Promise.all(next.map((e) => (e.type === "snapshot" ? recentSnapshot(conv, e, o) : e)));
+            if (next) yield await Promise.all(next.map((e) => (e.type === "snapshot" ? resynced(e) : e)));
             else if (done) return;
             else await new Promise<void>((r) => (wake = r));
           }

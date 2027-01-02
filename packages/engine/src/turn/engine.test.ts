@@ -234,4 +234,26 @@ describe("watch with a recent window", () => {
       await engine.close();
     }
   });
+
+  it("hands out the raw snapshot when the history read of a resync fails, and goes on", async () => {
+    const reports: unknown[] = [];
+    const engine = await openWolfEngine(store, { cwd: dir, onReport: (e) => reports.push(e) });
+    try {
+      const c = await engine.conversations.root({ model });
+      await engine.harness.commit((tx) => tx.appendEntry(Number(c.id) as never, { kind: "pi.user" } as never), BACKGROUND_CONTEXT);
+      const w = await c.watch({ recent: 100 });
+      const batches = w.batches[Symbol.asyncIterator]();
+      const raw = (await engine.harness.conversation(Number(c.id) as never, BACKGROUND_CONTEXT))!;
+      const read = vi.spyOn(Object.getPrototypeOf(raw) as Conversation, "entries").mockRejectedValueOnce(new Error("read failed"));
+      deliver([attached]);
+      expect((await batches.next()).value).toEqual([attached]);
+      expect(reports).toEqual([new Error("read failed")]);
+      read.mockRestore();
+      deliver([attached]);
+      expect((await batches.next()).done).toBe(false);
+      await w.stop();
+    } finally {
+      await engine.close();
+    }
+  });
 });

@@ -10,6 +10,8 @@ const YAML = "workspace.yaml";
 const TTL = 60_000;
 const RETRY = 5_000;
 const AT_ONCE = 8;
+const KEEP = 10 * 60_000;
+const UNREAD = "\0unread";
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const absent = (e: unknown): undefined => {
@@ -71,7 +73,7 @@ const nameIn = async (dir: string): Promise<string | undefined> => {
   try {
     text = await readFile(join(dir, YAML), "utf8");
   } catch (e) {
-    return codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR" ? undefined : "";
+    return codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR" ? undefined : UNREAD;
   }
   try {
     return parseWorkspaceFile(text).name;
@@ -122,9 +124,15 @@ export interface RulesScopeOptions {
   watch(id: string): Promise<void>;
 }
 
+interface Found {
+  id: string | undefined;
+  saw?: string[];
+}
+
 export function createRulesScope(o: RulesScopeOptions) {
   const scanRoot = async () => {
     const found: { name: string; dir: string; keys: Set<string> }[] = [];
+    let partial = false;
     for (const dir of await subdirs(await real(o.root))) {
       let name = await nameIn(dir);
       if (name === undefined) {
@@ -136,12 +144,12 @@ export function createRulesScope(o: RulesScopeOptions) {
       const repos = await reposIn(dir, 0);
       const keys: string[] = [];
       for (let i = 0; i < repos.length; i += AT_ONCE) {
-        const some = repos.slice(i, i + AT_ONCE).map(async (r) => repoKeys(r, await originKey(r.at).catch(() => undefined)));
+        const some = repos.slice(i, i + AT_ONCE).map(async (r) => repoKeys(r, await originKey(r.at).catch(() => void (partial = true))));
         keys.push(...(await Promise.all(some)).flat());
       }
       found.push({ name, dir, keys: new Set(keys) });
     }
-    return found;
+    return { found, partial };
   };
   let scanned: { found: ReturnType<typeof scanRoot>; until: number } | undefined;
   const scan = () => {
@@ -160,9 +168,9 @@ export function createRulesScope(o: RulesScopeOptions) {
     return hostKeys;
   };
 
-  const resolve = async (at: string): Promise<string | undefined> => {
+  const resolve = async (at: string): Promise<Found> => {
     const dir = await real(at);
-    const [repo, host, found, hostDir, den, wolfHome] = await Promise.all([
+    const [repo, host, { found, partial }, hostDir, den, wolfHome] = await Promise.all([
       checkoutOf(dir),
       hostRepo(),
       scan(),
@@ -179,22 +187,33 @@ export function createRulesScope(o: RulesScopeOptions) {
       const named = await namedAt(p);
       if (named !== undefined) claims.add(named);
     }
-    const keys = repo ? await repoKeys(repo, await originKey(repo.at)) : [];
+    const unread = (): string[] => (claims.add(UNREAD), []);
+    const keys = repo
+      ? await originKey(repo.at)
+          .then((origin) => repoKeys(repo, origin))
+          .catch(unread)
+      : [];
     for (const w of found) if (keys.some((k) => w.keys.has(k))) claims.add(w.name);
     const inDen = within(dir, den) && (!repo || within(den, repo.at));
     if (dir === hostDir || dir === wolfHome || inDen || keys.some((k) => host.includes(k))) claims.add(o.hostId);
-    if (claims.size) return claims.size === 1 ? [...claims][0] : "";
-    return within(repo ? repo.main : dir, hostDir) ? o.hostId : undefined;
+    if (claims.delete(UNREAD)) return { id: "", saw: [...claims] };
+    if (claims.size) return { id: claims.size === 1 ? [...claims][0] : "" };
+    const id = within(repo ? repo.main : dir, hostDir) ? o.hostId : undefined;
+    return partial && repo ? { id, saw: [] } : { id };
   };
 
-  const seen = new Map<string, { id: string | undefined; until: number }>();
+  type Good = { id: string | undefined; at: number };
+  const seen = new Map<string, { id: string | undefined; until: number; good: Good | undefined }>();
 
   const inFlight = new Map<string, Promise<void>>();
   const lookUp = async (at: string): Promise<void> => {
     let hit = seen.get(at);
     if (!hit || Date.now() >= hit.until) {
-      const id = await resolve(at).catch(() => "");
-      hit = { id, until: Date.now() + (id === "" ? RETRY : TTL) };
+      const { id, saw } = await resolve(at).catch((): Found => ({ id: "", saw: [] }));
+      const now = Date.now();
+      const kept = hit?.good && now - hit.good.at < KEEP && saw?.every((c) => c === hit?.good?.id) ? hit.good : undefined;
+      const good = saw ? kept : id === "" ? undefined : { id, at: now };
+      hit = { id: kept ? kept.id : id, until: now + (id === "" ? RETRY : TTL), good };
       seen.set(at, hit);
     }
     if (hit.id) await o.watch(hit.id);

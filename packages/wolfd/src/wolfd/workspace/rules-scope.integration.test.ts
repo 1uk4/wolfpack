@@ -84,12 +84,12 @@ async function hostRules(answer: string | undefined) {
 }
 
 async function scope(reads: "ok" | "down" | "forbidden") {
-  const hub = { reads };
+  const hub = { reads, edit: "" };
   const client: InstructionsClient = {
     workspaces: {
       instructionsList: async ({ path }) => {
         if (path.id !== "host" && hub.reads !== "ok") throw Object.assign(new Error("no"), { code: hub.reads });
-        return { instructions: null, standards: [{ name: "rules", revision: 1, deleted: false, text: `rules of ${path.id}` }] };
+        return { instructions: null, standards: [{ name: "rules", revision: 1, deleted: false, text: `rules of ${path.id}${hub.edit}` }] };
       },
     },
   };
@@ -184,6 +184,60 @@ describe("rules by working directory", () => {
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 6_000);
     expect(await rules("root", "host", "tmp", "broken-origin")).toBe("rules of host");
+  });
+
+  const clock = () => {
+    const start = Date.now();
+    const spy = vi.spyOn(Date, "now").mockReturnValue(start);
+    return (minutes: number) => spy.mockReturnValue(start + minutes * 60_000);
+  };
+  const breakGit = (call: string) => wrapGit(`case "$PWD $*" in ${call}) exit 1;; esac`);
+
+  it("keeps the workspace last found for a folder while lookups fail, for ten minutes, with its current rules", async () => {
+    const minute = clock();
+    const rules = await scope("ok");
+    expect(await rules("checkouts", "second")).toBe("rules of second");
+    breakGit("*checkouts/second\\ rev-parse*");
+    minute(2);
+    rules.hub.edit = ", edited";
+    await rules.wi.refresh("second");
+    expect(await rules("checkouts", "second")).toBe("rules of second, edited");
+    minute(9.9);
+    expect(await rules("checkouts", "second")).toBe("rules of second, edited");
+    minute(10.1);
+    expect(await rules("checkouts", "second")).toBeNull();
+  });
+
+  it("keeps it when a workspace.yaml cannot be read", async () => {
+    const minute = clock();
+    const rules = await scope("ok");
+    expect(await rules("checkouts", "second")).toBe("rules of second");
+    mkdirSync(at("checkouts", "second", "workspace.yaml"));
+    minute(2);
+    expect(await rules("checkouts", "second")).toBe("rules of second");
+  });
+
+  it("keeps it for a separate clone when its workspace's origin cannot be read", async () => {
+    git(at("checkouts", "second"), "remote", "add", "origin", "git@code.example.com:team/second.git");
+    repo(at("scratch", "clone"));
+    git(at("scratch", "clone"), "remote", "add", "origin", "git@code.example.com:team/second.git");
+    const minute = clock();
+    const rules = await scope("ok");
+    expect(await rules("scratch", "clone")).toBe("rules of second");
+    breakGit("*second/wolf\\ remote*");
+    minute(2);
+    expect(await rules("scratch", "clone")).toBe("rules of second");
+  });
+
+  it("asks at once when a failed lookup still shows another workspace", async () => {
+    repo(at("root", "second", "named"));
+    const minute = clock();
+    const rules = await scope("ok");
+    expect(await rules("root", "second", "named")).toBe("rules of second");
+    writeFileSync(at("root", "second", "named", "workspace.yaml"), "name: host\n");
+    breakGit("*root/second/named\\ remote*");
+    minute(2);
+    expect(await rules("root", "second", "named")).toBeNull();
   });
 
   it("gives the rules to both of two spawns that arrive while the first fetch is out", async () => {

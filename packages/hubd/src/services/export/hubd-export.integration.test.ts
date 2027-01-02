@@ -29,6 +29,8 @@ import { readTar, writeTar, type TarEntry } from "../../adapters/tar.js";
 import { main, parseArgs } from "../../cli/cli.js";
 import { kbJournalFile } from "../kb/kb-commits.js";
 import { deletePackSkill, getPackSkill, listPackSkillRevisions, listPackSkills, putPackSkill } from "../workspaces/pack-skill-docs.js";
+import { getDoc, putDoc } from "../workspaces/workspace-docs.js";
+import { createWorkspaceShape, readWorkspaceShape } from "../workspaces/workspace-shapes.js";
 import { seedFixture } from "../../testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
@@ -230,6 +232,21 @@ describe("hubd export / import", () => {
     ]);
     expect(await getPackSkill(target, "gone")).toMatchObject({ revision: 2, deleted: true });
     expect((await listPackSkillRevisions(target, "gone")).map((r) => r.text)).toEqual(["", md("old")]);
+  });
+
+  it("carries workspace shapes and docs, a killed write's tmp file left out", async () => {
+    const dir = mk();
+    const shape = await createWorkspaceShape(dir, "wolfpack");
+    await putDoc(dir, "wolfpack", "instructions", "Read the notes.\n", 0, "owner");
+    writeFileSync(join(dir, "workspaces", "wolfpack", "shape.json.1.ab.tmp"), "{");
+    const out = join(mk(), "hub.tar");
+    const { skipped } = exportHub({ dataDir: dir, out });
+    const target = join(mk(), "t");
+    importHub({ dataDir: target, in: out });
+    expect(await readWorkspaceShape(target, "wolfpack")).toEqual(shape);
+    expect(await getDoc(target, "wolfpack", "instructions")).toMatchObject({ revision: 1, text: "Read the notes.\n" });
+    expect(skipped).toContain("workspaces/wolfpack/shape.json.1.ab.tmp");
+    expect(existsSync(join(target, "workspaces", "wolfpack", "shape.json.1.ab.tmp"))).toBe(false);
   });
 
   it("imports into an existing empty directory", async () => {

@@ -55,6 +55,7 @@ export {
 } from "@wolfpack/work";
 
 export { finalFeaturePass, runFinalPass, type FinalPassResult } from "./final-pass.js";
+export { compactRecord } from "./compact.js";
 export { tidyRecord, finalPassId, type TidyRecordResult } from "./record-tidy.js";
 export { distillTaskToFeature, sweepPendingDistills, type SweepClient, type ShipDistillResult } from "./ship-distill.js";
 

@@ -39,6 +39,8 @@ Comment review: judge every comment the change adds or edits by the comments sta
 
 Commit review: check the commit shape against the git standard's "Before you report done" list and report it under "Commit findings".
 
+Writing review: check commit text, PR text and changed docs against the `writing` standard (in this repo: `packages/agents/standards/writing.md`) (read it first); findings are nits, but text that states something false or more certain than the evidence is should-fix.
+
 ## Output contract
 
 ## Blocking

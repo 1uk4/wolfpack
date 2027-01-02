@@ -9,6 +9,9 @@ Keep ONLY:
 DROP tool-step narration ("ran a browser check", "read the file", "started the build"), session narrative, test counts, build/deploy status, and anything not worth knowing later.
 NEVER repeat what the recent log lines already say, even in other words.
 At most 6 lines, each 240 characters or fewer. Do not invent facts. An empty array is fine when nothing is worth logging.
+
+- Keep the certainty (likely, not tested, reported by). Never turn a guess into a fact.
+
 In "from" list the observation refs the line rests on, e.g. ["o2"]. Use only refs you were given; never put a ref in the text.
 
 Respond with strict JSON only: {"lines":[{"kind":"decision|change|finding|problem","text":string,"from":[string]}]}

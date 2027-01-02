@@ -25,6 +25,9 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - Put the work item ID in the subject: `agents: append the git standard (work-<domain>-<id>)`. Convention, not enforced.
 - Without a work item, use a conventional prefix: `fix(scope):`, `chore(scope):`, `docs(scope):`. With the ID in the subject the prefix is optional.
 - When you edit or delete a test, add a `test-change: <why>` line to the commit message (a hook will check it later).
+- Commit messages and PR text follow the `writing` standard (in this repo: `packages/agents/standards/writing.md`).
+- The subject says what changed. Add a body when the reason is not obvious from the diff.
+- A PR description says what the reader will notice, what was checked and what was not.
 
 ## 4. Shared history
 - Never rewrite history that is already merged.

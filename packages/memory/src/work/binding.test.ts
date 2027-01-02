@@ -65,7 +65,7 @@ describe("texts", () => {
   it("a finished feature or loose task: the label says ready to graduate, the context and reply say where talk goes", () => {
     expect(bindingLabel("Compose stack", 28, true)).toBe("⛓ Compose stack · ready to graduate");
     expect(readyBoundContext({ title: "Compose stack", kind: "feature" })).toBe(
-      "Bound to Compose stack — all tasks done, ready to graduate (press g / task_graduate). Follow-up discussion goes to its Record.",
+      "Bound to Compose stack — all tasks done, ready to graduate (the console's Graduate button, or task_graduate). Follow-up discussion goes to its Record.",
     );
     expect(readyBoundContext({ title: "Stray fix", kind: "task" })).toContain("Bound to Stray fix — shipped, ready to graduate");
     expect(readyBoundReply({ title: "Compose stack", kind: "feature" })).toBe("Bound to Compose stack (all tasks done — ready to graduate)");

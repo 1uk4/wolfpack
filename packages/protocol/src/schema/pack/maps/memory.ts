@@ -54,7 +54,7 @@ export const MEMORY_MAP: SystemMap = {
       label: "Distill a topic into a KB contribution",
       step: "distill",
       tier: "smart",
-      promptIds: ["pipeline.distill", "pipeline.distill-graduation", "pipeline.distill-graduation-standing"],
+      promptIds: ["pipeline.distill", "pipeline.clarity-block", "pipeline.distill-graduation", "pipeline.distill-graduation-standing"],
       row: 2,
       codeRef: "packages/memory/src/den/distill.ts:231",
     },

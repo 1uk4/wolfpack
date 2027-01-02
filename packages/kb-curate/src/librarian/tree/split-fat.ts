@@ -138,7 +138,7 @@ RULES:
 - Each shard is a cohesive subtheme that stands alone and that an LLM can distinguish from the others.
 - Target each shard body under ${SPLIT_FAT.targetShardMax} chars.
 - Shard titles are distinct and specific (never generic like "Part 1").
-- 1-sentence summaries per shard — the load-bearing index line.
+- 1-sentence summaries per shard — the index line readers rely on.
 - Content distribution: no overlap; every ## section from the parent goes to exactly ONE shard.
 - If the parent has an intro paragraph before the first ##, duplicate it into each shard so each stands alone.
 

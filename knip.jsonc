@@ -54,6 +54,8 @@
         "src/public-sync/*.mjs",
         "src/kb-analytics/kb-analytics.mjs",
         "src/stack/service-e2e/*.mjs",
+        "src/writing-eval/run.ts",
+        "src/writing-eval/build.ts",
         "src/debug/*.mjs",
       ],
       // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack; openssl makes its test certificate
